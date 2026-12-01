@@ -1553,3 +1553,5 @@ button:focus-visible,a:focus-visible,[role="button"]:focus-visible{outline:3px s
  .timetable-all-print .timetable-print-head *,.timetable-all-print .timetable-matrix-wrap *{visibility:visible!important}
  .no-print{display:none!important}
 }
+
+@media print{.print-all-mode .timetable-step-panel>.timetable-print-section{display:none!important}.print-all-mode .timetable-all-print-container{display:block!important}}
