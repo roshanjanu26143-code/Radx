@@ -71,7 +71,7 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
  const eligibleTeacherIds=new Set(teacherAssignments.filter(a=>selectedStandards.includes(a.standard_name)).map(a=>a.teacher_person_id))
  const eligibleTeachers=teachers.filter(p=>eligibleTeacherIds.has(p.person_id))
  const dutyTeachers=eligibleTeachers.length?eligibleTeachers:teachers
- const standardHeads=dutyTeachers.filter(p=>p.details?.is_standard_head===true||p.details?.head_of_standard===true||/head of standard|standard head/i.test(String(p.details?.designation||p.details?.role||'')))
+ const standardHeads=dutyTeachers.filter(p=>{const raw=p.details?.head_of_standards;if(raw===true)return true;try{const values=Array.isArray(raw)?raw:JSON.parse(String(raw||'[]'));return Array.isArray(values)?values.some((value:string)=>selectedStandards.includes(value)):selectedStandards.includes(String(raw||''))}catch{return selectedStandards.includes(String(raw||''))}})
  const headPool=standardHeads.length?standardHeads:dutyTeachers
  const staff=people.filter(p=>p.record_type==='Staff')
  const cleaners=people.filter(p=>p.record_type==='Driver & Cleaner'&&String(p.details?.work_role||'').toLowerCase()==='cleaner')
@@ -79,6 +79,7 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
  const generate=()=>{
   if(!examName||!selectedStandards.length){notify('Select an exam and at least one standard.');return}
   if(!rooms.length){notify('Register exam rooms and their capacities before seat allotment.');return}
+  if(teacherAssignments.length&&!eligibleTeachers.length){notify('No teachers are allotted to the selected standards. Complete Teacher Allotment first.');return}
   if(exams.some(e=>e.exam_name===examName&&e.exam_date>=today()&&selectedStandards.includes(e.standard_name)&&(!e.start_time||!e.end_time))){notify('Every selected standard exam must have a start and end time before seat allotment.');return}
   const perBench=Math.max(1,Math.min(4,Number(studentsPerBench)||2))
   setGenerating(true);setError('')
