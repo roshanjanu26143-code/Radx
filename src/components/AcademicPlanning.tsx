@@ -18,6 +18,8 @@ const timeLabel = (value:string) => value?.slice(0,5) || '—'
 
 export default function AcademicPlanning({schoolId,academicYear,standards,teachers,page,userRole,allowedPages,notify}:Props) {
  const [subjects,setSubjects]=useState<Subject[]>([])
+ const [archiveSubjects,setArchiveSubjects]=useState<Subject[]>([])
+ const [archiveTimetable,setArchiveTimetable]=useState<TimetableRow[]>([])
  const [timetable,setTimetable]=useState<TimetableRow[]>([])
  const [teacherAssignments,setTeacherAssignments]=useState<TeacherAssignment[]>([])
  const [loading,setLoading]=useState(true)
@@ -51,26 +53,29 @@ export default function AcademicPlanning({schoolId,academicYear,standards,teache
  const assignedTeachers=useMemo(()=>teachers.filter(t=>teacherAssignments.some(a=>a.teacher_person_id===t.id&&a.standard_name===slot.standard_name&&a.section_name===slot.section_name&&(!a.subject_name||a.subject_name===activeSubjects.find(s=>s.id===slot.subject_id)?.subject_name))),[teachers,teacherAssignments,slot.standard_name,slot.section_name,slot.subject_id,activeSubjects])
  const load=async()=>{
   setLoading(true);setError('')
-  const {data:subjectData,error:subjectError}=await supabase.from('school_academic_subjects')
+  const [{data:subjectData,error:subjectError},{data:archiveSubjectData,error:archiveSubjectError}]=await Promise.all([supabase.from('school_academic_subjects')
    .select('id,academic_year,standard_name,subject_code,subject_name,subject_type,group_name,is_active')
-   .eq('school_id',schoolId).eq('academic_year',academicYear).order('standard_name').order('subject_name')
-  if(subjectError){setError(subjectError.message);setLoading(false);return}
+   .eq('school_id',schoolId).eq('academic_year',academicYear).order('standard_name').order('subject_name'),supabase.from('school_academic_subjects').select('id,academic_year,standard_name,subject_code,subject_name,subject_type,group_name,is_active').eq('school_id',schoolId).order('academic_year').order('standard_name').order('subject_name')])
+  if(subjectError||archiveSubjectError){setError(subjectError.message);setLoading(false);return}
   const rows=(subjectData||[]) as Subject[]
   setSubjects(rows)
   if(page==='Timetable'){
-   const [timetableResult,assignmentResult,periodGridResult,roomsResult]=await Promise.all([
+   const [timetableResult,assignmentResult,periodGridResult,roomsResult,archiveTimetableResult]=await Promise.all([
     supabase.from('school_academic_timetable').select('id,academic_year,standard_name,section_name,day_of_week,period_number,start_time,end_time,subject_id,teacher_person_id,room_label,room_id,room_type').eq('school_id',schoolId).eq('academic_year',academicYear).order('day_of_week').order('period_number'),
     supabase.from('school_teacher_class_assignments').select('teacher_person_id,standard_name,section_name,subject_name,is_active').eq('school_id',schoolId).eq('is_active',true),
     supabase.from('school_timetable_periods').select('id,period_number,period_label,start_time,end_time,is_break,is_active').eq('school_id',schoolId).eq('academic_year',academicYear).order('period_number'),
-    supabase.from('school_timetable_rooms').select('id,room_name,room_type,capacity,is_active').eq('school_id',schoolId).order('room_name')
+    supabase.from('school_timetable_rooms').select('id,room_name,room_type,capacity,is_active').eq('school_id',schoolId).order('room_name'),
+    supabase.from('school_academic_timetable').select('id,academic_year,standard_name,section_name,day_of_week,period_number,start_time,end_time,subject_id,teacher_person_id,room_label,room_id,room_type').eq('school_id',schoolId).order('academic_year').order('day_of_week').order('period_number')
    ])
-   if(timetableResult.error||assignmentResult.error||periodGridResult.error||roomsResult.error){setError(timetableResult.error?.message||assignmentResult.error?.message||periodGridResult.error?.message||roomsResult.error?.message||'Could not load timetable data.');setLoading(false);return}
+   if(timetableResult.error||assignmentResult.error||periodGridResult.error||roomsResult.error||archiveTimetableResult.error){setError(timetableResult.error?.message||assignmentResult.error?.message||periodGridResult.error?.message||roomsResult.error?.message||'Could not load timetable data.');setLoading(false);return}
    setTeacherAssignments((assignmentResult.data||[]) as TeacherAssignment[])
    setPeriodGrid((periodGridResult.data||[]) as PeriodGridRow[])
    setRoomList((roomsResult.data||[]) as any[])
    setTimetable((timetableResult.data||[]).map((row:any)=>({...row,subject:rows.find(s=>s.id===row.subject_id)})) as TimetableRow[])
+   setArchiveTimetable((archiveTimetableResult.data||[]).map((row:any)=>({...row,subject:archiveSubjectData?.find((s:any)=>s.id===row.subject_id)})) as TimetableRow[])
   }else{
    setTeacherAssignments([])
+   setArchiveTimetable([])
    setPeriodGrid([])
    setRoomList([])
    setTimetable([])
@@ -142,7 +147,7 @@ export default function AcademicPlanning({schoolId,academicYear,standards,teache
  if(page==='Timetable'&&showAiScheduler)return <Suspense fallback={<section className="workspace-panel"><p>Loading AI timetable tools…</p></section>}><AITimetableScheduler schoolId={schoolId} academicYear={academicYear} standards={standards} teachers={teachers} notify={notify} canManage={canManage} onClose={()=>{setShowAiScheduler(false);void load()}}/></Suspense>
  return <div className="academic-planning">
   <section className="workspace-panel">
-   <AcademicDownloadFilters rows={(isSubjects?subjects:timetable).map((row:any)=>({...row,standard_name:row.standard_name,section_name:row.section_name||'',academic_year:row.academic_year||academicYear,record_name:isSubjects?row.subject_name:subjectName(row.subject_id)}))} columns={isSubjects?[{key:'academic_year',label:'Academic year'},{key:'standard_name',label:'Standard'},{key:'group_name',label:'Group'},{key:'subject_code',label:'Subject code'},{key:'subject_name',label:'Subject'},{key:'subject_type',label:'Type'},{key:'is_active',label:'Active'}]:[{key:'academic_year',label:'Academic year'},{key:'standard_name',label:'Standard'},{key:'section_name',label:'Section'},{key:'day_of_week',label:'Day number'},{key:'period_number',label:'Period'},{key:'start_time',label:'Start'},{key:'end_time',label:'End'},{key:'record_name',label:'Subject'},{key:'teacher_person_id',label:'Teacher ID'},{key:'room_label',label:'Room'}]} filename={isSubjects?'academic-subjects':'class-timetable'} standards={standards.map(s=>s.name)}/>
+   <AcademicDownloadFilters rows={(isSubjects?archiveSubjects:archiveTimetable).map((row:any)=>({...row,standard_name:row.standard_name,section_name:row.section_name||'',academic_year:row.academic_year||academicYear,record_name:isSubjects?row.subject_name:subjectName(row.subject_id)}))} columns={isSubjects?[{key:'academic_year',label:'Academic year'},{key:'standard_name',label:'Standard'},{key:'group_name',label:'Group'},{key:'subject_code',label:'Subject code'},{key:'subject_name',label:'Subject'},{key:'subject_type',label:'Type'},{key:'is_active',label:'Active'}]:[{key:'academic_year',label:'Academic year'},{key:'standard_name',label:'Standard'},{key:'section_name',label:'Section'},{key:'day_of_week',label:'Day number'},{key:'period_number',label:'Period'},{key:'start_time',label:'Start'},{key:'end_time',label:'End'},{key:'record_name',label:'Subject'},{key:'teacher_person_id',label:'Teacher ID'},{key:'room_label',label:'Room'}]} filename={isSubjects?'academic-subjects':'class-timetable'} standards={standards.map(s=>s.name)}/>
    <div className="workspace-heading"><div><span className="section-eyebrow">{isSubjects?'SUBJECT CATALOGUE':'WEEKLY CLASS PLAN'}</span><h2>{isSubjects?'Subjects Management':'Timetable & Period Management'}</h2><p>{isSubjects?'Create and maintain subjects for each standard and academic year.':'Build the weekly timetable by class, section, period, subject and teacher.'}</p></div><div className="academic-form-actions"><span className="count-pill">{academicYear}</span>{!isSubjects&&canManage&&<button type="button" className="primary-action" onClick={()=>setShowAiScheduler(true)}><Sparkles size={15}/> AI Timetable Scheduler</button>}</div></div>
    {error&&<div className="qr-error">{error}</div>}
    {isSubjects?<><div className="academic-filter-row"><label>Standard<select value={standardName} onChange={e=>{setStandardName(e.target.value);setSelectedGroup('')}}>{standards.map(s=><option key={s.name}>{s.name}</option>)}</select></label>{selectedIsHigher&&<label>Academic group<select value={selectedGroup} onChange={e=>setSelectedGroup(e.target.value)}><option value=''>Select group</option>{selectedGroups.map(g=><option key={g}>{g}</option>)}</select></label>}<span className="count-pill">{activeSubjects.filter(s=>s.standard_name===standardName&&(!s.group_name||s.group_name===selectedGroup)).length} active subjects</span></div>
