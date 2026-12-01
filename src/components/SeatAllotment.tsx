@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, CheckCircle2, ClipboardList, Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import AcademicDownloadFilters from './AcademicDownloadFilters'
 
 type Exam={id:string;exam_name:string;standard_name:string;section_name:string;subject_name:string;exam_date:string;start_time:string|null;end_time:string|null}
 type Room={id:string;room_name:string;capacity:number;is_active:boolean;bench_layout?:{benchNumber:number;capacity:number}[]}
@@ -149,6 +150,7 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
  return <section className="workspace-panel seat-allotment" style={{display:'grid',gap:18}}>
   <style>{`@media print{body *{visibility:hidden!important}.seat-print-area,.seat-print-area *{visibility:visible!important}.seat-print-area{position:absolute;inset:0;width:100%;padding:12px}.seat-print-area .no-print{display:none!important}.seat-print-room{break-inside:avoid-page;margin-bottom:18px}.seat-print-room h3{margin:0 0 8px}}`}</style>
   <div className="workspace-heading"><div><span className="section-eyebrow">EXAM OPERATIONS</span><h2>Seat Allotment</h2><p>All exam standards are selected by default. Allocate seats from your classroom floor plan and print each room’s student seating chart.</p></div><span className="count-pill">{academicYear}</span></div>
+  <AcademicDownloadFilters rows={plan.map(row=>({...row,academic_year:academicYear,exam_date:row.exam_date}))} columns={[{key:'academic_year',label:'Academic year'},{key:'exam_name',label:'Exam'},{key:'exam_date',label:'Date'},{key:'start_time',label:'Start'},{key:'end_time',label:'End'},{key:'room_name',label:'Room'},{key:'bench_number',label:'Bench'},{key:'seat_number',label:'Seat'},{key:'standard_name',label:'Standard'},{key:'section_name',label:'Section'},{key:'student_name',label:'Student'},{key:'student_person_id',label:'Student ID'},{key:'subject_name',label:'Subject'}]} filename="exam-seat-allotment" dateField="exam_date" standards={availableStandards}/>
   {error&&<div className="qr-error">{error}</div>}
   <div className="people-form"><div className="people-form-grid">
    <label>Upcoming exam<select value={examName} onChange={e=>{setExamName(e.target.value);setPlan([])}}><option value="">Select exam</option>{examNames.map(n=><option key={n}>{n}</option>)}</select></label>
