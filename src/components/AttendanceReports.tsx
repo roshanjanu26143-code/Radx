@@ -31,6 +31,7 @@ export default function AttendanceReports({ schoolId, userRole }: { schoolId: st
  const [standard, setStandard] = useState('All')
  const [section, setSection] = useState('All')
  const [sessions, setSessions] = useState<AttendanceSession[]>([])
+ const [archiveSessions,setArchiveSessions]=useState<AttendanceSession[]>([])
  const [marks, setMarks] = useState<AttendanceMark[]>([])
  const [teacherAttendance, setTeacherAttendance] = useState<TeacherAttendance[]>([])
  const [students, setStudents] = useState<Student[]>([])
@@ -44,12 +45,14 @@ export default function AttendanceReports({ schoolId, userRole }: { schoolId: st
 
  const load = async () => {
   setLoading(true); setRefreshing(true); setError('')
-  const [sessionResult, teacherResult, submissionResult] = await Promise.all([
+  const [sessionResult, teacherResult, submissionResult, archiveSessionResult] = await Promise.all([
    supabase.from('school_attendance_sessions').select('id,attendance_date,session_code,standard_name,section_name,teacher_person_id,submitted_at').eq('school_id',schoolId).gte('attendance_date',monthStart(month)).lte('attendance_date',monthEnd(month)).order('attendance_date',{ascending:false}),
    supabase.from('school_teacher_attendance').select('id,attendance_date,session_code,teacher_person_id,checked_in_for_standard,checked_in_for_section,attendance_status,checked_in_at').eq('school_id',schoolId).gte('attendance_date',monthStart(month)).lte('attendance_date',monthEnd(month)).order('attendance_date',{ascending:false}),
-   supabase.from('school_academic_submissions').select('id,academic_year,report_period,standard_name,section_name,status,submitted_at,record_count,review_note').eq('school_id',schoolId).eq('submission_type','attendance_report').eq('report_period',month).order('submitted_at',{ascending:false})
+   supabase.from('school_academic_submissions').select('id,academic_year,report_period,standard_name,section_name,status,submitted_at,record_count,review_note').eq('school_id',schoolId).eq('submission_type','attendance_report').eq('report_period',month).order('submitted_at',{ascending:false}),
+   supabase.from('school_attendance_sessions').select('id,attendance_date,session_code,standard_name,section_name,teacher_person_id,submitted_at').eq('school_id',schoolId).order('attendance_date',{ascending:false})
   ])
   if(submissionResult.error){setError(submissionResult.error.message);setSubmissions([])}else setSubmissions((submissionResult.data||[]) as AcademicSubmission[])
+  if(archiveSessionResult.error){setError(archiveSessionResult.error.message);setArchiveSessions([])}else setArchiveSessions((archiveSessionResult.data||[]) as AttendanceSession[])
   if(sessionResult.error){setError(sessionResult.error.message);setSessions([]);setMarks([]);setStudents([]);setTeacherAttendance([]);setLoading(false);setRefreshing(false);return}
   if(teacherResult.error){setError(teacherResult.error.message);setTeacherAttendance([])}
   const nextSessions=(sessionResult.data||[]) as AttendanceSession[]
@@ -151,7 +154,7 @@ export default function AttendanceReports({ schoolId, userRole }: { schoolId: st
    @media(max-width:760px){.attendance-report .report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.attendance-report .report-actions{margin-left:0}}
   `}</style>
   <div className="workspace-heading"><div><span className="section-eyebrow">ATTENDANCE ANALYTICS</span><h2>Attendance Report</h2><p>{userRole === 'Teacher' ? 'Review submitted attendance for your assigned classes.' : 'Completed class QR attendance sessions are submitted here automatically. Review each standard, section and student register, then export the monthly report.'} Monthly totals update from saved attendance records.</p></div></div>
-  <AcademicDownloadFilters rows={sessions.map(row=>({...row,academic_year:academicYearForMonth(row.attendance_date.slice(0,7)),attendance_date:row.attendance_date,record_type:'Student attendance'}))} columns={[{key:'academic_year',label:'Academic year'},{key:'attendance_date',label:'Date'},{key:'standard_name',label:'Standard'},{key:'section_name',label:'Section'},{key:'session_code',label:'Session'},{key:'teacher_person_id',label:'Teacher ID'},{key:'submitted_at',label:'Submitted at'}]} filename="attendance-archive" dateField="attendance_date" standards={standards.filter(x=>x!=='All')}/>
+  <AcademicDownloadFilters rows={archiveSessions.map(row=>({...row,academic_year:academicYearForMonth(row.attendance_date.slice(0,7)),attendance_date:row.attendance_date,record_type:'Student attendance'}))} columns={[{key:'academic_year',label:'Academic year'},{key:'attendance_date',label:'Date'},{key:'standard_name',label:'Standard'},{key:'section_name',label:'Section'},{key:'session_code',label:'Session'},{key:'teacher_person_id',label:'Teacher ID'},{key:'submitted_at',label:'Submitted at'}]} filename="attendance-archive" dateField="attendance_date" standards={standards.filter(x=>x!=='All')}/>
   <div className="report-toolbar">
    <label>Month<input type="month" value={month} onChange={event => setMonth(event.target.value)}/></label>
    <label>Standard<select value={standard} onChange={event => { setStandard(event.target.value); setSection('All') }}>{standards.map(value => <option key={value}>{value}</option>)}</select></label>
