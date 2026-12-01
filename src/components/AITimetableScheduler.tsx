@@ -16,7 +16,7 @@ type TimetableRow={id:string;standard_name:string;section_name:string;day_of_wee
 type Lesson={key:string;requirement:Requirement;subject:Subject;length:number;doubleGroup:string|null}
 type Placement={key:string;standard_name:string;section_name:string;subject_id:string;subject_name:string;teacher_person_id:string;room_id:string;room_type:string;day_of_week:number;period_number:number;start_time:string;end_time:string;is_double_period:boolean;double_group_id:string|null}
 type Candidate={day:number;periods:Period[];teacher:Teacher;room:Room}
-type Props={schoolId:string;academicYear:string;standards:Standard[];teachers:Teacher[];notify:(message:string)=>void;canManage:boolean;onClose:()=>void}
+type Props={schoolId:string;academicYear:string;standards:Standard[];teachers:Teacher[];notify:(message:string)=>void;canManage:boolean;onClose:()=>void;workflowMode?:boolean;initialStandard?:string;initialSection?:string;onComplete?:()=>void}
 const DAY_NAMES=['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 const ROOM_TYPES=['classroom','computer_lab','chemistry_lab','physics_lab','biology_lab','library','auditorium','playground','other']
 const roomLabel=(value:string)=>value.replace(/_/g,' ').replace(/\b\w/g,(c:string)=>c.toUpperCase())
@@ -33,7 +33,7 @@ const defaultPeriods=[
  ['9','Period 8','15:00','15:45',false],
 ] as const
 
-export default function AITimetableScheduler({schoolId,academicYear,standards,teachers,notify,canManage,onClose}:Props){
+export default function AITimetableScheduler({schoolId,academicYear,standards,teachers,notify,canManage,onClose,workflowMode=false,initialStandard,initialSection,onComplete}:Props){
  const [periods,setPeriods]=useState<Period[]>([])
  const [rooms,setRooms]=useState<Room[]>([])
  const [subjects,setSubjects]=useState<Subject[]>([])
@@ -46,10 +46,10 @@ export default function AITimetableScheduler({schoolId,academicYear,standards,te
  const [loading,setLoading]=useState(true)
  const [saving,setSaving]=useState(false)
  const [error,setError]=useState('')
- const [tab,setTab]=useState<'setup'|'generate'|'matrix'|'proxy'>('setup')
- const [selectedStandard,setSelectedStandard]=useState(standards[0]?.name||'')
- const [selectedSection,setSelectedSection]=useState(standards[0]?.sections[0]||'')
- const [selectedGroup,setSelectedGroup]=useState('')
+ const [tab,setTab]=useState<'setup'|'generate'|'matrix'|'proxy'>(workflowMode?'generate':'setup')
+ const [selectedStandard,setSelectedStandard]=useState(initialStandard||standards[0]?.name||'')
+ const [selectedSection,setSelectedSection]=useState(initialSection||standards.find(s=>s.name===(initialStandard||standards[0]?.name))?.sections[0]||'')
+ const [selectedGroup,setSelectedGroup]=useState((standards.find(s=>s.name===(initialStandard||standards[0]?.name))?.groups||[]).find(g=>(initialSection||'').startsWith(g+'-'))||'')
  const [periodForm,setPeriodForm]=useState({period_number:'10',period_label:'Period 9',start_time:'15:45',end_time:'16:30',is_break:false})
  const [roomForm,setRoomForm]=useState({room_code:'',room_name:'',room_type:'classroom',capacity:'40'})
  const [fixedForm,setFixedForm]=useState({standard_name:'',section_name:'',day_of_week:'1',period_number:'1',block_type:'assembly',label:'Morning Assembly',teacher_person_id:'',room_id:''})
@@ -238,7 +238,7 @@ export default function AITimetableScheduler({schoolId,academicYear,standards,te
   setSaving(false)
   if(error||!runId){notify('Could not save generated timetable: '+(error?.message||'No run ID returned'));return}
   notify('AI timetable saved atomically as a draft. Manual timetable entries were preserved.')
-  setResult(null);await load();setTab('matrix')
+  setResult(null);await load();setTab('matrix');if(workflowMode){onComplete?.();return}
  }
  const publish=async(runId:string)=>{const {error}=await supabase.rpc('publish_school_timetable_run',{p_school_id:schoolId,p_run_id:runId});if(error){notify('Timetable could not be published: '+error.message);return}notify('Timetable published. Exact quotas validated and all generated periods locked.');await load()}
  const removeAbsence=async(teacherId:string)=>{if(assignedProxies.some(p=>p.absent_teacher_person_id===teacherId)){notify('Cancel the teacher proxy assignments before removing this absence.');return}const {error}=await supabase.from('school_timetable_teacher_absences').delete().eq('school_id',schoolId).eq('teacher_person_id',teacherId).eq('absence_date',date);if(error){notify('Could not remove absence: '+error.message);return}notify('Teacher absence removed.');await loadProxy()}
@@ -254,7 +254,7 @@ export default function AITimetableScheduler({schoolId,academicYear,standards,te
  return <section className="workspace-panel ai-weekly">
   <div className="ai-weekly-head"><div><span className="section-eyebrow">ACADEMIC PLANNING ENGINE</span><h2><WandSparkles size={22}/> AI Weekly Timetable</h2><p>Exact weekly subject quotas · hard clash prevention · soft-rule optimization · proxy substitution</p></div><button className="secondary-action" onClick={onClose}><ArrowLeft size={15}/> Back to manual timetable</button></div>
   {error&&<div className="qr-error">{error}</div>}
-  <div className="ai-weekly-tabs">{(['setup','generate','matrix','proxy'] as const).map(x=><button key={x} className={tab===x?'active':''} onClick={()=>setTab(x)}>{x==='setup'?'1. Setup':x==='generate'?'2. Generate':x==='matrix'?'3. Matrix':'4. Proxy'}</button>)}</div>
+  {!workflowMode&&<div className="ai-weekly-tabs">{(['setup','generate','matrix','proxy'] as const).map(x=><button key={x} className={tab===x?'active':''} onClick={()=>setTab(x)}>{x==='setup'?'1. Setup':x==='generate'?'2. Generate':x==='matrix'?'3. Matrix':'4. Proxy'}</button>)}</div>}
   {tab==='setup'&&<div className="ai-weekly-grid">
    <article className="ai-weekly-card"><h3><Clock3 size={17}/> Weekly time grid</h3><p>Configure teaching periods and fixed breaks. The default grid includes eight teaching periods and lunch.</p><div className="ai-weekly-list">{activePeriods.map(p=><div key={p.id}><span>{p.period_number}. {p.period_label}</span><b>{time(p.start_time)}–{time(p.end_time)}</b><em>{p.is_break?'Break':'Teaching'}</em></div>)}</div>
     {canManage&&<form onSubmit={savePeriod} className="ai-weekly-form"><label>Period number<input type="number" min="1" max="12" value={periodForm.period_number} onChange={e=>setPeriodForm(v=>({...v,period_number:e.target.value}))}/></label><label>Label<input value={periodForm.period_label} onChange={e=>setPeriodForm(v=>({...v,period_label:e.target.value}))} required/></label><div className="time-range-field"><span>Period time range</span><TimeRangePicker start={periodForm.start_time} end={periodForm.end_time} onSave={(start,end)=>setPeriodForm(v=>({...v,start_time:start,end_time:end}))}/></div><label className="ai-weekly-check"><input type="checkbox" checked={periodForm.is_break} onChange={e=>setPeriodForm(v=>({...v,is_break:e.target.checked}))}/> Fixed break</label><button className="primary-action"><Plus size={14}/> Save period</button></form>}
