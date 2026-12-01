@@ -3,7 +3,7 @@ import { CalendarDays, CheckCircle2, ClipboardList, Sparkles } from 'lucide-reac
 import { supabase } from '../lib/supabase'
 
 type Exam={id:string;exam_name:string;standard_name:string;section_name:string;subject_name:string;exam_date:string;start_time:string|null;end_time:string|null}
-type Room={id:string;room_name:string;capacity:number;is_active:boolean}
+type Room={id:string;room_name:string;capacity:number;is_active:boolean;bench_layout?:{benchNumber:number;capacity:number}[]}
 type Person={person_id:string;full_name:string;record_type:string;details:Record<string,any>}
 type Seat={exam_schedule_id:string;exam_name:string;standard_name:string;section_name:string;subject_name:string;student_person_id:string;student_name:string;room_id:string;room_name:string;exam_date:string;start_time:string;end_time:string;bench_number:number;seat_number:number}
 type Duty={invigilator_person_id:string;standard_coordinator_person_id:string;exam_supervisor_person_id:string;rounds_staff_person_id:string;cleaner_person_id:string}
@@ -33,7 +33,7 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
   setLoading(true);setError('')
   const [examRes,roomRes,peopleRes,studentRes,seatRes,dutyRes,bookingRes]=await Promise.all([
    supabase.from('school_exam_schedules').select('id,exam_name,standard_name,section_name,subject_name,exam_date,start_time,end_time').eq('school_id',schoolId).eq('academic_year',academicYear).order('exam_date'),
-   supabase.from('school_exam_rooms').select('id,room_name,capacity,is_active').eq('school_id',schoolId).eq('is_active',true).order('room_name'),
+   supabase.from('school_exam_rooms').select('id,room_name,capacity,is_active,bench_layout').eq('school_id',schoolId).eq('is_active',true).order('room_name'),
    supabase.from('school_people').select('person_id,full_name,record_type,details').eq('school_id',schoolId).in('record_type',['Teacher','Staff','Driver & Cleaner']).order('full_name'),
    supabase.from('school_people').select('person_id,full_name,record_type,details').eq('school_id',schoolId).eq('record_type','Student').order('full_name'),
    supabase.from('school_exam_seat_assignments').select('id,exam_schedule_id,student_person_id,room_id,exam_date,start_time,end_time,bench_number,seat_number').eq('school_id',schoolId).order('exam_date'),
@@ -105,7 +105,8 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
     for(const room of roomPool){
      const roomStudents=ordered.slice(cursor,cursor+room.capacity);cursor+=roomStudents.length
      if(roomStudents.length)localBookings.push({room_id:room.id,date:session.date,start:session.start,end:session.end})
-     roomStudents.forEach((item,seatIndex)=>next.push({exam_schedule_id:item.exam.id,exam_name:item.exam.exam_name,standard_name:item.exam.standard_name,section_name:item.exam.section_name,subject_name:item.exam.subject_name,student_person_id:item.student.person_id,student_name:item.student.full_name,room_id:room.id,room_name:room.room_name,exam_date:session.date,start_time:session.start,end_time:session.end,bench_number:Math.floor(seatIndex/perBench)+1,seat_number:(seatIndex%perBench)+1}))
+     const benchSeats=(room.bench_layout&&room.bench_layout.length?room.bench_layout:[...Array(Math.ceil(room.capacity/perBench))].map((_,i)=>({benchNumber:i+1,capacity:perBench}))).flatMap(bench=>Array.from({length:bench.capacity},(_,seat)=>({benchNumber:bench.benchNumber,seatNumber:seat+1})))
+     roomStudents.forEach((item,seatIndex)=>{const position=benchSeats[seatIndex];if(!position)throw new Error(room.room_name+' bench layout capacity is lower than the room capacity. Re-save its bench configuration in Classroom Designer.');next.push({exam_schedule_id:item.exam.id,exam_name:item.exam.exam_name,standard_name:item.exam.standard_name,section_name:item.exam.section_name,subject_name:item.exam.subject_name,student_person_id:item.student.person_id,student_name:item.student.full_name,room_id:room.id,room_name:room.room_name,exam_date:session.date,start_time:session.start,end_time:session.end,bench_number:position.benchNumber,seat_number:position.seatNumber})})
      if(cursor>=ordered.length)break
     }
    }
