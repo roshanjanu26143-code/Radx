@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Printer, Save, Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+const AITimetableScheduler = lazy(() => import('./AITimetableScheduler'))
 
 type Standard={name:string;sections:string[];groups?:string[];groupSections?:Record<string,string[]>}
 type Teacher={id:string;name:string}
@@ -20,7 +21,7 @@ const cellKey=(day:number,period:number)=>day+'_'+period
 export default function TimetableWorkflow({schoolId,academicYear,standards,teachers,notify,canManage}:Props){
  const [step,setStep]=useState(1),[standard,setStandard]=useState(standards[0]?.name||''),[group,setGroup]=useState(''),[section,setSection]=useState('')
  const [periods,setPeriods]=useState<Period[]>([]),[subjects,setSubjects]=useState<Subject[]>([]),[assignments,setAssignments]=useState<Assignment[]>([]),[entries,setEntries]=useState<Entry[]>([])
- const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState<Record<string,DraftCell>>({}),[printAll,setPrintAll]=useState(false)
+ const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState<Record<string,DraftCell>>({}),[printAll,setPrintAll]=useState(false),[showAiScheduler,setShowAiScheduler]=useState(false)
  const [gridConfig,setGridConfig]=useState({start:'09:00',periodMinutes:45,morningPeriods:4,afternoonPeriods:4,breakMinutes:10,lunchMinutes:40})
  const higher=standard==='Standard 11'||standard==='Standard 12'
  const selectedStandard=standards.find(x=>x.name===standard)
@@ -95,6 +96,7 @@ export default function TimetableWorkflow({schoolId,academicYear,standards,teach
  }
  const subjectName=(id:string)=>subjects.find(s=>s.id===id)?.subject_name||'—'
  const teacherName=(id:string|null)=>teachers.find(t=>t.id===id)?.name||'—'
+ if(showAiScheduler)return <Suspense fallback={<section className="workspace-panel"><p>Loading AI timetable engine…</p></section>}><AITimetableScheduler schoolId={schoolId} academicYear={academicYear} standards={standards} teachers={teachers} notify={notify} canManage={canManage} onClose={()=>{setShowAiScheduler(false);void load()}}/></Suspense>
  const matrix=(sectionName:string,printMode=false)=>{
   const rows=entries.filter(x=>x.standard_name===standard&&x.section_name===sectionName)
   return <div className={'timetable-print-section '+(printMode?'timetable-all-print':'')} key={sectionName}><div className="timetable-print-head"><div><span>AI ACADAMIX · POWERED BY RADX</span><h2>{standard} · {sectionName}</h2><b>Academic Year {academicYear} · {schoolMonths(academicYear)}</b></div></div><div className="timetable-matrix-wrap"><table className="timetable-matrix"><thead><tr><th>Time</th><th>Period</th>{days.map(d=><th key={d}>{d}</th>)}</tr></thead><tbody>{activePeriods.map(p=><tr className={p.is_break?'break-row':''} key={p.id}><th>{hhmm(p.start_time)}–{hhmm(p.end_time)}</th><th>{p.period_label}</th>{p.is_break?<td colSpan={6}><b>{p.period_label}</b></td>:days.map((d,i)=>{const row=rows.find(x=>x.day_of_week===i+1&&x.period_number===p.period_number);return <td key={d}>{row?<><b>{subjectName(row.subject_id)}</b><small>{teacherName(row.teacher_person_id)}</small></>:'—'}</td>})}</tr>)}</tbody></table></div></div>
@@ -103,7 +105,7 @@ export default function TimetableWorkflow({schoolId,academicYear,standards,teach
  const printAllSections=()=>{setPrintAll(true);window.setTimeout(()=>{window.print();setPrintAll(false)},250)}
  return <div className={'timetable-workflow '+(printAll?'print-all-mode':'')}>
   <section className="workspace-panel">
-   <div className="workspace-heading"><div><span className="section-eyebrow">ACADEMIC · TIMETABLE</span><h2>Weekly Timetable Builder</h2><p>Choose a Standard, generate the school day, schedule each section and print weekly matrices.</p></div><span className="count-pill">{academicYear}</span></div>
+   <div className="workspace-heading"><div><span className="section-eyebrow">ACADEMIC · TIMETABLE</span><h2>Weekly Timetable Builder</h2><p>Choose a Standard, generate the school day, schedule each section and print weekly matrices.</p></div><div className="academic-form-actions"><span className="count-pill">{academicYear}</span>{canManage&&<button type="button" className="primary-action" onClick={()=>setShowAiScheduler(true)}><Sparkles size={15}/> AI Generate Timetable</button>}</div></div>
    <div className="timetable-steps"><div className={step===1?'active':''}><b>01</b><span>School time grid</span></div><div className={step===2?'active':''}><b>02</b><span>Section subjects</span></div><div className={step===3?'active':''}><b>03</b><span>Print matrix</span></div></div>
    {error&&<div className="qr-error">{error}</div>}
    {step===1&&<div className="timetable-step-panel">
@@ -120,7 +122,7 @@ export default function TimetableWorkflow({schoolId,academicYear,standards,teach
      <label>Lunch break (minutes)<input type="number" min="20" max="120" value={gridConfig.lunchMinutes} onChange={e=>setGridConfig(v=>({...v,lunchMinutes:Number(e.target.value)}))}/></label>
     </div>
     <div className="timetable-period-list">{activePeriods.map(p=><div className={p.is_break?'break':'lesson'} key={p.id}><span>{String(p.period_number).padStart(2,'0')}</span><b>{p.period_label}</b><small>{hhmm(p.start_time)} – {hhmm(p.end_time)}</small><em>{p.is_break?'Break':'Class'}</em></div>)}{!activePeriods.length&&!loading&&<p>No time grid generated yet.</p>}</div>
-    {canManage&&<button type="button" className="primary-action" disabled={saving} onClick={()=>void generateGrid()}><Sparkles size={15}/>{saving?'Generating…':'Generate / Update school time grid'}</button>}
+    {canManage&&<button type="button" className="primary-action" disabled={saving} onClick={()=>void generateGrid()}><Sparkles size={15}/>{saving?'Generating…':'Generate school time grid'}</button>}
     <div className="academic-form-actions"><button className="primary-action" disabled={!teachingPeriods.length||!sections.length} onClick={()=>setStep(2)}>Continue to section subject scheduling <ArrowRight size={15}/></button></div>
    </div>}
    {step===2&&<div className="timetable-step-panel">
