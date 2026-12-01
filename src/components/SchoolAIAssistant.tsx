@@ -1,8 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import {
   Activity, ArrowRight, BookOpen, Bot, Bus, CalendarDays, CheckCircle2,
-  ClipboardCheck, GraduationCap, MessageCircle, RefreshCw, Send, ShieldAlert,
-  Sparkles, Users, Wallet, X,
+  ClipboardCheck, GraduationCap, RefreshCw, Send, ShieldAlert,
+  Sparkles, Users, Wallet,
 } from 'lucide-react'
 import './SchoolAIAssistant.css'
 
