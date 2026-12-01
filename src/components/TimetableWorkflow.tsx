@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Printer, Save, WandSparkles } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Printer, Save, Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 type Standard={name:string;sections:string[];groups?:string[];groupSections?:Record<string,string[]>}
@@ -101,7 +101,7 @@ export default function TimetableWorkflow({schoolId,academicYear,standards,teach
  }
  const printSelected=()=>window.print()
  const printAllSections=()=>{setPrintAll(true);window.setTimeout(()=>{window.print();setPrintAll(false)},250)}
- return <div className="timetable-workflow">
+ return <div className={'timetable-workflow '+(printAll?'print-all-mode':'')}>
   <section className="workspace-panel">
    <div className="workspace-heading"><div><span className="section-eyebrow">ACADEMIC · TIMETABLE</span><h2>Weekly Timetable Builder</h2><p>Choose a Standard, generate the school day, schedule each section and print weekly matrices.</p></div><span className="count-pill">{academicYear}</span></div>
    <div className="timetable-steps"><div className={step===1?'active':''}><b>01</b><span>School time grid</span></div><div className={step===2?'active':''}><b>02</b><span>Section subjects</span></div><div className={step===3?'active':''}><b>03</b><span>Print matrix</span></div></div>
@@ -120,7 +120,7 @@ export default function TimetableWorkflow({schoolId,academicYear,standards,teach
      <label>Lunch break (minutes)<input type="number" min="20" max="120" value={gridConfig.lunchMinutes} onChange={e=>setGridConfig(v=>({...v,lunchMinutes:Number(e.target.value)}))}/></label>
     </div>
     <div className="timetable-period-list">{activePeriods.map(p=><div className={p.is_break?'break':'lesson'} key={p.id}><span>{String(p.period_number).padStart(2,'0')}</span><b>{p.period_label}</b><small>{hhmm(p.start_time)} – {hhmm(p.end_time)}</small><em>{p.is_break?'Break':'Class'}</em></div>)}{!activePeriods.length&&!loading&&<p>No time grid generated yet.</p>}</div>
-    {canManage&&<button type="button" className="primary-action" disabled={saving} onClick={()=>void generateGrid()}><WandSparkles size={15}/>{saving?'Generating…':'Generate / Update school time grid'}</button>}
+    {canManage&&<button type="button" className="primary-action" disabled={saving} onClick={()=>void generateGrid()}><Sparkles size={15}/>{saving?'Generating…':'Generate / Update school time grid'}</button>}
     <div className="academic-form-actions"><button className="primary-action" disabled={!teachingPeriods.length||!sections.length} onClick={()=>setStep(2)}>Continue to section subject scheduling <ArrowRight size={15}/></button></div>
    </div>}
    {step===2&&<div className="timetable-step-panel">
