@@ -105,8 +105,8 @@ export default function TimetableWorkflow({schoolId,academicYear,standards,teach
  const printAllSections=()=>{setPrintAll(true);window.setTimeout(()=>{window.print();setPrintAll(false)},250)}
  return <div className={'timetable-workflow '+(printAll?'print-all-mode':'')}>
   <section className="workspace-panel">
-   <div className="workspace-heading"><div><span className="section-eyebrow">ACADEMIC · TIMETABLE</span><h2>Weekly Timetable Builder</h2><p>Choose a Standard, generate the school day, schedule each section and print weekly matrices.</p></div><div className="academic-form-actions"><span className="count-pill">{academicYear}</span></div></div>
-   <div className="timetable-steps"><div className={step===1?'active':''}><b>01</b><span>School time grid</span></div><div className={step===2?'active':''}><b>02</b><span>Section subjects</span></div><div className={step===3?'active':''}><b>03</b><span>Print matrix</span></div></div>
+   <div className="workspace-heading"><div><span className="section-eyebrow">ACADEMIC · TIMETABLE</span><h2>Weekly Timetable Builder</h2><p>Select a Standard and section, set school timings, generate the timetable with AI and print it.</p></div><div className="academic-form-actions"><span className="count-pill">{academicYear}</span></div></div>
+   <div className="timetable-steps"><div className={step===1?'active':''}><b>01</b><span>Class & timing</span></div><div className={step===2?'active':''}><b>02</b><span>AI generation</span></div><div className={step===3?'active':''}><b>03</b><span>Printable</span></div></div>
    {error&&<div className="qr-error">{error}</div>}
    {step===1&&<div className="timetable-step-panel">
     <div className="timetable-period-banner"><CalendarDays/><div><b>Academic year · {academicYear}</b><span>School year: {schoolMonths(academicYear)} · Automatically derived from the academic-year start and end years.</span></div></div>
