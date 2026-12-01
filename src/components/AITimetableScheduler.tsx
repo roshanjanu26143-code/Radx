@@ -123,7 +123,7 @@ export default function AITimetableScheduler({schoolId,academicYear,standards,te
  }
  const generate=async()=>{
   setSolverMessage('Preparing standard/group subject requirements…');setResult(null)
-  const targetSections=sections
+  const targetSections=selectedSection?[selectedSection]:[]
   if(!targetSections.length){setSolverMessage('Create sections for the selected Standard/group first.');return}
   const targetSubjects=activeSubjects
   if(!targetSubjects.length){setSolverMessage('Create the default subjects for this Standard/group first.');return}
