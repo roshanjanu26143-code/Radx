@@ -56,9 +56,9 @@ export default function AcademicPlanning({schoolId,academicYear,standards,teache
   const [{data:subjectData,error:subjectError},{data:archiveSubjectData,error:archiveSubjectError}]=await Promise.all([supabase.from('school_academic_subjects')
    .select('id,academic_year,standard_name,subject_code,subject_name,subject_type,group_name,is_active')
    .eq('school_id',schoolId).eq('academic_year',academicYear).order('standard_name').order('subject_name'),supabase.from('school_academic_subjects').select('id,academic_year,standard_name,subject_code,subject_name,subject_type,group_name,is_active').eq('school_id',schoolId).order('academic_year').order('standard_name').order('subject_name')])
-  if(subjectError||archiveSubjectError){setError(subjectError.message);setLoading(false);return}
+  if(subjectError||archiveSubjectError){setError(subjectError?.message||archiveSubjectError?.message||'Could not load subject archive.');setLoading(false);return}
   const rows=(subjectData||[]) as Subject[]
-  setSubjects(rows)
+  setSubjects(rows);setArchiveSubjects((archiveSubjectData||[]) as Subject[])
   if(page==='Timetable'){
    const [timetableResult,assignmentResult,periodGridResult,roomsResult,archiveTimetableResult]=await Promise.all([
     supabase.from('school_academic_timetable').select('id,academic_year,standard_name,section_name,day_of_week,period_number,start_time,end_time,subject_id,teacher_person_id,room_label,room_id,room_type').eq('school_id',schoolId).eq('academic_year',academicYear).order('day_of_week').order('period_number'),
