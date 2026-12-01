@@ -3,10 +3,10 @@ import { CalendarDays, CheckCircle2, ClipboardList, Sparkles } from 'lucide-reac
 import { supabase } from '../lib/supabase'
 import AcademicDownloadFilters from './AcademicDownloadFilters'
 
-type Exam={id:string;exam_name:string;standard_name:string;section_name:string;subject_name:string;exam_date:string;start_time:string|null;end_time:string|null}
+type Exam={id:string;academic_year:string;exam_name:string;standard_name:string;section_name:string;subject_name:string;exam_date:string;start_time:string|null;end_time:string|null}
 type Room={id:string;room_name:string;capacity:number;is_active:boolean;bench_layout?:{benchNumber:number;capacity:number}[]}
 type Person={person_id:string;full_name:string;record_type:string;details:Record<string,any>}
-type Seat={exam_schedule_id:string;exam_name:string;standard_name:string;section_name:string;subject_name:string;student_person_id:string;student_name:string;room_id:string;room_name:string;exam_date:string;start_time:string;end_time:string;bench_number:number;seat_number:number}
+type Seat={exam_schedule_id:string;academic_year:string;exam_name:string;standard_name:string;section_name:string;subject_name:string;student_person_id:string;student_name:string;room_id:string;room_name:string;exam_date:string;start_time:string;end_time:string;bench_number:number;seat_number:number}
 type Duty={invigilator_person_id:string;standard_coordinator_person_id:string;exam_supervisor_person_id:string;rounds_staff_person_id:string;cleaner_person_id:string}
 type DutySlot={key:string;room_id:string;room_name:string;exam_name:string;exam_date:string;start_time:string;end_time:string}
 type TeacherAssignment={teacher_person_id:string;standard_name:string;section_name:string;is_active:boolean}
@@ -37,7 +37,7 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
  const load=async()=>{
   setLoading(true);setError('')
   const [examRes,roomRes,peopleRes,studentRes,seatRes,dutyRes,bookingRes,assignmentRes]=await Promise.all([
-   supabase.from('school_exam_schedules').select('id,exam_name,standard_name,section_name,subject_name,exam_date,start_time,end_time').eq('school_id',schoolId).eq('academic_year',academicYear).order('exam_date'),
+   supabase.from('school_exam_schedules').select('id,academic_year,exam_name,standard_name,section_name,subject_name,exam_date,start_time,end_time').eq('school_id',schoolId).order('academic_year').order('exam_date'),
    supabase.from('school_exam_rooms').select('id,room_name,capacity,is_active,bench_layout').eq('school_id',schoolId).eq('is_active',true).order('room_name'),
    supabase.from('school_people').select('person_id,full_name,record_type,details').eq('school_id',schoolId).in('record_type',['Teacher','Staff','Driver & Cleaner']).order('full_name'),
    supabase.from('school_people').select('person_id,full_name,record_type,details').eq('school_id',schoolId).eq('record_type','Student').order('full_name'),
@@ -55,7 +55,7 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
   setExamName(current=>names.includes(current)?current:(names[0]||''))
   const seats=((seatRes.data||[]) as any[]).filter(row=>examRows.some(exam=>exam.id===row.exam_schedule_id))
   if(seats.length){
-   setPlan(seats.map(row=>{const exam=examRows.find(e=>e.id===row.exam_schedule_id);const student=studentRows.find(s=>s.person_id===row.student_person_id);const room=(roomRes.data||[]).find((r:any)=>r.id===row.room_id);return {exam_schedule_id:row.exam_schedule_id,exam_name:exam?.exam_name||'',standard_name:exam?.standard_name||'',section_name:exam?.section_name||'',subject_name:exam?.subject_name||'',student_person_id:row.student_person_id,student_name:student?.full_name||row.student_person_id,room_id:row.room_id,room_name:room?.room_name||'Room',exam_date:row.exam_date,start_time:row.start_time,end_time:row.end_time,bench_number:row.bench_number,seat_number:row.seat_number}}))
+   setPlan(seats.map(row=>{const exam=examRows.find(e=>e.id===row.exam_schedule_id);const student=studentRows.find(s=>s.person_id===row.student_person_id);const room=(roomRes.data||[]).find((r:any)=>r.id===row.room_id);return {exam_schedule_id:row.exam_schedule_id,academic_year:exam?.academic_year||academicYear,exam_name:exam?.exam_name||'',standard_name:exam?.standard_name||'',section_name:exam?.section_name||'',subject_name:exam?.subject_name||'',student_person_id:row.student_person_id,student_name:student?.full_name||row.student_person_id,room_id:row.room_id,room_name:room?.room_name||'Room',exam_date:row.exam_date,start_time:row.start_time,end_time:row.end_time,bench_number:row.bench_number,seat_number:row.seat_number}}))
    setSavedAt('Existing saved seating plan loaded')
   }else{setPlan([]);setSavedAt('')}
   const dutyMap:Record<string,Duty>={}
@@ -119,7 +119,7 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
      const roomStudents=ordered.slice(cursor,cursor+effectiveRoomCapacity(room));cursor+=roomStudents.length
      if(roomStudents.length)localBookings.push({room_id:room.id,date:session.date,start:session.start,end:session.end})
      const benchSeats=(room.bench_layout&&room.bench_layout.length?room.bench_layout.map(bench=>({...bench,capacity:perBench})):[...Array(Math.ceil(room.capacity/perBench))].map((_,i)=>({benchNumber:i+1,capacity:perBench}))).flatMap(bench=>Array.from({length:bench.capacity},(_,seat)=>({benchNumber:bench.benchNumber,seatNumber:seat+1})))
-     roomStudents.forEach((item,seatIndex)=>{const position=benchSeats[seatIndex];if(!position)throw new Error(room.room_name+' bench layout capacity is lower than the room capacity. Re-save its bench configuration in Classroom Designer.');next.push({exam_schedule_id:item.exam.id,exam_name:item.exam.exam_name,standard_name:item.exam.standard_name,section_name:item.exam.section_name,subject_name:item.exam.subject_name,student_person_id:item.student.person_id,student_name:item.student.full_name,room_id:room.id,room_name:room.room_name,exam_date:session.date,start_time:session.start,end_time:session.end,bench_number:position.benchNumber,seat_number:position.seatNumber})})
+     roomStudents.forEach((item,seatIndex)=>{const position=benchSeats[seatIndex];if(!position)throw new Error(room.room_name+' bench layout capacity is lower than the room capacity. Re-save its bench configuration in Classroom Designer.');next.push({exam_schedule_id:item.exam.id,academic_year:item.exam.academic_year,exam_name:item.exam.exam_name,standard_name:item.exam.standard_name,section_name:item.exam.section_name,subject_name:item.exam.subject_name,student_person_id:item.student.person_id,student_name:item.student.full_name,room_id:room.id,room_name:room.room_name,exam_date:session.date,start_time:session.start,end_time:session.end,bench_number:position.benchNumber,seat_number:position.seatNumber})})
      if(cursor>=ordered.length)break
     }
    }
@@ -150,7 +150,7 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
  return <section className="workspace-panel seat-allotment" style={{display:'grid',gap:18}}>
   <style>{`@media print{body *{visibility:hidden!important}.seat-print-area,.seat-print-area *{visibility:visible!important}.seat-print-area{position:absolute;inset:0;width:100%;padding:12px}.seat-print-area .no-print{display:none!important}.seat-print-room{break-inside:avoid-page;margin-bottom:18px}.seat-print-room h3{margin:0 0 8px}}`}</style>
   <div className="workspace-heading"><div><span className="section-eyebrow">EXAM OPERATIONS</span><h2>Seat Allotment</h2><p>All exam standards are selected by default. Allocate seats from your classroom floor plan and print each room’s student seating chart.</p></div><span className="count-pill">{academicYear}</span></div>
-  <AcademicDownloadFilters rows={plan.map(row=>({...row,academic_year:academicYear,exam_date:row.exam_date}))} columns={[{key:'academic_year',label:'Academic year'},{key:'exam_name',label:'Exam'},{key:'exam_date',label:'Date'},{key:'start_time',label:'Start'},{key:'end_time',label:'End'},{key:'room_name',label:'Room'},{key:'bench_number',label:'Bench'},{key:'seat_number',label:'Seat'},{key:'standard_name',label:'Standard'},{key:'section_name',label:'Section'},{key:'student_name',label:'Student'},{key:'student_person_id',label:'Student ID'},{key:'subject_name',label:'Subject'}]} filename="exam-seat-allotment" dateField="exam_date" standards={availableStandards}/>
+  <AcademicDownloadFilters rows={plan.map(row=>({...row,academic_year:row.academic_year,exam_date:row.exam_date}))} columns={[{key:'academic_year',label:'Academic year'},{key:'exam_name',label:'Exam'},{key:'exam_date',label:'Date'},{key:'start_time',label:'Start'},{key:'end_time',label:'End'},{key:'room_name',label:'Room'},{key:'bench_number',label:'Bench'},{key:'seat_number',label:'Seat'},{key:'standard_name',label:'Standard'},{key:'section_name',label:'Section'},{key:'student_name',label:'Student'},{key:'student_person_id',label:'Student ID'},{key:'subject_name',label:'Subject'}]} filename="exam-seat-allotment" dateField="exam_date" standards={availableStandards}/>
   {error&&<div className="qr-error">{error}</div>}
   <div className="people-form"><div className="people-form-grid">
    <label>Upcoming exam<select value={examName} onChange={e=>{setExamName(e.target.value);setPlan([])}}><option value="">Select exam</option>{examNames.map(n=><option key={n}>{n}</option>)}</select></label>
