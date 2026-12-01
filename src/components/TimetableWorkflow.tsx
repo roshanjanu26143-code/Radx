@@ -44,7 +44,7 @@ export default function TimetableWorkflow({schoolId,academicYear,standards,teach
  const savePeriod=async(e:FormEvent)=>{
   e.preventDefault();if(!periodForm.period_label.trim()||periodForm.end_time<=periodForm.start_time){notify('Enter a valid period name and time range.');return}
   const ordered=[...periods].sort((a,b)=>a.period_number-b.period_number)
-  const number=(ordered.at(-1)?.period_number||0)+1
+  const number=(ordered.length?ordered[ordered.length-1].period_number:0)+1
   if(ordered.some(p=>periodForm.start_time<p.end_time.slice(0,5)&&periodForm.end_time>p.start_time.slice(0,5))){notify('This time overlaps an existing period or break.');return}
   setSaving(true);const {error}=await supabase.from('school_timetable_periods').upsert({school_id:schoolId,academic_year:academicYear,period_number:number,period_label:periodForm.period_label.trim(),start_time:periodForm.start_time,end_time:periodForm.end_time,is_break:periodForm.is_break,is_active:true},{onConflict:'school_id,academic_year,period_number'});setSaving(false)
   if(error){notify('Could not save time slot: '+error.message);return}
