@@ -16,6 +16,7 @@ import TransportManagement from './components/TransportManagement'
 import AnnouncementManagement from './components/AnnouncementManagement'
 import ParentNotifications from './components/ParentNotifications'
 import CommunicationConnectors from './components/CommunicationConnectors'
+import SchoolAIAssistant from './components/SchoolAIAssistant'
 import { AppStepper, FileUploadField, StorageStatusCard, TermsDialog, useAppToast, ConfirmDialog, LoadingButton, ProgressBar } from './components/AppUI'
 import BusGpsTracker, { PublicBusTrackingPage, readBusTrackingPayload } from './components/BusGpsTracker'
 import {
@@ -78,6 +79,7 @@ const schoolNavigation: NavItem[] = [
  {label:'Transport',icon:Bus,children:['Live tracking','Routes','Students','Buses']},
  {label:'Peoples',icon:Users,children:['Students','Teachers','Teacher Allotment','Staff','Driver & Cleaner','Parent Book','Announcements','Attendance']},
  {label:'Finance',icon:Wallet,children:['Finance','Fees','Fees Structure','Pending Fees']},
+ {label:'AI',icon:Sparkles,children:['AI Assistant','AI Insights']},
  {label:'Connectors',icon:Activity,children:['WhatsApp','SMS','OpenCV','GPS - Bus']},
  {label:'Settings',icon:Settings,children:['Common Settings','Notifications','QR Attendance Passwords','Role Users','Audit Log','Classroom Designer']},
 ]
