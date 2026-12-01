@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, Download, RefreshCw, Users, UserCheck, Percent } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import AcademicDownloadFilters from './AcademicDownloadFilters'
 
 type AttendanceSession = {
  id: string
@@ -150,6 +151,7 @@ export default function AttendanceReports({ schoolId, userRole }: { schoolId: st
    @media(max-width:760px){.attendance-report .report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.attendance-report .report-actions{margin-left:0}}
   `}</style>
   <div className="workspace-heading"><div><span className="section-eyebrow">ATTENDANCE ANALYTICS</span><h2>Attendance Report</h2><p>{userRole === 'Teacher' ? 'Review submitted attendance for your assigned classes.' : 'Completed class QR attendance sessions are submitted here automatically. Review each standard, section and student register, then export the monthly report.'} Monthly totals update from saved attendance records.</p></div></div>
+  <AcademicDownloadFilters rows={sessions.map(row=>({...row,academic_year:academicYearForMonth(row.attendance_date.slice(0,7)),attendance_date:row.attendance_date,record_type:'Student attendance'}))} columns={[{key:'academic_year',label:'Academic year'},{key:'attendance_date',label:'Date'},{key:'standard_name',label:'Standard'},{key:'section_name',label:'Section'},{key:'session_code',label:'Session'},{key:'teacher_person_id',label:'Teacher ID'},{key:'submitted_at',label:'Submitted at'}]} filename="attendance-archive" dateField="attendance_date" standards={standards.filter(x=>x!=='All')}/>
   <div className="report-toolbar">
    <label>Month<input type="month" value={month} onChange={event => setMonth(event.target.value)}/></label>
    <label>Standard<select value={standard} onChange={event => { setStandard(event.target.value); setSection('All') }}>{standards.map(value => <option key={value}>{value}</option>)}</select></label>
