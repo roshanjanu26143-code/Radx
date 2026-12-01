@@ -89,7 +89,7 @@ type PeopleRecord={id:string;type:string;name:string;details:Record<string,strin
 type PeopleIdSettings={studentPrefix:string;teacherPrefix:string;staffPrefix:string;driverPrefix:string;cleanerPrefix:string;studentNext:number;teacherNext:number;staffNext:number;driverNext:number;cleanerNext:number}
 const rolePageDefaults:Record<string,string[]> = {
  'Cashier-Staff':['Finance','Fees','Fees Structure','Students','Pending Fees'],
- 'Academic Director':['Standard','Teacher Allotment','Subjects','Timetable','Exam Schedules','Seat Allotment','Marks Entry','Attendance','Attendance Reports','Student Results','Performance'],
+ 'Academic Director':['Standard','Teacher Allotment','Subjects','Timetable','Exam Schedules','Marks Entry','Attendance','Attendance Reports','Student Results','Performance'],
  'Teacher':['Timetable','Attendance','Attendance Reports','Marks Entry'],
 }
 const pageDisplayName=(page:string)=>({'Timetable':'Time Table','Exam Schedules':'Exam Schedule','Attendance Reports':'Attendance Report','Performance':'Students Performance'} as Record<string,string>)[page]||page
@@ -344,7 +344,6 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
    <div className="standards-allocation"><div className="standards-allocation-heading"><div><span className="section-eyebrow">CLASS ROSTER & ALLOTMENT</span><h3>Student and teacher allotment</h3><p>Assign students to sections and manage classroom capacity and teachers.</p></div></div><StandardStudentAllocation schoolId={schoolId} standard={selectedStandard} standards={standards} records={peopleRecords} onAssign={assignStudentSection} onSectionRoomChange={(section,roomId)=>setStandards(items=>items.map(item=>item.name===selectedStandard?{...item,sectionRooms:{...(item.sectionRooms||{}),[section]:roomId}}:item))}/></div>
   </section>
   if(activeParent==='Academic'&&activeChild==='Teacher Allotment')return <TeacherClassAllotment schoolId={schoolId} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name,range:p.details.teaching_range||''}))} standards={standards}/>
-  if(activeParent==='Academic'&&activeChild==='Seat Allotment')return <SeatAllotment schoolId={schoolId} academicYear={academicYear} notify={notify}/>
   if(activeParent==='Academic'&&activeChild==='Classroom Designer')return userRole==='Admin'?<ClassroomDesigner schoolId={schoolId} notify={notify}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can design classroom layouts.</p></section>
   if(activeParent==='Academic'&&['Subjects','Timetable'].includes(activeChild))return <AcademicPlanning schoolId={schoolId} academicYear={academicYear} standards={standards} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name}))} page={activeChild} userRole={userRole} allowedPages={allowedPages} notify={notify}/>
   if(activeParent==='Academic'&&activeChild==='Attendance')return <MobileQRAttendance schoolId={schoolId} standards={standards} people={peopleRecords} notify={notify} userRole={userRole} teacherPersonId={teacherPersonId}/>
