@@ -7,6 +7,7 @@ import OverviewDashboard from './components/OverviewDashboard'
 import TeacherClassAllotment from './components/TeacherClassAllotment'
 import StandardStudentAllocation from './components/StandardStudentAllocation'
 import SeatAllotment from './components/SeatAllotment'
+import ClassroomDesigner from './components/ClassroomDesigner'
 import AttendanceReports from './components/AttendanceReports'
 import FeesFinance from './components/FeesFinance'
 import ExaminationManagement from './components/ExaminationManagement'
@@ -73,7 +74,7 @@ type NavItem = { label: string; icon: typeof LayoutDashboard; children: string[]
 const schoolNavigation: NavItem[] = [
  {label:'Overview',icon:LayoutDashboard,children:['Dashboard']},
  {label:'Admission',icon:GraduationCap,children:['Create Student','Create Teacher','Create Staff','Create Driver & Cleaner']},
- {label:'Academic',icon:BookOpen,children:['Standard','Teacher Allotment','Subjects','Timetable','Exam Schedules','Seat Allotment','Attendance Reports','Performance','Attendance','Marks Entry','Student Results']},
+ {label:'Academic',icon:BookOpen,children:['Standard','Teacher Allotment','Subjects','Timetable','Exam Schedules','Seat Allotment','Classroom Designer','Attendance Reports','Performance','Attendance','Marks Entry','Student Results']},
  {label:'Transport',icon:Bus,children:['Live tracking','Routes','Students','Buses']},
  {label:'Peoples',icon:Users,children:['Students','Teachers','Staff','Driver & Cleaner','Parent Book','Announcements']},
  {label:'Finance',icon:Wallet,children:['Finance','Fees','Fees Structure','Pending Fees']},
@@ -93,7 +94,7 @@ const rolePageDefaults:Record<string,string[]> = {
 }
 const pageDisplayName=(page:string)=>({'Timetable':'Time Table','Exam Schedules':'Exam Schedule','Attendance Reports':'Attendance Report','Performance':'Students Performance'} as Record<string,string>)[page]||page
 const rolePageOptions = schoolNavigation.flatMap(group=>group.children
- .filter(child=>!(group.label==='Settings'&&(child==='Role Users'||child==='Audit Log')))
+ .filter(child=>child!=='Classroom Designer'&&!(group.label==='Settings'&&(child==='Role Users'||child==='Audit Log')))
  .map(child=>({parent:group.label,child,label:pageDisplayName(child)})))
 const readNavigationFromUrl=()=>{const params=new URLSearchParams(window.location.search);const requestedParent=params.get('tab')||'Overview';const group=schoolNavigation.find(item=>item.label===requestedParent)||schoolNavigation[0];const requestedChild=params.get('page')||group.children[0];const requestedView=params.get('view')||'Academic';const views=['Academic','Finance','Transportation','Attendance report'];return {parent:group.label,child:group.children.includes(requestedChild)?requestedChild:group.children[0],view:views.includes(requestedView)?requestedView:'Academic'}}
 export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,teacherPersonId}:{onSignOut:()=>void;schoolName:string;schoolId:string;userRole:string;allowedPages:string[];teacherPersonId:string|null}) {
@@ -257,7 +258,7 @@ export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,t
   }
 }
 const notify=(message:string)=>showToast(message,/could not|failed|error|invalid|not saved|cannot/i.test(message)?'danger':'success')
- const visibleNavigation=userRole==='Admin'?schoolNavigation:schoolNavigation.map(group=>({...group,children:group.children.filter(child=>allowedPages.includes(child))})).filter(group=>group.children.length>0)
+ const visibleNavigation=userRole==='Admin'?schoolNavigation:schoolNavigation.map(group=>({...group,children:group.children.filter(child=>child!=='Classroom Designer'&&allowedPages.includes(child))})).filter(group=>group.children.length>0)
  const currentParent=visibleNavigation.find(item=>item.label===activeParent)||visibleNavigation[0]||schoolNavigation[0]
  useEffect(()=>{if(userRole!=='Admin'&&!visibleNavigation.some(group=>group.label===activeParent&&group.children.includes(activeChild))){const first=visibleNavigation[0];if(first)navigateTo(first.label,first.children[0])}},[userRole,allowedPages.join('|'),activeParent,activeChild])
  useEffect(()=>{if(activeParent==='Settings'&&activeChild==='Role Users')void loadRoleUsers();if(activeParent==='Settings'&&activeChild==='Audit Log'){supabase.from('school_audit_logs').select('id,actor_email,action,entity_type,details,created_at').eq('school_id',schoolId).order('created_at',{ascending:false}).limit(100).then(({data,error})=>{if(error)notify('Could not load audit history: '+error.message);else setAuditLogs((data||[]) as typeof auditLogs)})}},[activeParent,activeChild,schoolId])
@@ -344,6 +345,7 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   </section>
   if(activeParent==='Academic'&&activeChild==='Teacher Allotment')return <TeacherClassAllotment schoolId={schoolId} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name,range:p.details.teaching_range||''}))} standards={standards}/>
   if(activeParent==='Academic'&&activeChild==='Seat Allotment')return <SeatAllotment schoolId={schoolId} academicYear={academicYear} notify={notify}/>
+  if(activeParent==='Academic'&&activeChild==='Classroom Designer')return userRole==='Admin'?<ClassroomDesigner schoolId={schoolId} notify={notify}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can design classroom layouts.</p></section>
   if(activeParent==='Academic'&&['Subjects','Timetable'].includes(activeChild))return <AcademicPlanning schoolId={schoolId} academicYear={academicYear} standards={standards} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name}))} page={activeChild} userRole={userRole} allowedPages={allowedPages} notify={notify}/>
   if(activeParent==='Academic'&&activeChild==='Attendance')return <MobileQRAttendance schoolId={schoolId} standards={standards} people={peopleRecords} notify={notify} userRole={userRole} teacherPersonId={teacherPersonId}/>
    if(activeParent==='Academic'&&activeChild==='Attendance Reports')return <AttendanceReports schoolId={schoolId} userRole={userRole}/>
