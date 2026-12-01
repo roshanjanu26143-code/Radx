@@ -1555,3 +1555,18 @@ button:focus-visible,a:focus-visible,[role="button"]:focus-visible{outline:3px s
 }
 
 @media print{.print-all-mode .timetable-step-panel>.timetable-print-section{display:none!important}.print-all-mode .timetable-all-print-container{display:block!important}}
+
+
+/* Academic archive and custom export filters */
+.academic-download-filters{margin:14px 0 18px;padding:14px 16px;border:1px solid var(--line,#e2e8f0);border-radius:13px;background:var(--surface,#fff);display:grid;gap:11px}
+.academic-download-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text,#243447);font-size:12px}
+.academic-download-heading b{display:inline-flex;align-items:center;gap:7px}
+.academic-download-heading span{color:var(--muted,#718096);font-size:11px}
+.academic-download-grid{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:9px;align-items:end}
+.academic-download-grid label{display:grid;gap:5px;color:var(--muted,#536273);font-size:11px;font-weight:700}
+.academic-download-grid input,.academic-download-grid select{width:100%;min-width:0;min-height:36px;border:1px solid var(--line,#dbe3ec);border-radius:8px;padding:7px 9px;background:var(--surface,#fff);color:var(--text,#243447);font:inherit}
+.academic-download-grid .academic-download-search{grid-column:span 2}
+.academic-download-grid button{min-height:36px;border:0;border-radius:8px;padding:8px 12px;background:var(--accent,#6756d8);color:#fff;font-size:12px;font-weight:750;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}
+.academic-download-grid button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:850px){.academic-download-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.academic-download-grid{grid-template-columns:1fr}.academic-download-grid .academic-download-search{grid-column:auto}}
