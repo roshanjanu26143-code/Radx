@@ -881,3 +881,107 @@ button:focus-visible,a:focus-visible,[role="button"]:focus-visible{outline:3px s
 .vertical-sidebar .parent-tab.active:hover{background:#dbeafe;color:#173a70}
 .vertical-sidebar .parent-tab:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
 @media(max-width:700px){.vertical-sidebar .vertical-nav-layout{grid-template-columns:54px minmax(0,1fr)!important;gap:7px}.vertical-sidebar .parent-tab{width:40px;min-width:40px;height:40px;min-height:40px}}
+
+
+/* Acadamix workspace refresh — inspired by the supplied Aurelia reference */
+.vertical-sidebar{
+  width:var(--sidebar-width,300px)!important;
+  padding:19px 13px 13px!important;
+  background:#171a35!important;
+  border-right:1px solid #25294a!important;
+  color:#eef0ff;
+}
+.vertical-main-area{margin-left:var(--sidebar-width,300px)!important;background:#f5f6fb!important}
+.vertical-sidebar .brand-lockup{padding:0 8px 20px;gap:10px}
+.vertical-sidebar .brand-mark{width:34px;height:34px;border-radius:10px;background:#7357dc;color:#fff}
+.vertical-sidebar .brand-name{font-size:14px;color:#fff;letter-spacing:.15px}
+.vertical-sidebar .brand-name span{color:#b8a8ff}
+.vertical-sidebar .brand-powered{font-size:7px;color:#9ba1c0;letter-spacing:1.2px}
+.vertical-sidebar .brand-powered b{color:#b8a8ff}
+.vertical-sidebar .school-switcher{margin-bottom:19px;padding:9px;background:#ffffff0b;border:1px solid #ffffff14;border-radius:9px}
+.vertical-sidebar .school-avatar{width:30px;height:30px;background:#302b59;color:#c5baff;border-radius:8px}
+.vertical-sidebar .school-copy b{font-size:10px;color:#f4f3ff}
+.vertical-sidebar .school-copy span{font-size:9px;color:#989fbd}
+.vertical-sidebar .vertical-nav-layout{display:flex!important;flex-direction:column;gap:12px;overflow:hidden;min-height:0;flex:1}
+.vertical-sidebar .parent-tabs{display:flex;flex-direction:column;align-items:stretch;gap:3px;overflow-y:auto;overflow-x:hidden;padding:0 0 8px;border:0}
+.vertical-sidebar .parent-tab{
+ display:flex!important;position:relative;align-items:center;justify-content:flex-start;
+ width:100%;min-width:0;height:34px;min-height:34px;padding:0 10px!important;
+ gap:10px;border:1px solid transparent;border-radius:7px;background:transparent;
+ color:#b5bad2;font-size:10px!important;font-weight:550;line-height:1.2;text-align:left;
+}
+.vertical-sidebar .parent-tab>svg:first-child{width:15px;height:15px;flex:0 0 15px;color:#aeb5d0}
+.vertical-sidebar .parent-tab>span{
+ position:static!important;width:auto!important;height:auto!important;padding:0!important;margin:0!important;
+ overflow:visible!important;clip:auto!important;white-space:nowrap!important;border:0!important;
+ flex:1;min-width:0;font-size:10px!important;line-height:1.2
+}
+.vertical-sidebar .parent-tab .nav-chevron{display:block;margin-left:auto;width:13px;height:13px;color:#777f9e}
+.vertical-sidebar .parent-tab:hover{background:#ffffff0c;color:#fff}
+.vertical-sidebar .parent-tab.active{background:#7458df!important;border-color:#856de9!important;color:#fff!important;box-shadow:0 5px 14px #090b1d50!important;font-weight:750}
+.vertical-sidebar .parent-tab.active>svg:first-child,.vertical-sidebar .parent-tab.active .nav-chevron{color:#fff}
+.vertical-sidebar .child-navigation{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;padding:0 2px 0 8px;border-left:1px solid #343957}
+.vertical-sidebar .child-navigation-heading{padding:0 8px 9px;margin:0 0 5px;border-bottom:1px solid #ffffff14}
+.vertical-sidebar .child-navigation-heading span{font-size:7px;letter-spacing:1.3px;color:#858eae}
+.vertical-sidebar .child-navigation-heading b{font-size:12px;color:#f4f3ff}
+.vertical-sidebar .child-navigation-heading small{font-size:9px;color:#9299b6}
+.vertical-sidebar .child-tabs{gap:2px;padding:0 3px 8px}
+.vertical-sidebar .child-tab{grid-template-columns:minmax(0,1fr) 14px;min-height:29px;padding:5px 9px;gap:5px;border-radius:6px;color:#aeb5cf;font-size:9px}
+.vertical-sidebar .child-tab-index{display:none}
+.vertical-sidebar .child-tab-label{font-size:9px}
+.vertical-sidebar .child-tab:hover{background:#ffffff0c;color:#fff}
+.vertical-sidebar .child-tab.active{background:#292747;border-color:#403b69;color:#d8d0ff}
+.vertical-sidebar .child-tab.active>svg{color:#b8a8ff}
+.vertical-sidebar .vertical-sidebar-bottom{padding-top:10px;border-top:1px solid #ffffff17}
+.vertical-sidebar .sidebar-user{border:0;padding:4px 2px 0}
+.vertical-sidebar .user-avatar{background:#343052;color:#d7ceff}
+.vertical-sidebar .user-copy b{font-size:10px;color:#f4f3ff}
+.vertical-sidebar .user-copy span{font-size:9px;color:#9299b6}
+.vertical-sidebar .sidebar-signout{margin-top:8px;min-height:32px;padding:7px 10px;background:#ffffff0a;border:1px solid #ffffff17;color:#c7cbe0;border-radius:7px;font-size:9px}
+.vertical-sidebar .sidebar-signout:hover{background:#ffffff14;color:#fff;border-color:#ffffff2a}
+.vertical-sidebar .sidebar-resize-handle:hover:after,.vertical-sidebar .sidebar-resize-handle:focus-visible:after,.sidebar-is-resizing .sidebar-resize-handle:after{background:#9d89ff}
+.vertical-main-area .topbar{height:56px;padding:0 27px;background:#fff;border-bottom:1px solid #eaecf3}
+.vertical-main-area .breadcrumb{font-size:10px;color:#8990a5;gap:8px}
+.vertical-main-area .breadcrumb b{color:#313750}
+.vertical-main-area .search-box{width:220px;height:31px;background:#f8f9fc;border-color:#eceef5;border-radius:7px}
+.vertical-main-area .search-box input{font-size:9px}
+.vertical-main-area .top-profile{font-size:9px;color:#424963}
+.vertical-main-area .page-content{max-width:1600px;padding:23px 26px 20px}
+.vertical-main-area .workspace-page-heading{margin-bottom:17px}
+.vertical-main-area .workspace-page-heading h1{font-size:22px;letter-spacing:-.5px;color:#252b45}
+.vertical-main-area .workspace-page-heading p{font-size:10px;color:#858ca1}
+.vertical-main-area .section-eyebrow{font-size:8px;letter-spacing:1px;color:#8b91a6}
+.vertical-main-area .school-id-badge{background:#fff;border:1px solid #e8eaf2;color:#747b92;border-radius:6px;font-size:9px}
+.vertical-main-area .overview-dashboard{gap:15px}
+.vertical-main-area .overview-welcome h2{font-size:20px;color:#282d48}
+.vertical-main-area .overview-welcome p{font-size:10px;color:#81889d}
+.vertical-main-area .overview-refresh{border-color:#e7e9f1;color:#535b77;border-radius:7px;font-size:9px}
+.vertical-main-area .overview-metrics{gap:10px}
+.vertical-main-area .overview-metric{min-height:105px;padding:12px 13px;border:1px solid #eceef4;border-radius:9px;box-shadow:0 2px 8px #1b234008}
+.vertical-main-area .overview-metric-icon{width:28px;height:28px;border-radius:8px}
+.vertical-main-area .overview-metric-label{font-size:9px}
+.vertical-main-area .overview-metric strong{font-size:19px;color:#282d48}
+.vertical-main-area .overview-metric small{font-size:8px}
+.vertical-main-area .overview-section-title h3{font-size:14px;color:#2b304a}
+.vertical-main-area .overview-module-grid{gap:11px}
+.vertical-main-area .overview-module-card,.vertical-main-area .overview-recent-card{padding:14px 15px;border:1px solid #eceef4;border-radius:9px;box-shadow:0 2px 8px #1b234008}
+.vertical-main-area .overview-module-card>header h3{font-size:12px;color:#303650}
+.vertical-main-area .overview-module-card>header p{font-size:8px}
+.vertical-main-area .overview-module-card>header button{font-size:8px;color:#6d58ce}
+.vertical-main-area .overview-module-kpis strong{font-size:14px;color:#2b304a}
+.vertical-main-area .overview-module-kpis span{font-size:8px}
+.vertical-main-area .overview-donut{width:76px;height:76px}
+.vertical-main-area .overview-donut-hole strong{font-size:14px}
+.vertical-main-area .overview-legend-row{font-size:8px}
+.vertical-main-area .footer{font-size:8px;color:#9299ab}
+@media(max-width:900px){
+ .vertical-main-area .page-content{padding:18px 16px}
+ .vertical-main-area .topbar{padding:0 16px}
+}
+@media(max-width:700px){
+ .vertical-sidebar{width:min(300px,88vw)!important}
+ .vertical-sidebar .vertical-nav-layout{display:flex!important}
+ .vertical-main-area{margin-left:0!important}
+ .vertical-main-area .page-content{padding:16px 12px}
+ .vertical-main-area .overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
