@@ -121,15 +121,44 @@ export default function AITimetableScheduler({schoolId,academicYear,standards,te
   Object.values(byTeacherDay).forEach(list=>{const periods=list.flatMap(x=>x.is_double_period?[x.period_number,x.period_number+1]:[x.period_number]).sort((a,b)=>a-b);let consecutive=1;for(let i=1;i<periods.length;i++){if(periods[i]===periods[i-1]+1){consecutive++;if(consecutive>3)penalty+=8}else consecutive=1}const unique=[...new Set(periods)];for(let i=0;i<unique.length-1;i++){const teachingGap=activePeriods.filter(p=>!p.is_break&&p.period_number>unique[i]&&p.period_number<unique[i+1]).length;if(teachingGap>0)penalty+=teachingGap}})
   return penalty
  }
- const generate=()=>{
-  setSolverMessage('Checking constraints and building lesson blocks…');setResult(null)
-  if(!activePeriods.length||!requirements.length||!rooms.some(r=>r.is_active)){setSolverMessage('Complete the time grid, subject quotas and room register before generating.');return}
+ const generate=async()=>{
+  setSolverMessage('Preparing standard/group subject requirements…');setResult(null)
+  const targetSections=sections
+  if(!targetSections.length){setSolverMessage('Create sections for the selected Standard/group first.');return}
+  const targetSubjects=activeSubjects
+  if(!targetSubjects.length){setSolverMessage('Create the default subjects for this Standard/group first.');return}
+  const scopeExisting=requirements.filter(r=>r.standard_name===selectedStandard&&targetSections.includes(r.section_name))
+  const missing:any[]=[]
+  for(const sectionName of targetSections)for(const subject of targetSubjects){
+   if(scopeExisting.some(r=>r.section_name===sectionName&&r.subject_id===subject.id))continue
+   const type=(subject.subject_type||'').toLowerCase(),name=subject.subject_name.toLowerCase()
+   let weekly=4,roomType='classroom',load='normal'
+   if(name==='english')weekly=6
+   else if(type.includes('language'))weekly=4
+   else if(type.includes('co-curricular'))weekly=/physical|pet|health/i.test(name)?2:1
+   else if(type.includes('value'))weekly=1
+   else if(type.includes('stream-specific'))weekly=6
+   else if(/mathematics|business mathematics/.test(name)){weekly=6;load='heavy'}
+   else if(name==='science'||name.includes('environmental studies')){weekly=5;load='normal'}
+   else if(/physics|chemistry|biology|botany|zoology|accountancy|commerce|economics|computer science|computer applications/.test(name)){weekly=6;load='heavy'}
+   missing.push({school_id:schoolId,academic_year:academicYear,standard_name:selectedStandard,section_name:sectionName,subject_id:subject.id,weekly_periods:weekly,double_periods:0,room_type:roomType,cognitive_load:load,combined_group_key:null,is_active:true})
+  }
+  if(missing.length){
+   const {error:seedError}=await supabase.from('school_subject_period_requirements').upsert(missing,{onConflict:'school_id,academic_year,standard_name,section_name,subject_id',ignoreDuplicates:true})
+   if(seedError){setSolverMessage('Could not create default subject quotas: '+seedError.message);return}
+  }
+  const {data:scopeRows,error:scopeError}=await supabase.from('school_subject_period_requirements').select('id,standard_name,section_name,subject_id,weekly_periods,double_periods,room_type,cognitive_load,combined_group_key').eq('school_id',schoolId).eq('academic_year',academicYear).eq('is_active',true).eq('standard_name',selectedStandard).in('section_name',targetSections)
+  if(scopeError){setSolverMessage('Could not load default subject quotas: '+scopeError.message);return}
+  const generationRequirements=(scopeRows||[]) as Requirement[]
+  setRequirements(current=>[...current.filter(r=>r.standard_name!==selectedStandard||!targetSections.includes(r.section_name)),...generationRequirements])
+  setSolverMessage('Checking constraints and building lesson blocks for '+targetSections.length+' section(s)…')
+  if(!activePeriods.length||!generationRequirements.length||!rooms.some(r=>r.is_active)){setSolverMessage('Complete the time grid, subject quotas and room register before generating.');return}
   const periodsTeaching=activePeriods.filter(p=>!p.is_break)
   const existing=timetable.filter(t=>t.is_locked||t.source!=='ai')
   const misaligned=existing.find(row=>{const period=periods.find(p=>p.period_number===row.period_number);return period&&(!period.is_active||period.is_break||row.start_time.slice(0,5)!==period.start_time.slice(0,5)||row.end_time.slice(0,5)!==period.end_time.slice(0,5))})
   if(misaligned){setSolverMessage('Existing locked timetable entry for '+misaligned.standard_name+' '+misaligned.section_name+' · period '+misaligned.period_number+' does not match the configured weekly time grid. Update that manual entry before generating.');return}
   const lessons:Lesson[]=[]
-  for(const req of requirements){
+  for(const req of generationRequirements){
    const subject=subjects.find(s=>s.id===req.subject_id);if(!subject)continue
    if(req.double_periods*2>req.weekly_periods){setSolverMessage('Invalid quota: double periods exceed the weekly total.');return}
    const prior=existing.filter(row=>row.standard_name===req.standard_name&&row.section_name===req.section_name&&row.subject_id===req.subject_id)
@@ -181,7 +210,7 @@ export default function AITimetableScheduler({schoolId,academicYear,standards,te
    const sec=new Set<string>(),tea=new Set<string>(),room=new Set<string>(),daily:Record<string,number>={},weekly:Record<string,number>={}
    for(const row of existing){sec.add(slotKey(row.standard_name,row.section_name,row.day_of_week,row.period_number));if(row.teacher_person_id){tea.add(teacherKey(row.teacher_person_id,row.day_of_week,row.period_number));const dk=row.teacher_person_id+'|'+row.day_of_week;daily[dk]=(daily[dk]||0)+1;weekly[row.teacher_person_id]=(weekly[row.teacher_person_id]||0)+1}if(row.room_id)room.add(roomKey(row.room_id,row.day_of_week,row.period_number))}
    for(const row of rows){
-    const req=requirements.find(r=>r.standard_name===row.standard_name&&r.section_name===row.section_name&&r.subject_id===row.subject_id);if(!req)return false
+    const req=generationRequirements.find(r=>r.standard_name===row.standard_name&&r.section_name===row.section_name&&r.subject_id===row.subject_id);if(!req)return false
     const keys=row.is_double_period?[row.period_number,row.period_number+1]:[row.period_number]
     for(const period of keys){const sk=slotKey(row.standard_name,row.section_name,row.day_of_week,period),tk=teacherKey(row.teacher_person_id,row.day_of_week,period),rk=roomKey(row.room_id,row.day_of_week,period);if(sec.has(sk)||tea.has(tk)||room.has(rk)||fixedAt(row.standard_name,row.section_name,row.day_of_week,period,row.teacher_person_id,row.room_id))return false;sec.add(sk);tea.add(tk);room.add(rk)}
     const dk=row.teacher_person_id+'|'+row.day_of_week;daily[dk]=(daily[dk]||0)+keys.length;weekly[row.teacher_person_id]=(weekly[row.teacher_person_id]||0)+keys.length;const lim=teacherLimit(row.teacher_person_id);if(daily[dk]>lim.max_daily_periods||weekly[row.teacher_person_id]>lim.max_weekly_periods)return false
