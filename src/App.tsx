@@ -6,7 +6,6 @@ import TeacherAttendancePasswords from './components/TeacherAttendancePasswords'
 import OverviewDashboard from './components/OverviewDashboard'
 import TeacherClassAllotment from './components/TeacherClassAllotment'
 import StandardStudentAllocation from './components/StandardStudentAllocation'
-import SeatAllotment from './components/SeatAllotment'
 import ClassroomDesigner from './components/ClassroomDesigner'
 import AttendanceReports from './components/AttendanceReports'
 import FeesFinance from './components/FeesFinance'
@@ -74,7 +73,7 @@ type NavItem = { label: string; icon: typeof LayoutDashboard; children: string[]
 const schoolNavigation: NavItem[] = [
  {label:'Overview',icon:LayoutDashboard,children:['Dashboard']},
  {label:'Admission',icon:GraduationCap,children:['Create Student','Create Teacher','Create Staff','Create Driver & Cleaner']},
- {label:'Academic',icon:BookOpen,children:['Standard','Teacher Allotment','Subjects','Timetable','Exam Schedules','Seat Allotment','Classroom Designer','Attendance Reports','Performance','Attendance','Marks Entry','Student Results']},
+ {label:'Academic',icon:BookOpen,children:['Standard','Teacher Allotment','Subjects','Timetable','Exam Schedules','Classroom Designer','Attendance Reports','Performance','Attendance','Marks Entry','Student Results']},
  {label:'Transport',icon:Bus,children:['Live tracking','Routes','Students','Buses']},
  {label:'Peoples',icon:Users,children:['Students','Teachers','Staff','Driver & Cleaner','Parent Book','Announcements']},
  {label:'Finance',icon:Wallet,children:['Finance','Fees','Fees Structure','Pending Fees']},
