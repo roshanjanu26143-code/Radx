@@ -31,7 +31,7 @@ export default function AcademicPlanning({schoolId,academicYear,standards,teache
  const [standardName,setStandardName]=useState(standards[0]?.name||'')
  const [sectionName,setSectionName]=useState(standards[0]?.sections[0]||'')
  const [selectedGroup,setSelectedGroup]=useState('')
- const [subjectForm,setSubjectForm]=useState({subject_name:'',subject_code:'',subject_type:'Core'})
+ const [subjectForm,setSubjectForm]=useState({subject_name:'',subject_code:'',subject_type:'Scholastic · Core'})
  const [optionalLanguages,setOptionalLanguages]=useState<string[]>([])
  const [selectedSubjectStandards,setSelectedSubjectStandards]=useState<string[]>([])
  const [slot,setSlot]=useState({standard_name:standards[0]?.name||'',section_name:standards[0]?.sections[0]||'',group_name:'',day_of_week:'1',period_number:'1',start_time:'09:00',end_time:'09:45',subject_id:'',teacher_person_id:'',room_label:'',room_id:'',room_type:'classroom'})
@@ -141,6 +141,7 @@ export default function AcademicPlanning({schoolId,academicYear,standards,teache
   await load()
  }
  const toggleSubject=async(subject:Subject)=>{
+  if(subject.subject_name.trim().toLowerCase()==='english'){notify('English is compulsory for every Standard and cannot be archived.');return}
   const {error}=await supabase.from('school_academic_subjects').update({is_active:!subject.is_active,updated_at:new Date().toISOString()}).eq('school_id',schoolId).eq('id',subject.id)
   if(error){notify('Could not update subject: '+error.message);return}
   notify(subject.is_active?'Subject archived.':'Subject activated.');await load()
