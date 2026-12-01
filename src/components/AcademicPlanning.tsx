@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { BookOpen, CalendarDays, Plus, RefreshCw, Trash2, Pencil, Sparkles } from 'lucide-react'
 const AITimetableScheduler = lazy(() => import('./AITimetableScheduler'))
+const TimetableWorkflow = lazy(() => import('./TimetableWorkflow'))
 import { supabase } from '../lib/supabase'
 import TimeRangePicker from './TimeRangePicker'
 
@@ -33,6 +34,7 @@ export default function AcademicPlanning({schoolId,academicYear,standards,teache
  const [periodGrid,setPeriodGrid]=useState<PeriodGridRow[]>([])
  const [roomList,setRoomList]=useState<{id:string;room_name:string;room_type:string;capacity:number;is_active:boolean}[]>([])
  const isSubjects=page==='Subjects'
+ if(page==='Timetable')return <Suspense fallback={<section className="workspace-panel"><p>Loading timetable workflow…</p></section>}><TimetableWorkflow schoolId={schoolId} academicYear={academicYear} standards={standards} teachers={teachers} notify={notify} canManage={canManage}/></Suspense>
  const isAdmin=userRole==='Admin'
  const canManage=isAdmin||(userRole!=='Teacher'&&allowedPages.includes(page))
  const selectedStandard=standards.find(s=>s.name===standardName)
