@@ -25,10 +25,10 @@ type Props = {
 
 const quickPrompts = [
   'Give me a school overview',
-  'Check academic setup and timetable readiness',
+  'Simulate timetable generation',
+  'Simulate exam planning and invigilators',
   'Analyse teacher availability',
   'Show attendance and performance insights',
-  'Review transport operations',
 ]
 
 export default function SchoolAIAssistant({ schoolName, schoolId, academicYear, people, standards, routes, buses, onNavigate }: Props) {
@@ -67,6 +67,9 @@ export default function SchoolAIAssistant({ schoolName, schoolId, academicYear, 
       const rangeText = Object.entries(ranges).map(([range, count]) => `${range}: ${count}`).join('; ')
       return `${teachers.length} teacher profiles are loaded. ${teacherRanges.length} have a teaching range configured. ${rangeText || 'No teaching ranges are configured yet.'} A real free-period and clash analysis needs the saved teacher timetable; this frontend preview does not claim to know live availability.`
     }
+    if (q.includes('timetable') && (q.includes('generate') || q.includes('simulate') || q.includes('draft'))) {
+      return `Timetable simulation prepared for ${academicYear}. Inputs currently visible: ${standards.length} standards, ${teachers.length} teacher profiles and ${standardsWithSections.length} standards with sections. Before a valid timetable can be generated, subject period quotas, teacher-subject allotments, room availability and the weekly time grid must be checked. No timetable has been created or saved; the real constraint solver will be connected in a later phase.`
+    }
     if (q.includes('academic') || q.includes('subject') || q.includes('timetable') || q.includes('standard')) {
       const noSections = standards.filter(row => !standardsWithSections.includes(row)).map(row => row.name)
       return `${standards.length} standards are configured; ${standardsWithSections.length} have at least one section. ${noSections.length ? 'Standards without sections: ' + noSections.join(', ') + '.' : 'Every standard has at least one section.'} Subject coverage and timetable clashes can be checked once the timetable and subject allocation records are available to this assistant.`
@@ -78,6 +81,9 @@ export default function SchoolAIAssistant({ schoolName, schoolId, academicYear, 
     }
     if (q.includes('transport') || q.includes('bus') || q.includes('route')) {
       return `Transport setup currently contains ${routes.length} routes and ${buses.length} buses. ${buses.filter(bus => bus.route).length} buses have a route selected. Driver assignments and live GPS positions need to be verified in the Transport module; this assistant preview does not fabricate live locations.`
+    }
+    if (q.includes('exam') && (q.includes('simulate') || q.includes('plan') || q.includes('generate'))) {
+      return `Exam planning simulation reviewed ${standards.length} configured standards and ${teachers.length} teacher profiles. A real draft needs examination dates, subject schedules, room capacity, student section lists and teacher timetable availability. Head of Standard supervisors must be selected only from the eligible leadership list. This preview does not allocate or save invigilators.`
     }
     if (q.includes('exam') || q.includes('invigilator') || q.includes('supervisor')) {
       return 'Exam planning can use the configured standards, sections, subjects, rooms and teacher timetable. In this frontend preview I can outline the workflow, but I cannot confirm invigilator availability until the saved teacher schedule is available.'
@@ -147,7 +153,7 @@ export default function SchoolAIAssistant({ schoolName, schoolId, academicYear, 
         <div className="school-ai-messages" aria-live="polite">
           {messages.map((message, index) => <div className={'school-ai-message ' + message.role} key={index}>{message.role === 'assistant' && <span className="message-bot"><Bot size={14}/></span>}<p>{message.text}</p></div>)}
         </div>
-        <div className="school-ai-quick-prompts">{quickPrompts.slice(0, 3).map(item => <button type="button" key={item} onClick={() => sendMessage(undefined, item)}>{item}</button>)}</div>
+        <div className="school-ai-quick-prompts">{quickPrompts.map(item => <button type="button" key={item} onClick={() => sendMessage(undefined, item)}>{item}</button>)}</div>
         <form className="school-ai-composer" onSubmit={event => sendMessage(event)}><input value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Ask about your school..." aria-label="Ask School AI"/><button type="submit" disabled={!prompt.trim()} aria-label="Send message"><Send size={16}/></button></form>
         <p className="school-ai-disclaimer"><Activity size={12}/> Simulated answers only. Live AI requires a connected model and approved data access.</p>
       </aside>
