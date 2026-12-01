@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import './ClassroomDesigner.css'
 
 type Bench = { benchNumber:number; capacity:number; row:number; column:number; x:number; y:number }
-type Room = { id:string; room_name:string; room_type:string; capacity:number; is_active:boolean; layout_x:number; layout_y:number; layout_width:number; layout_height:number; bench_layout:Bench[]; wing_side:string; floor_number:number; side_order:number }
+type Room = { id:string; room_name:string; room_type:string; capacity:number; is_active:boolean; layout_x:number; layout_y:number; layout_width:number; layout_height:number; bench_layout:Bench[]; wing_side:string; floor_number:number; side_order:number; allotted_standard:string|null; allotted_section:string|null; seats_per_bench:number; bench_mode:'auto'|'manual' }
 type Standard = { name:string; sections:string[]; groups?:string[]; groupSections?:Record<string,string[]> }
 type Student = { person_id:string; full_name:string; details:Record<string,string> }
 type ExamSchedule = { id:string; exam_name:string; standard_name:string; section_name:string; subject_name:string; exam_date:string; start_time:string|null; end_time:string|null }
@@ -51,7 +51,7 @@ export default function ClassroomDesigner({schoolId,notify,standards}:Props){
  const load=async()=>{
   setLoading(true);setError('')
   const [roomResult,studentResult,strengthResult,scheduleResult]=await Promise.all([
-   supabase.from('school_exam_rooms').select('id,room_name,room_type,capacity,is_active,layout_x,layout_y,layout_width,layout_height,bench_layout,wing_side,floor_number,side_order').eq('school_id',schoolId).order('floor_number').order('wing_side').order('side_order'),
+   supabase.from('school_exam_rooms').select('id,room_name,room_type,capacity,is_active,layout_x,layout_y,layout_width,layout_height,bench_layout,wing_side,floor_number,side_order,allotted_standard,allotted_section,seats_per_bench,bench_mode').eq('school_id',schoolId).order('floor_number').order('wing_side').order('side_order'),
    supabase.from('school_people').select('person_id,full_name,details').eq('school_id',schoolId).eq('record_type','Student'),
    supabase.from('school_section_strengths').select('standard_name,section_name,student_count').eq('school_id',schoolId),
    supabase.from('school_exam_schedules').select('id,exam_name,standard_name,section_name,subject_name,exam_date,start_time,end_time').eq('school_id',schoolId).order('exam_date').order('start_time')
@@ -59,7 +59,7 @@ export default function ClassroomDesigner({schoolId,notify,standards}:Props){
   if(roomResult.error){setError(roomResult.error.message);setLoading(false);return}
   if(studentResult.error){setError(studentResult.error.message);setLoading(false);return}
   if(scheduleResult.error){setError(scheduleResult.error.message);setLoading(false);return}
-  setRooms((roomResult.data||[]).map((r:any)=>({...r,wing_side:r.wing_side||'North Side',floor_number:r.floor_number??1,side_order:r.side_order??1,bench_layout:Array.isArray(r.bench_layout)?r.bench_layout:[]})) as Room[])
+  setRooms((roomResult.data||[]).map((r:any)=>({...r,wing_side:r.wing_side||'North Side',floor_number:r.floor_number??1,side_order:r.side_order??1,allotted_standard:r.allotted_standard||null,allotted_section:r.allotted_section||null,seats_per_bench:r.seats_per_bench??2,bench_mode:r.bench_mode||'manual',bench_layout:Array.isArray(r.bench_layout)?r.bench_layout:[]})) as Room[])
   setStudents((studentResult.data||[]) as Student[])
   setStrengths(Object.fromEntries((strengthResult.data||[]).map((row:any)=>[sectionKey(row.standard_name,row.section_name),Number(row.student_count)||0])))
   setSchedules((scheduleResult.data||[]) as ExamSchedule[])
@@ -104,14 +104,14 @@ export default function ClassroomDesigner({schoolId,notify,standards}:Props){
   if(!activeRoom)return
   const benches=makeBenches(calculatedBenchCount,benchCapacity)
   setSaving(true)
-  const {error}=await supabase.from('school_exam_rooms').update({room_name:activeRoom.room_name,capacity:benches.reduce((n,b)=>n+b.capacity,0),bench_layout:benches,wing_side:wing,floor_number:floor,updated_at:new Date().toISOString()}).eq('school_id',schoolId).eq('id',activeRoom.id)
+  const {error}=await supabase.from('school_exam_rooms').update({room_name:activeRoom.room_name,capacity:benches.reduce((n,b)=>n+b.capacity,0),bench_layout:benches,wing_side:activeRoom.wing_side,floor_number:activeRoom.floor_number,allotted_standard:benchMode==='auto'?standardName:null,allotted_section:benchMode==='auto'?sectionName:null,seats_per_bench:seatsPerBench,bench_mode:benchMode,updated_at:new Date().toISOString()}).eq('school_id',schoolId).eq('id',activeRoom.id)
   setSaving(false)
   if(error){notify('Room update failed: '+error.message);return}
   notify('Bench layout and capacity saved for '+activeRoom.room_name+'.');await load()
  }
  const selectRoom=(room:Room)=>{
   setSelected(room.id);setWing(room.wing_side);setFloor(room.floor_number)
-  setBenchMode('manual');setManualBenchCount(Math.max(1,room.bench_layout?.length||10));setSeatsPerBench(room.bench_layout?.[0]?.capacity||2)
+  setBenchMode(room.bench_mode||'manual');setStandardName(room.allotted_standard||standards[0]?.name||'');setSectionName(room.allotted_section||'');setManualBenchCount(Math.max(1,room.bench_layout?.length||10));setSeatsPerBench(room.seats_per_bench||room.bench_layout?.[0]?.capacity||2)
  }
  const deleteRoom=async()=>{
   if(!activeRoom)return
