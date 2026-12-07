@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import './FloorPlanner.css'
 
 type Bench = { benchNumber:number; capacity:number; row:number; column:number; x:number; y:number }
-type Room = { id:string; room_name:string; capacity:number; bench_layout:Bench[]; wing_side:string; floor_number:number; side_order:number; template_id:string|null; is_master_template:boolean; mirrored:boolean; grid_x:number; grid_y:number; room_width_ft:number; room_length_ft:number; utility_anchors:Record<string,string>; room_type:string }
+type Room = { id:string; room_name:string; capacity:number; bench_layout:Bench[]; wing_side:string; floor_number:number; side_order:number; template_id:string|null; is_master_template:boolean; template_version:number; mirrored:boolean; grid_x:number; grid_y:number; room_width_ft:number; room_length_ft:number; utility_anchors:Record<string,string>; room_type:string }
 type Props = { schoolId:string; notify:(message:string)=>void }
 const seats = ['Aarav','Aadhya','Aditya','Ananya','Arjun','Diya','Ishaan','Kavya','Krishna','Meera','Nila','Pranav','Riya','Rohan','Saanvi','Vihaan','Yash','Zoya']
 const makeBenches = (count:number, perBench:number):Bench[] => Array.from({length:count},(_,i)=>({benchNumber:i+1,capacity:perBench,row:Math.floor(i/3)+1,column:i%3+1,x:(i%3)*100+30,y:Math.floor(i/3)*80+30}))
@@ -37,9 +37,9 @@ export default function FloorPlanner({schoolId,notify}:Props){
  const assignedByRoom=useMemo(()=>activeRooms.map((room,i)=>({room,count:studentNames.length?Math.floor(studentNames.length/Math.max(1,activeRooms.length))+(i<studentNames.length%Math.max(1,activeRooms.length)?1:0):0})),[activeRooms,studentNames])
  const load=async()=>{
   setLoading(true)
-  const {data,error}=await supabase.from('school_exam_rooms').select('id,room_name,capacity,bench_layout,wing_side,floor_number,side_order,template_id,is_master_template,mirrored,grid_x,grid_y,room_width_ft,room_length_ft,utility_anchors,room_type').eq('school_id',schoolId).order('floor_number').order('side_order')
+  const {data,error}=await supabase.from('school_exam_rooms').select('id,room_name,capacity,bench_layout,wing_side,floor_number,side_order,template_id,is_master_template,template_version,mirrored,grid_x,grid_y,room_width_ft,room_length_ft,utility_anchors,room_type').eq('school_id',schoolId).order('floor_number').order('side_order')
   if(error){notify('Floor planner could not load: '+error.message);setLoading(false);return}
-  const rows=(data||[]).map((r:any)=>({...r,bench_layout:Array.isArray(r.bench_layout)?r.bench_layout:[],template_id:r.template_id||null,is_master_template:!!r.is_master_template,mirrored:!!r.mirrored,grid_x:Number(r.grid_x)||0,grid_y:Number(r.grid_y)||0,room_width_ft:Number(r.room_width_ft)||20,room_length_ft:Number(r.room_length_ft)||25,utility_anchors:r.utility_anchors||{power:'east',lighting:'ceiling',ventilation:'north'}})) as Room[]
+  const rows=(data||[]).map((r:any)=>({...r,bench_layout:Array.isArray(r.bench_layout)?r.bench_layout:[],template_id:r.template_id||null,is_master_template:!!r.is_master_template,template_version:Number(r.template_version)||1,mirrored:!!r.mirrored,grid_x:Number(r.grid_x)||0,grid_y:Number(r.grid_y)||0,room_width_ft:Number(r.room_width_ft)||20,room_length_ft:Number(r.room_length_ft)||25,utility_anchors:r.utility_anchors||{power:'east',lighting:'ceiling',ventilation:'north'}})) as Room[]
   setRooms(rows);setMaster(rows.find(r=>r.is_master_template)||null);setLoading(false)
  }
  useEffect(()=>{void load()},[schoolId])
@@ -67,8 +67,8 @@ export default function FloorPlanner({schoolId,notify}:Props){
   try{
    const next=rooms.filter(r=>!r.is_master_template&&r.floor_number===floor).length+1
    const mirrored=mirrorNext
-   const gridX=(next-1)*Math.ceil(8/(width*0.03048))
-   const gridY=mirrored?1:0
+   const gridX=next-1
+   const gridY=Math.floor((next-1)/5)+(mirrored?1:0)
    const payload={school_id:schoolId,room_name:'Room '+(100+next),room_type:selectedZone,capacity:master.capacity,is_active:true,layout_x:gridX*8,layout_y:gridY*8,layout_width:master.room_width_ft,layout_height:master.room_length_ft,bench_layout:master.bench_layout,wing_side:'North Side',floor_number:floor,side_order:next,template_id:master.id,is_master_template:false,template_version:master.template_version,mirrored,grid_x:gridX,grid_y:gridY,room_width_ft:master.room_width_ft,room_length_ft:master.room_length_ft,utility_anchors:master.utility_anchors,sightline_enabled:true,updated_at:new Date().toISOString()}
    const {error}=await supabase.from('school_exam_rooms').insert(payload)
    if(error)throw error
@@ -109,7 +109,7 @@ export default function FloorPlanner({schoolId,notify}:Props){
     <div className="floor-panel-heading"><div><b>Snap-to-grid floor canvas</b><small>8m × 8m structural bays · grid positions persist to Supabase</small></div><div className="floor-canvas-actions"><label><input type="checkbox" checked={mirrorNext} onChange={e=>setMirrorNext(e.target.checked)}/> Mirror next clone</label><button disabled={busy||!master} onClick={()=>void cloneRoom()}><Copy size={14}/> Copy / Clone</button></div></div>
     <div className="floor-grid-canvas">
      <div className="floor-grid-corridor">HALLWAY / CORRIDOR · {aisle.toFixed(1)}m planning buffer</div>
-     {activeRooms.map((room,i)=><button key={room.id} className={'floor-room-block '+(room.mirrored?'mirrored':'')} style={{left:(5+(room.grid_x%5)*18)+'%',top:(20+(room.grid_y%3)*22)+'%'}} onClick={()=>void updateZone(room,room.room_type==='classroom'?'library':'classroom')} title={room.room_name+' · '+room.capacity+' seats · click to toggle classroom/library zone'}><span className="floor-room-door"><DoorOpen size={12}/></span><b>{room.room_name}</b><small>{room.capacity} seats</small><span className="floor-mini-board">BOARD</span><span className="floor-mini-benches">{room.bench_layout.slice(0,9).map(b=><i key={b.benchNumber}/>)}</span><span className="floor-room-mirror">{room.mirrored?'MIRRORED':''}</span></button>)}
+     {activeRooms.map((room,i)=><button key={room.id} className={'floor-room-block '+(room.mirrored?'mirrored':'')} style={{left:(5+(room.grid_x%5)*18)+'%',top:(20+(room.grid_y%3)*22)+'%'}} onClick={()=>void updateZone(room,room.room_type==='classroom'?'library':'classroom')} title={room.room_name+' · '+room.capacity+' seats · click to toggle classroom/library zone'}><span className="floor-room-door"><DoorOpen size={12}/></span><b>{room.room_name}</b><small>{room.capacity} seats</small><span className="floor-mini-board">BOARD</span><span className="floor-sightline"/><span className="floor-mini-benches">{room.bench_layout.slice(0,9).map(b=><i key={b.benchNumber}/>)}</span><span className="floor-room-mirror">{room.mirrored?'MIRRORED':''}</span></button>)}
      {!activeRooms.length&&<div className="floor-canvas-empty">Save a master classroom, then select Copy / Clone to place linked rooms here.</div>}
      <div className="floor-canvas-scale">Structural grid · 8m bays</div>
     </div>
