@@ -53,7 +53,7 @@ export default function ClassroomDesigner({schoolId,notify,standards}:Props){
  const load=async()=>{
   setLoading(true);setError('')
   const [roomResult,studentResult,strengthResult,scheduleResult]=await Promise.all([
-   supabase.from('school_exam_rooms').select('id,room_name,room_type,capacity,is_active,layout_x,layout_y,layout_width,layout_height,bench_layout,wing_side,floor_number,side_order,allotted_standard,allotted_section,seats_per_bench,bench_mode').eq('school_id',schoolId).order('floor_number').order('wing_side').order('side_order'),
+   supabase.from('school_exam_rooms').select('id,room_name,room_type,capacity,is_active,layout_x,layout_y,layout_width,layout_height,bench_layout,wing_side,floor_number,side_order,allotted_standard,allotted_section,seats_per_bench,bench_mode,is_master_template').eq('school_id',schoolId).order('floor_number').order('wing_side').order('side_order'),
    supabase.from('school_people').select('person_id,full_name,details').eq('school_id',schoolId).eq('record_type','Student'),
    supabase.from('school_section_strengths').select('standard_name,section_name,student_count').eq('school_id',schoolId),
    supabase.from('school_exam_schedules').select('id,exam_name,standard_name,section_name,subject_name,exam_date,start_time,end_time').eq('school_id',schoolId).order('exam_date').order('start_time')
@@ -61,11 +61,12 @@ export default function ClassroomDesigner({schoolId,notify,standards}:Props){
   if(roomResult.error){setError(roomResult.error.message);setLoading(false);return}
   if(studentResult.error){setError(studentResult.error.message);setLoading(false);return}
   if(scheduleResult.error){setError(scheduleResult.error.message);setLoading(false);return}
-  setRooms((roomResult.data||[]).map((r:any)=>({...r,wing_side:r.wing_side||'North Side',floor_number:r.floor_number??1,side_order:r.side_order??1,allotted_standard:r.allotted_standard||null,allotted_section:r.allotted_section||null,seats_per_bench:r.seats_per_bench??2,bench_mode:r.bench_mode||'manual',bench_layout:Array.isArray(r.bench_layout)?r.bench_layout:[]})) as Room[])
+  const visibleRooms=(roomResult.data||[]).filter((r:any)=>!r.is_master_template)
+  setRooms(visibleRooms.map((r:any)=>({...r,wing_side:r.wing_side||'North Side',floor_number:r.floor_number??1,side_order:r.side_order??1,allotted_standard:r.allotted_standard||null,allotted_section:r.allotted_section||null,seats_per_bench:r.seats_per_bench??2,bench_mode:r.bench_mode||'manual',bench_layout:Array.isArray(r.bench_layout)?r.bench_layout:[]})) as Room[])
   setStudents((studentResult.data||[]) as Student[])
   setStrengths(Object.fromEntries((strengthResult.data||[]).map((row:any)=>[sectionKey(row.standard_name,row.section_name),Number(row.student_count)||0])))
   setSchedules((scheduleResult.data||[]) as ExamSchedule[])
-  setSelected(current=>current&&roomResult.data?.some((r:any)=>r.id===current)?current:roomResult.data?.[0]?.id||'')
+  setSelected(current=>current&&visibleRooms.some((r:any)=>r.id===current)?current:visibleRooms[0]?.id||'')
   setLoading(false)
  }
  useEffect(()=>{void load()},[schoolId])
