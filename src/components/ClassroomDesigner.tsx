@@ -136,24 +136,38 @@ export default function ClassroomDesigner({schoolId,notify,standards}:Props){
    if(existing?.length){throw new Error('Seat allotments already exist for this exam session. Remove the existing allotment before generating a new one.')}
    const classGroups=groupSchedules.map(schedule=>({schedule,students:students.filter(student=>student.details.joining_standard===schedule.standard_name&&(student.details.section===schedule.section_name || normalize(student.details.section||'')===normalize(schedule.section_name)))})).filter(group=>group.students.length)
    if(!classGroups.length)throw new Error('No student records match the selected exam schedule sections.')
-   const interleaved: {schedule:ExamSchedule;student:Student}[]=[]
-   const sortedGroups=classGroups.map(group=>({...group,students:[...group.students].sort((a,b)=>a.full_name.localeCompare(b.full_name))}))
-   let cursor=0
-   while(sortedGroups.some(group=>group.students.length)){
-    for(const group of sortedGroups){const student=group.students.shift();if(student)interleaved.push({schedule:group.schedule,student})}
-    cursor++
-    if(cursor>10000)break
+   const queues=classGroups.map(group=>({...group,students:[...group.students].sort((a,b)=>a.full_name.localeCompare(b.full_name))}))
+   const seatAssignments:{schedule:ExamSchedule;student:Student;room:Room;bench:Bench;seat:number}[]=[]
+   const sortedRooms=[...usableRooms].sort((a,b)=>b.capacity-a.capacity||a.room_name.localeCompare(b.room_name))
+   let rowOffset=0
+   for(const room of sortedRooms){
+    const benches=[...room.bench_layout].sort((a,b)=>a.row-b.row||a.column-b.column||a.benchNumber-b.benchNumber)
+    for(const bench of benches){
+     const row=bench.row+rowOffset
+     let seatOrder:number[]
+     if(bench.capacity>=3&&queues.length>=3)seatOrder=row%2===0?[0,2,1]:[1,2,0]
+     else if(bench.capacity>=3&&queues.length===2)seatOrder=[0,2]
+     else if(bench.capacity===2&&queues.length>=2)seatOrder=row%2===0?[0,1]:[1,0]
+     else seatOrder=Array.from({length:bench.capacity},(_,index)=>index)
+     for(const seatIndex of seatOrder){
+      let preferred=queues.length===1?0:seatIndex%queues.length
+      if(row%2===1&&queues.length>1)preferred=(preferred+1)%queues.length
+      let group=queues[preferred]
+      if(!group?.students.length)group=queues.find(item=>item.students.length)
+      if(!group)continue
+      const student=group.students.shift()
+      if(student)seatAssignments.push({schedule:group.schedule,student,room,bench,seat:seatIndex+1})
+     }
+    }
+    rowOffset+=benches.reduce((max,bench)=>Math.max(max,bench.row),0)
    }
-   const slots=usableRooms.flatMap(room=>room.bench_layout.flatMap(bench=>Array.from({length:bench.capacity},(_,i)=>({room,bench,seat:i+1}))))
-   if(interleaved.length>slots.length)throw new Error('Not enough configured seats. Students: '+interleaved.length+' · Available seats: '+slots.length+'. Increase room benches first.')
+   const remaining=queues.reduce((sum,group)=>sum+group.students.length,0)
+   if(remaining>0)throw new Error('Not enough configured anti-cheating seats. Unassigned students: '+remaining+'. Increase room benches or add exam rooms.')
    const user=await supabase.auth.getUser()
-   const rows=interleaved.map((entry,index)=>{
-    const slot=slots[index]
-    return {school_id:schoolId,exam_schedule_id:entry.schedule.id,student_person_id:entry.student.person_id,room_id:slot.room.id,exam_date:entry.schedule.exam_date,start_time:entry.schedule.start_time||'09:00',end_time:entry.schedule.end_time||'12:00',bench_number:slot.bench.benchNumber,seat_number:slot.seat,created_by:user.data.user?.id||null}
-   })
+   const rows=seatAssignments.map(entry=>({school_id:schoolId,exam_schedule_id:entry.schedule.id,student_person_id:entry.student.person_id,room_id:entry.room.id,exam_date:entry.schedule.exam_date,start_time:entry.schedule.start_time||'09:00',end_time:entry.schedule.end_time||'12:00',bench_number:entry.bench.benchNumber,seat_number:entry.seat,created_by:user.data.user?.id||null}))
    const {error:insertError}=await supabase.from('school_exam_seat_assignments').insert(rows)
    if(insertError)throw insertError
-   notify('Seat allotment generated for '+rows.length+' students. Different sections are interleaved across bench seats.')
+   notify('Seat allotment generated for '+rows.length+' students. Bench positions alternate exam queues with row staggering.')
   }catch(e){notify('Seat allotment failed: '+(e instanceof Error?e.message:'Unknown error'))}
   finally{setAllotting(false)}
  }
