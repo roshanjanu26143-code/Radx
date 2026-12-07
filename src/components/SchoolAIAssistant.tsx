@@ -79,11 +79,11 @@ export default function SchoolAIAssistant({ schoolName, academicYear, people, st
     requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }))
   }
 
-  return <main className={`school-ai-chat-page ${expanded ? 'is-expanded' : ''}`}>
-    <section className="school-ai-chat-card">
+  return <main className="school-ai-chat-page">
+    <section className={`school-ai-chat-card ${expanded ? 'is-expanded' : ''}`}>
       <header className="school-ai-chat-head">
         <div className="school-ai-chat-avatar"><Bot size={20}/></div>
-        <div className="school-ai-chat-identity"><b>Acadamix AI Chat</b><span><i/> School assistant · ${academicYear}</span></div>
+        <div className="school-ai-chat-identity"><b>Acadamix AI Chat</b><span><i/> School assistant · {academicYear}</span></div>
         <span className="school-ai-chat-preview">PREVIEW</span>
         <button type="button" className="school-ai-resize-toggle" onClick={() => setExpanded(value => !value)} title={expanded ? 'Restore chat size' : 'Expand chat'} aria-label={expanded ? 'Restore chat size' : 'Expand chat'}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
         <button type="button" className="school-ai-resize-toggle" onClick={() => setMessages([{ role: 'assistant', text: `Hello! I’m Acadamix AI for ${schoolName || 'your school'}. Ask me a question about your school records.` }])} title="Clear chat" aria-label="Clear chat"><RotateCcw size={15}/></button>
