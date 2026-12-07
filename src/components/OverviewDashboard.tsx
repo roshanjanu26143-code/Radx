@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import {
-  Activity, ArrowRight, BookOpen, Bot, Bus, CalendarDays, CheckCircle2,
-  CircleAlert, ClipboardCheck, CreditCard, GraduationCap, RefreshCw, Send, Sparkles, Users, Wallet
+  Activity, ArrowRight, BookOpen, Bus, CalendarDays, CheckCircle2,
+  CircleAlert, ClipboardCheck, CreditCard, GraduationCap, RefreshCw, Users, Wallet
 } from 'lucide-react'
 
 type PersonRow = { record_type: string; details: Record<string, unknown> | null }
