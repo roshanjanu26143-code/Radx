@@ -1,6 +1,6 @@
 .school-ai-chat-page{width:100%;min-height:calc(100vh - 145px);display:flex;justify-content:center;align-items:flex-start;padding:4px 0 20px}
 .school-ai-chat-card{width:100%;max-width:980px;height:calc(100vh - 190px);min-height:480px;max-height:1000px;resize:both;overflow:hidden;display:flex;flex-direction:column;background:var(--surface,#fff);border:1px solid var(--line,#e9eeea);border-radius:18px;box-shadow:0 12px 36px #1b44350d}
-.school-ai-chat-card.is-expanded{max-width:none;width:100%;height:calc(100vh - 125px);min-height:540px}
+.school-ai-chat-card.is-expanded{max-width:none;width:100%;height:calc(100vh - 125px);min-height:540px;resize:none}
 .school-ai-chat-head{display:flex;align-items:center;gap:11px;padding:16px 18px;border-bottom:1px solid var(--line,#e9eeea);flex-shrink:0}
 .school-ai-chat-avatar{width:40px;height:40px;border-radius:13px;background:#e9f4ee;color:#1e6758;display:grid;place-items:center}
 .school-ai-chat-identity{display:grid;gap:4px;flex:1}.school-ai-chat-identity b{font:800 14px Manrope,sans-serif;color:var(--ink,#202a25)}.school-ai-chat-identity span{font-size:10px;color:#7f8d84}.school-ai-chat-identity span i{width:7px;height:7px;border-radius:50%;background:#6ac58f;display:inline-block;margin-right:5px}
