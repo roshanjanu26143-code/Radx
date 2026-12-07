@@ -149,8 +149,8 @@ export default function ClassroomDesigner({schoolId,notify,standards}:Props){
      else if(bench.capacity>=3&&queues.length===2)seatOrder=[0,2]
      else if(bench.capacity===2&&queues.length>=2)seatOrder=row%2===0?[0,1]:[1,0]
      else seatOrder=Array.from({length:bench.capacity},(_,index)=>index)
-     for(const seatIndex of seatOrder){
-      let preferred=queues.length===1?0:seatIndex%queues.length
+     for(const [orderPosition,seatIndex] of seatOrder.entries()){
+      let preferred=queues.length===1?0:(bench.capacity>=3&&queues.length===2?orderPosition:seatIndex%queues.length)
       if(row%2===1&&queues.length>1)preferred=(preferred+1)%queues.length
       let group=queues[preferred]
       if(!group?.students.length)group=queues.find(item=>item.students.length)
