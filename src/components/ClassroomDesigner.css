@@ -18,3 +18,32 @@
 .sim-back-zone{display:flex;justify-content:space-between;align-items:end;margin-top:18px;padding:8px 4px;border-top:3px solid #c4b9a8;color:#9b907e;font-size:8px;font-weight:800;letter-spacing:1px}
 .sim-door{display:flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid #9a8064;border-bottom:0;border-radius:8px 8px 0 0;background:#d8bd9b;color:#62472f}
 @media(max-width:600px){.classroom-simulation{padding:10px;min-height:430px}.classroom-room-body{min-height:360px;padding:10px 5px}.classroom-top-wall{grid-template-columns:1fr minmax(100px,150px) 1fr;gap:5px;padding:8px}.bench-grid-preview{grid-template-columns:repeat(3,minmax(48px,1fr));padding:8px 2%;gap:12px 6px}.sim-front-label{display:none}}
+
+/* Interactive 3D classroom model */
+.simulation-controls{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.simulation-controls button{border:1px solid var(--line,#dfe3e9);border-radius:8px;padding:7px 12px;background:var(--surface,#fff);color:var(--muted,#697383);font-size:10px;font-weight:800;cursor:pointer}
+.simulation-controls button.active{border-color:#e2711d;background:#fff2e8;color:#c65b0c}
+.classroom-3d-stage{position:relative;min-height:540px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px 16px 18px;border:1px solid #d5dce5;border-radius:14px;background:radial-gradient(ellipse at 50% 65%,#fff 0%,#eef2f6 62%,#e4eaf0 100%);overflow:hidden}
+.classroom-3d-model{position:relative;width:min(680px,94%);height:440px;perspective:1100px;perspective-origin:50% 44%;transform-style:preserve-3d}
+.room-floor{position:absolute;left:12%;right:12%;top:25%;height:64%;transform:rotateX(58deg);transform-origin:50% 50%;border:5px solid #9b8872;border-radius:4px;background-color:#d9c6a8;background-image:linear-gradient(rgba(105,81,54,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(105,81,54,.16) 1px,transparent 1px);background-size:34px 34px;box-shadow:0 22px 28px #26334330;transform-style:preserve-3d}
+.room-back-wall{position:absolute;z-index:3;left:12%;right:12%;top:5%;height:30%;display:flex;align-items:center;justify-content:space-around;gap:12px;padding:15px;border:4px solid #a68a6a;border-bottom:10px solid #8d7257;border-radius:5px 5px 0 0;background:linear-gradient(135deg,#eee5d8,#d7c7b4);box-shadow:0 8px 14px #27344422;transform:translateZ(0)}
+.wall-blackboard{width:38%;padding:18px 5px;border:7px solid #a77b51;border-radius:3px;background:linear-gradient(135deg,#326b55,#1f4c3e);color:#effff3;text-align:center;font-size:11px;font-weight:900;letter-spacing:2px;box-shadow:inset 0 0 12px #102d24}
+.wall-window{width:22%;height:65%;border:6px solid #f4f0e8;background:linear-gradient(135deg,#bce7f7 0 48%,#82c3dc 49% 52%,#bce7f7 53%);box-shadow:0 0 0 2px #8a9aa7}
+.room-left-wall,.room-right-wall{position:absolute;z-index:2;top:20%;height:70%;width:15%;border:4px solid #9c8265;background:linear-gradient(90deg,#e8d9c7,#c7b49c);box-shadow:0 12px 20px #27344420}
+.room-left-wall{left:0;transform:skewY(27deg);transform-origin:right center;border-right:9px solid #987a5c}
+.room-right-wall{right:0;transform:skewY(-27deg);transform-origin:left center;border-left:9px solid #987a5c}
+.room-left-wall span,.room-right-wall span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-90deg);font-size:9px;font-weight:900;letter-spacing:2px;color:#a38e77;white-space:nowrap}
+.floor-teacher-desk{position:absolute;z-index:5;top:5%;left:38%;width:24%;height:12%;display:grid;place-items:center;transform:translateZ(20px);border:2px solid #8a603e;border-bottom:8px solid #765034;border-radius:5px;background:linear-gradient(135deg,#d5ae82,#ad8058);box-shadow:0 6px 6px #4a352a40;color:#4d321f;font-size:9px;font-weight:900;letter-spacing:.6px}
+.floor-bench-grid{position:absolute;top:24%;left:9%;right:9%;bottom:8%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:minmax(34px,1fr);gap:14px 10px;transform:translateZ(18px);transform-style:preserve-3d}
+.bench-3d{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:32px;transform:translateZ(0);border:2px solid #966d48;border-bottom:8px solid #805638;border-radius:5px;background:linear-gradient(145deg,#d9ad7e,#b98759);box-shadow:0 8px 5px #513d2c35}
+.bench-3d-number{position:absolute;top:2px;left:4px;color:#68472d;font-size:7px;font-weight:900}
+.bench-3d-top{position:absolute;inset:6px 5px 7px;border-radius:3px;background:linear-gradient(135deg,#e9c69f,#c69a6d);box-shadow:inset 0 1px 2px #fff8}
+.bench-3d-seats{position:absolute;z-index:2;left:0;right:0;bottom:-14px;display:flex;justify-content:center;gap:5px}
+.bench-3d-seats i{display:grid;place-items:center;width:18px;height:14px;border:1px solid #64748b;border-radius:4px 4px 6px 6px;background:#cbd5e1;color:#334155;font-size:7px;font-style:normal;font-weight:800;box-shadow:0 3px 2px #26334345}
+.bench-3d-seats i.occupied{border-color:#bd5b19;background:#e2711d;color:#fff}
+.floor-door{position:absolute;right:2%;bottom:2%;display:flex;align-items:center;gap:4px;padding:5px 8px;border:2px solid #805f3e;border-bottom:0;border-radius:5px 5px 0 0;background:#c49a6b;color:#49321f;font-size:8px;font-weight:900;transform:translateZ(8px)}
+.simulation-legend{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;color:#687385;font-size:9px}
+.simulation-legend span{display:flex;align-items:center;gap:5px}
+.simulation-legend i{width:9px;height:9px;border-radius:3px;background:#cbd5e1}
+.simulation-legend i.legend-occupied{background:#e2711d}
+@media(max-width:650px){.classroom-3d-stage{min-height:420px;padding:18px 5px}.classroom-3d-model{height:360px;width:100%;transform:scale(.92)}.room-floor{left:10%;right:10%;top:25%;height:60%}.room-left-wall,.room-right-wall{height:60%}.floor-bench-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 6px}.bench-3d{min-height:28px}.wall-blackboard{font-size:8px;padding:12px 2px}.simulation-legend{gap:8px}}
