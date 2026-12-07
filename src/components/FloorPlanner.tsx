@@ -32,7 +32,7 @@ export default function FloorPlanner({schoolId,notify}:Props){
  const allocatedStudents=studentNames.length
  const overflow=Math.max(0,studentTotal-capacity)
  const requiredBenches=Math.ceil(studentTotal/benchSeats)
- const assignedByRoom=useMemo(()=>activeRooms.map((room)=>({room,count:studentNames.length?Math.floor(studentNames.length/Math.max(1,activeRooms.length))+(i<studentNames.length%Math.max(1,activeRooms.length)?1:0):0})),[activeRooms,studentNames])
+ const assignedByRoom=useMemo(()=>activeRooms.map((room,i)=>({room,count:studentNames.length?Math.floor(studentNames.length/Math.max(1,activeRooms.length))+(i<studentNames.length%Math.max(1,activeRooms.length)?1:0):0})),[activeRooms,studentNames])
  const linkedBenches=(mirrored:boolean)=>mirrored?templateBenches.map(b=>({...b,column:4-b.column,x:200-b.x})):templateBenches
  const linkedAnchors=(mirrored:boolean)=>{const base={power:'east',lighting:'ceiling',ventilation:'north',aisle_buffer_m:aisle};return mirrored?{...base,power:'west'}:base}
  const load=async()=>{
