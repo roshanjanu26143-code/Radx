@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import {
-  Activity, ArrowRight, BookOpen, Bus, CalendarDays, CheckCircle2,
-  CircleAlert, ClipboardCheck, CreditCard, GraduationCap, RefreshCw, Users, Wallet
+  Activity, ArrowRight, BookOpen, Bot, Bus, CalendarDays, CheckCircle2,
+  CircleAlert, ClipboardCheck, CreditCard, GraduationCap, RefreshCw, Send, Sparkles, Users, Wallet
 } from 'lucide-react'
 
 type PersonRow = { record_type: string; details: Record<string, unknown> | null }
@@ -63,6 +63,8 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
   const [audit, setAudit] = useState<AuditRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [aiPrompt,setAiPrompt]=useState('')
+  const [aiReply,setAiReply]=useState('Your school copilot is ready. Ask for a school summary, attendance review, academic readiness or exam planning guidance.')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -142,6 +144,17 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
   const peopleTotal = studentCount + teacherCount + staffCount + driverCount
   const currencyCollected = money(collected)
   const attendanceSubmissions = attendanceSessions.length
+  const askSchoolCopilot = (question:string) => {
+    const q=question.trim().toLowerCase()
+    if(!q)return
+    if(q.includes('attendance')) setAiReply(attendanceTotal?(`Today's attendance is ${attendanceRate}%: ${count(present)} present and ${count(absent)} absent across ${count(attendanceSubmissions)} class session(s). Open Attendance Reports to review the underlying records.`):'No student attendance has been submitted today. Ask class teachers to complete QR attendance, then review the Attendance Reports page.')
+    else if(q.includes('academic')||q.includes('section')||q.includes('timetable')) setAiReply(`Academic readiness snapshot for ${academicYear}: ${count(sectionCount)} sections, ${count(subjectCount)} active subjects and ${count(timetableCount)} timetable entries are recorded. Check that every standard has sections, teachers have subject allotments and timetable periods are complete before publishing.`)
+    else if(q.includes('exam')) setAiReply(`There are ${count(upcomingExams)} upcoming examination(s), with ${count(publishedExams)} published out of ${count(exams.length)} total schedules. Verify room capacity, participating sections and invigilator availability before the exam day.`)
+    else if(q.includes('finance')||q.includes('fee')) setAiReply(`Fee collection recorded for ${academicYear}: ${currencyCollected}. The estimated outstanding amount is ${money(outstanding)} based on active fee structures and matched student standards. Review the Finance module for transaction-level details.`)
+    else if(q.includes('transport')||q.includes('bus')) setAiReply(`Transport snapshot: ${count(activeBuses)} active buses out of ${count(buses.length)}, ${count(routeCount)} active routes and ${count(allotmentCount)} active student allotments. Review route assignments and bus status in Transport.`)
+    else setAiReply(`School snapshot for ${schoolName}: ${count(studentCount)} students, ${count(teacherCount)} teachers, ${count(sectionCount)} sections, ${count(upcomingExams)} upcoming exams and ${currencyCollected} collected in ${academicYear}. I can also help you review attendance, academics, examinations, finance or transport. These insights are calculated from the records loaded on this dashboard.`)
+    setAiPrompt(question)
+  }
   const nextExams = useMemo(() => [...exams].filter(row => row.exam_date >= today()).sort((a, b) => a.exam_date.localeCompare(b.exam_date)).slice(0, 3), [exams])
 
   return <div className="overview-dashboard">
@@ -150,6 +163,28 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
       <button className="overview-refresh" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? 'overview-spin' : ''}/>{loading ? 'Refreshing' : 'Refresh data'}</button>
     </div>
     {error && <div className="overview-error"><CircleAlert size={16}/><span>Some dashboard data could not be loaded: {error}</span></div>}
+    <section className="overview-ai-copilot">
+      <div className="overview-ai-copy">
+        <span className="overview-ai-eyebrow"><Sparkles size={14}/> RADX SCHOOL INTELLIGENCE</span>
+        <h3>Your school, with an intelligent copilot.</h3>
+        <p>Ask a question or run a quick review across academics, attendance, examinations, finance and transport.</p>
+        <div className="overview-ai-actions">
+          <button type="button" onClick={()=>askSchoolCopilot('Give me a school overview')}><Sparkles size={14}/> School overview</button>
+          <button type="button" onClick={()=>askSchoolCopilot('Review academic readiness')}><BookOpen size={14}/> Academic readiness</button>
+          <button type="button" onClick={()=>askSchoolCopilot('Check attendance')}><ClipboardCheck size={14}/> Attendance check</button>
+          <button type="button" className="overview-ai-open" onClick={()=>onNavigate('AI','AI Assistant')}>Open AI workspace <ArrowRight size={14}/></button>
+        </div>
+      </div>
+      <div className="overview-ai-chat">
+        <div className="overview-ai-chat-title"><span><Bot size={17}/></span><div><b>Ask Acadamix AI</b><small>School data copilot · Preview</small></div><i>READY</i></div>
+        <div className="overview-ai-answer" aria-live="polite">{aiReply}</div>
+        <form className="overview-ai-input" onSubmit={event=>{event.preventDefault();askSchoolCopilot(aiPrompt)}}>
+          <input value={aiPrompt} onChange={event=>setAiPrompt(event.target.value)} placeholder="Ask about your school..." aria-label="Ask Acadamix AI"/>
+          <button type="submit" disabled={!aiPrompt.trim()} aria-label="Send question"><Send size={15}/></button>
+        </form>
+        <small className="overview-ai-note">Preview uses loaded school records and local analysis rules. Live model responses require an AI API connection.</small>
+      </div>
+    </section>
     <div className="overview-metrics">
       <Metric label="Total students" value={count(studentCount)} icon={GraduationCap} tone="green" helper="Registered student profiles"/>
       <Metric label="Teachers" value={count(teacherCount)} icon={Users} tone="blue" helper="Registered teaching staff"/>
