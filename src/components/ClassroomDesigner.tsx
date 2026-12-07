@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Armchair, ArrowLeft, ArrowRight, Building2, Check, ChevronRight, DoorOpen, Layers3, Map, Plus, Save, Sparkles, Trash2, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import './ClassroomDesigner.css'
+import FloorPlanner from './FloorPlanner'
 
 type Bench = { benchNumber:number; capacity:number; row:number; column:number; x:number; y:number }
 type Room = { id:string; room_name:string; room_type:string; capacity:number; is_active:boolean; layout_x:number; layout_y:number; layout_width:number; layout_height:number; bench_layout:Bench[]; wing_side:string; floor_number:number; side_order:number; allotted_standard:string|null; allotted_section:string|null; seats_per_bench:number; bench_mode:'auto'|'manual' }
@@ -160,6 +161,7 @@ export default function ClassroomDesigner({schoolId,notify,standards}:Props){
  const mapRooms=floorRooms.filter(r=>r.wing_side===wing)
  return <section className="workspace-panel classroom-designer classroom-blueprint">
   <div className="workspace-heading"><div><span className="section-eyebrow">ADMINISTRATION · SPACE PLANNING</span><h2>School Blueprint & Auto-Bench Designer</h2><p>Design campus wings, configure classroom seating and prepare exam seat allotments.</p></div><span className="count-pill">{rooms.length} rooms</span></div>
+  <FloorPlanner schoolId={schoolId} notify={notify}/>
   <div className="blueprint-steps">{[{n:1,label:'Campus blueprint',sub:'Wings & classrooms'},{n:2,label:'Bench designer',sub:'Class strength & seating'},{n:3,label:'Save & exam allotment',sub:'Exam-ready layout'}].map(item=><button type="button" key={item.n} className={'blueprint-step '+(step===item.n?'active':step>item.n?'complete':'')} onClick={()=>setStep(item.n)}><span>{step>item.n?<Check size={16}/>:item.n}</span><div><b>{item.label}</b><small>{item.sub}</small></div><ChevronRight size={15}/></button>)}</div>
   {error&&<div className="qr-error">{error}</div>}
   {step===1&&<div className="blueprint-workspace">
