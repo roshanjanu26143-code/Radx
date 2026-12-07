@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import './FloorPlanner.css'
 
 type Bench = { benchNumber:number; capacity:number; row:number; column:number; x:number; y:number }
-type Room = { id:string; room_name:string; capacity:number; bench_layout:Bench[]; wing_side:string; floor_number:number; side_order:number; template_id:string|null; is_master_template:boolean; template_version:number; mirrored:boolean; grid_x:number; grid_y:number; room_width_ft:number; room_length_ft:number; utility_anchors:Record<string,string>; room_type:string }
+type Room = { id:string; room_name:string; capacity:number; bench_layout:Bench[]; wing_side:string; floor_number:number; side_order:number; template_id:string|null; is_master_template:boolean; template_version:number; mirrored:boolean; grid_x:number; grid_y:number; room_width_ft:number; room_length_ft:number; utility_anchors:Record<string,string|number>; room_type:string }
 type Props = { schoolId:string; notify:(message:string)=>void }
 const seats = ['Aarav','Aadhya','Aditya','Ananya','Arjun','Diya','Ishaan','Kavya','Krishna','Meera','Nila','Pranav','Riya','Rohan','Saanvi','Vihaan','Yash','Zoya']
 const makeBenches = (count:number, perBench:number, total=count*perBench):Bench[] => Array.from({length:count},(_,i)=>({benchNumber:i+1,capacity:Math.min(perBench,Math.max(1,total-i*perBench)),row:Math.floor(i/3)+1,column:i%3+1,x:(i%3)*100+30,y:Math.floor(i/3)*80+30}))
@@ -33,6 +33,8 @@ export default function FloorPlanner({schoolId,notify}:Props){
  const overflow=Math.max(0,studentTotal-capacity)
  const requiredBenches=Math.ceil(studentTotal/benchSeats)
  const assignedByRoom=useMemo(()=>activeRooms.map((room)=>({room,count:studentNames.length?Math.floor(studentNames.length/Math.max(1,activeRooms.length))+(i<studentNames.length%Math.max(1,activeRooms.length)?1:0):0})),[activeRooms,studentNames])
+ const linkedBenches=(mirrored:boolean)=>mirrored?templateBenches.map(b=>({...b,column:4-b.column,x:200-b.x})):templateBenches
+ const linkedAnchors=(mirrored:boolean)=>{const base={power:'east',lighting:'ceiling',ventilation:'north',aisle_buffer_m:aisle};return mirrored?{...base,power:'west'}:base}
  const load=async()=>{
   const {data,error}=await supabase.from('school_exam_rooms').select('id,room_name,capacity,bench_layout,wing_side,floor_number,side_order,template_id,is_master_template,template_version,mirrored,grid_x,grid_y,room_width_ft,room_length_ft,utility_anchors,room_type').eq('school_id',schoolId).order('floor_number').order('side_order')
   if(error){notify('Floor planner could not load: '+error.message);return}
@@ -42,13 +44,17 @@ export default function FloorPlanner({schoolId,notify}:Props){
  useEffect(()=>{void load()},[schoolId])
  const saveMaster=async()=>{
   setBusy(true)
-  const payload={room_name:'MASTER CLASSROOM',room_type:'classroom',capacity:maxCapacity,is_active:true,layout_x:0,layout_y:0,layout_width:width,layout_height:length,bench_layout:templateBenches,wing_side:'North Side',floor_number:floor,side_order:0,is_master_template:true,template_version:(master?.template_version||0)+1,mirrored:false,grid_x:0,grid_y:0,room_width_ft:width,room_length_ft:length,utility_anchors:{power:'east',lighting:'ceiling',ventilation:'north'},sightline_enabled:true,updated_at:new Date().toISOString()}
+  const payload={room_name:'MASTER CLASSROOM',room_type:'classroom',capacity:maxCapacity,is_active:true,layout_x:0,layout_y:0,layout_width:width,layout_height:length,bench_layout:templateBenches,wing_side:'North Side',floor_number:floor,side_order:0,is_master_template:true,template_version:(master?.template_version||0)+1,mirrored:false,grid_x:0,grid_y:0,room_width_ft:width,room_length_ft:length,utility_anchors:linkedAnchors(false),sightline_enabled:true,updated_at:new Date().toISOString()}
   try{
    if(master){
     const {error}=await supabase.from('school_exam_rooms').update(payload).eq('school_id',schoolId).eq('id',master.id)
     if(error)throw error
-    const {error:copyError}=await supabase.from('school_exam_rooms').update({capacity:maxCapacity,bench_layout:templateBenches,layout_width:width,layout_height:length,room_width_ft:width,room_length_ft:length,template_version:(master.template_version||0)+1,utility_anchors:payload.utility_anchors,sightline_enabled:true,updated_at:new Date().toISOString()}).eq('school_id',schoolId).eq('template_id',master.id)
-    if(copyError)throw copyError
+    const {data:linked,error:linkedError}=await supabase.from('school_exam_rooms').select('id,mirrored').eq('school_id',schoolId).eq('template_id',master.id)
+    if(linkedError)throw linkedError
+    for(const copy of linked||[]){
+     const {error:copyError}=await supabase.from('school_exam_rooms').update({capacity:maxCapacity,bench_layout:linkedBenches(!!copy.mirrored),layout_width:width,layout_height:length,room_width_ft:width,room_length_ft:length,template_version:(master.template_version||0)+1,utility_anchors:linkedAnchors(!!copy.mirrored),sightline_enabled:true,updated_at:new Date().toISOString()}).eq('school_id',schoolId).eq('id',copy.id)
+     if(copyError)throw copyError
+    }
    }else{
     const {error}=await supabase.from('school_exam_rooms').insert({school_id:schoolId,...payload})
     if(error)throw error
@@ -66,7 +72,7 @@ export default function FloorPlanner({schoolId,notify}:Props){
    const mirrored=mirrorNext
    const gridX=next-1
    const gridY=Math.floor((next-1)/5)+(mirrored?1:0)
-   const payload={school_id:schoolId,room_name:'Room '+(100+next),room_type:selectedZone,capacity:master.capacity,is_active:true,layout_x:gridX*8,layout_y:gridY*8,layout_width:master.room_width_ft,layout_height:master.room_length_ft,bench_layout:master.bench_layout,wing_side:'North Side',floor_number:floor,side_order:next,template_id:master.id,is_master_template:false,template_version:master.template_version,mirrored,grid_x:gridX,grid_y:gridY,room_width_ft:master.room_width_ft,room_length_ft:master.room_length_ft,utility_anchors:master.utility_anchors,sightline_enabled:true,updated_at:new Date().toISOString()}
+   const payload={school_id:schoolId,room_name:'Room '+(100+next),room_type:selectedZone,capacity:master.capacity,is_active:true,layout_x:gridX*8,layout_y:gridY*8,layout_width:master.room_width_ft,layout_height:master.room_length_ft,bench_layout:linkedBenches(mirrored),wing_side:'North Side',floor_number:floor,side_order:next,template_id:master.id,is_master_template:false,template_version:master.template_version,mirrored,grid_x:gridX,grid_y:gridY,room_width_ft:master.room_width_ft,room_length_ft:master.room_length_ft,utility_anchors:linkedAnchors(mirrored),sightline_enabled:true,updated_at:new Date().toISOString()}
    const {error}=await supabase.from('school_exam_rooms').insert(payload)
    if(error)throw error
    notify('Linked classroom cloned on the 8m structural grid'+(mirrored?' · mirrored':'')+'.')
@@ -85,7 +91,7 @@ export default function FloorPlanner({schoolId,notify}:Props){
  const roomStudentNames=(room:Room)=>{const index=activeRooms.findIndex(item=>item.id===room.id);if(index<0||!studentNames.length)return [];const perRoom=Math.floor(studentNames.length/Math.max(1,activeRooms.length));const extra=studentNames.length%Math.max(1,activeRooms.length);const start=index*perRoom+Math.min(index,extra);const count=perRoom+(index<extra?1:0);return studentNames.slice(start,start+count)}
  const crowdEstimate=Math.ceil(studentTotal/Math.max(1,Math.floor(corridorWidth*18)))
  const evacuationEstimate=Math.ceil(studentTotal/Math.max(1,Math.floor(corridorWidth*22)))+2
- const quietConflicts=activeRooms.filter(r=>noiseZone==='noisy'?r.room_type==='library'||r.room_type==='exam_hall':r.room_type==='music'||r.room_type==='cafeteria').length
+ const quietConflicts=activeRooms.reduce((total,room)=>{const isQuiet=room.room_type==='library'||room.room_type==='exam_hall';const isNoisy=room.room_type==='music'||room.room_type==='cafeteria';if(noiseZone==='noisy'?!isNoisy:!isQuiet)return total;return total+activeRooms.filter(other=>other.id!==room.id&&Math.abs(Number(other.grid_x)-Number(room.grid_x))+Math.abs(Number(other.grid_y)-Number(room.grid_y))<=1&&(noiseZone==='noisy'?(other.room_type==='library'||other.room_type==='exam_hall'):(other.room_type==='music'||other.room_type==='cafeteria'))).length},0)
  return <section className="floor-planner">
   <div className="floor-planner-head"><div><span className="section-eyebrow">MASTER TEMPLATE · LINKED FLOOR ARRAY</span><h3>School Floor Planner</h3><p>Build one standard room, clone linked instances, and review student capacity and planning indicators.</p></div><div className="floor-tabs"><button className={floor===0?'active':''} onClick={()=>setFloor(0)}>Ground Floor</button><button className={floor===1?'active':''} onClick={()=>setFloor(1)}>First Floor</button></div></div>
   <div className="floor-planner-grid">
@@ -96,7 +102,7 @@ export default function FloorPlanner({schoolId,notify}:Props){
     <label>Bench type<select value={benchSeats} onChange={e=>setBenchSeats(Number(e.target.value))}><option value={2}>2-Seater</option><option value={3}>3-Seater</option></select></label>
     <label>Maximum students<input type="number" min="10" max="150" value={maxCapacity} onChange={e=>setMaxCapacity(Math.max(10,Number(e.target.value)||10))}/></label>
     <label>Row walking buffer (m)<input type="number" min="1.2" max="3" step=".1" value={aisle} onChange={e=>setAisle(Number(e.target.value))}/></label>
-    <div className="master-anchor-list"><span><Zap size={13}/> Power · East wall</span><span><Lightbulb size={13}/> Lighting · Ceiling</span><span><Wind size={13}/> Ventilation · North wall</span><span><Eye size={13}/> Board sightline cone</span></div>
+    <div className="master-anchor-list"><span><Zap size={13}/> Power · East wall</span><span><Lightbulb size={13}/> Lighting · Ceiling</span><span><Wind size={13}/> Ventilation · North wall</span><span>Row aisle · {aisle.toFixed(1)}m buffer</span><span><Eye size={13}/> Board sightline cone</span></div>
     <button className="floor-primary" disabled={busy} onClick={()=>void saveMaster()}><Save size={14}/>{busy?'Saving…':master?'Update Master & Linked Rooms':'Save Master Template'}</button>
     <p className="floor-help">{master?'Template v'+master.template_version+' · '+rooms.filter(r=>r.template_id===master.id).length+' linked copies':'One saved master becomes the source for every linked copy.'}</p>
     <div className="floor-panel-title"><Grid3X3 size={16}/> Quick-add elements</div>
