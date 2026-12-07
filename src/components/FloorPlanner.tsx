@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Copy, Grid3X3, Layers3, Users, DoorOpen, Eye, Zap, Lightbulb, Wind, Activity, Volume2, Save, RefreshCw } from 'lucide-react'
+import { Copy, Grid3X3, Layers3, Users, DoorOpen, Eye, Zap, Lightbulb, Wind, Activity, Save, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import './FloorPlanner.css'
 
@@ -7,7 +7,7 @@ type Bench = { benchNumber:number; capacity:number; row:number; column:number; x
 type Room = { id:string; room_name:string; capacity:number; bench_layout:Bench[]; wing_side:string; floor_number:number; side_order:number; template_id:string|null; is_master_template:boolean; template_version:number; mirrored:boolean; grid_x:number; grid_y:number; room_width_ft:number; room_length_ft:number; utility_anchors:Record<string,string>; room_type:string }
 type Props = { schoolId:string; notify:(message:string)=>void }
 const seats = ['Aarav','Aadhya','Aditya','Ananya','Arjun','Diya','Ishaan','Kavya','Krishna','Meera','Nila','Pranav','Riya','Rohan','Saanvi','Vihaan','Yash','Zoya']
-const makeBenches = (count:number, perBench:number):Bench[] => Array.from({length:count},(_,i)=>({benchNumber:i+1,capacity:perBench,row:Math.floor(i/3)+1,column:i%3+1,x:(i%3)*100+30,y:Math.floor(i/3)*80+30}))
+const makeBenches = (count:number, perBench:number, total=count*perBench):Bench[] => Array.from({length:count},(_,i)=>({benchNumber:i+1,capacity:Math.min(perBench,Math.max(1,total-i*perBench)),row:Math.floor(i/3)+1,column:i%3+1,x:(i%3)*100+30,y:Math.floor(i/3)*80+30}))
 
 export default function FloorPlanner({schoolId,notify}:Props){
  const [rooms,setRooms]=useState<Room[]>([])
@@ -25,22 +25,19 @@ export default function FloorPlanner({schoolId,notify}:Props){
  const [selectedZone,setSelectedZone]=useState('classroom')
  const [corridorWidth,setCorridorWidth]=useState(2.4)
  const [noiseZone,setNoiseZone]=useState('quiet')
- const [loading,setLoading]=useState(true)
  const [showChecks,setShowChecks]=useState(false)
- const templateBenches=useMemo(()=>makeBenches(Math.ceil(maxCapacity/benchSeats),benchSeats),[maxCapacity,benchSeats])
+ const templateBenches=useMemo(()=>makeBenches(Math.ceil(maxCapacity/benchSeats),benchSeats,maxCapacity),[maxCapacity,benchSeats])
  const capacity=rooms.filter(r=>!r.is_master_template&&r.floor_number===floor).reduce((n,r)=>n+r.capacity,0)
  const activeRooms=rooms.filter(r=>!r.is_master_template&&r.floor_number===floor)
  const allocatedStudents=studentNames.length
  const overflow=Math.max(0,studentTotal-capacity)
  const requiredBenches=Math.ceil(studentTotal/benchSeats)
- const neededRooms=Math.ceil(studentTotal/Math.max(1,maxCapacity))
- const assignedByRoom=useMemo(()=>activeRooms.map((room,i)=>({room,count:studentNames.length?Math.floor(studentNames.length/Math.max(1,activeRooms.length))+(i<studentNames.length%Math.max(1,activeRooms.length)?1:0):0})),[activeRooms,studentNames])
+ const assignedByRoom=useMemo(()=>activeRooms.map((room)=>({room,count:studentNames.length?Math.floor(studentNames.length/Math.max(1,activeRooms.length))+(i<studentNames.length%Math.max(1,activeRooms.length)?1:0):0})),[activeRooms,studentNames])
  const load=async()=>{
-  setLoading(true)
   const {data,error}=await supabase.from('school_exam_rooms').select('id,room_name,capacity,bench_layout,wing_side,floor_number,side_order,template_id,is_master_template,template_version,mirrored,grid_x,grid_y,room_width_ft,room_length_ft,utility_anchors,room_type').eq('school_id',schoolId).order('floor_number').order('side_order')
-  if(error){notify('Floor planner could not load: '+error.message);setLoading(false);return}
+  if(error){notify('Floor planner could not load: '+error.message);return}
   const rows=(data||[]).map((r:any)=>({...r,bench_layout:Array.isArray(r.bench_layout)?r.bench_layout:[],template_id:r.template_id||null,is_master_template:!!r.is_master_template,template_version:Number(r.template_version)||1,mirrored:!!r.mirrored,grid_x:Number(r.grid_x)||0,grid_y:Number(r.grid_y)||0,room_width_ft:Number(r.room_width_ft)||20,room_length_ft:Number(r.room_length_ft)||25,utility_anchors:r.utility_anchors||{power:'east',lighting:'ceiling',ventilation:'north'}})) as Room[]
-  setRooms(rows);setMaster(rows.find(r=>r.is_master_template)||null);setLoading(false)
+  setRooms(rows);const savedMaster=rows.find(r=>r.is_master_template)||null;setMaster(savedMaster);if(savedMaster){setWidth(savedMaster.room_width_ft);setLength(savedMaster.room_length_ft);setMaxCapacity(savedMaster.capacity);setBenchSeats(Number(savedMaster.bench_layout?.[0]?.capacity)||2)}
  }
  useEffect(()=>{void load()},[schoolId])
  const saveMaster=async()=>{
