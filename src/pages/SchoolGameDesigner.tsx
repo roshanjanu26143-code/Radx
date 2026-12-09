@@ -1,12 +1,12 @@
 import {useMemo,useRef,useState} from 'react'
-import {ArrowLeft,MousePointer2,Square,Minus,Paintbrush,Building2,DoorOpen,Car,Bus,Armchair,TreePine,Stairs,PanelsTopLeft,Grid3X3,Plus,Trash2,Copy,Download,Undo2,Redo2,Maximize2,Layers,Settings2,MoveUpRight,Save} from 'lucide-react'
+import {ArrowLeft,MousePointer2,Square,Minus,Paintbrush,Building2,DoorOpen,Car,Bus,Armchair,TreePine,PanelsTopLeft,Grid3X3,Plus,Trash2,Copy,Download,Undo2,Redo2,Maximize2,Layers,Settings2,MoveUpRight,Save} from 'lucide-react'
 import './SchoolGameDesigner.css'
 
 type Kind='building'|'wall'|'stairs'|'door'|'window'|'car'|'bus'|'slide'|'swing'|'tree'|'garden'|'bench'|'shape'|'line'|'blackboard'|'teacherdesk'|'cabinet'
 type Item={id:string;kind:Kind;x:number;y:number;w:number;h:number;fill:string;label:string;rotation?:number;stroke?:string}
 type Tool='select'|'rectangle'|'line'|'wall'|'paint'
 const palettes:{name:string;items:{kind:Kind;label:string;icon:any;w:number;h:number;fill:string}[]}[]=[
-{name:'Buildings',items:[{kind:'building',label:'Building',icon:Building2,w:180,h:110,fill:'#e7c69c'},{kind:'stairs',label:'Stairs',icon:Stairs,w:74,h:54,fill:'#b8c4d1'},{kind:'wall',label:'Wall',icon:PanelsTopLeft,w:120,h:14,fill:'#64748b'}]},
+{name:'Buildings',items:[{kind:'building',label:'Building',icon:Building2,w:180,h:110,fill:'#e7c69c'},{kind:'stairs',label:'Stairs',icon:Layers,w:74,h:54,fill:'#b8c4d1'},{kind:'wall',label:'Wall',icon:PanelsTopLeft,w:120,h:14,fill:'#64748b'}]},
 {name:'Decor',items:[{kind:'door',label:'Door',icon:DoorOpen,w:32,h:12,fill:'#8b5e3c'},{kind:'window',label:'Window',icon:PanelsTopLeft,w:48,h:12,fill:'#7dd3fc'}]},
 {name:'Vehicles',items:[{kind:'car',label:'Car',icon:Car,w:54,h:30,fill:'#ef8a65'},{kind:'bus',label:'School bus',icon:Bus,w:88,h:34,fill:'#fbbf24'}]},
 {name:'Play & garden',items:[{kind:'slide',label:'Play slide',icon:MoveUpRight,w:62,h:42,fill:'#f472b6'},{kind:'swing',label:'Swing',icon:Grid3X3,w:58,h:48,fill:'#a78bfa'},{kind:'tree',label:'Tree',icon:TreePine,w:38,h:42,fill:'#4d9b69'},{kind:'garden',label:'Garden',icon:TreePine,w:110,h:70,fill:'#86b978'}]},
