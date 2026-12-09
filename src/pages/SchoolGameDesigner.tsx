@@ -27,7 +27,7 @@ export default function SchoolGameDesigner(){
  const deleteSelected=()=>{if(selected){saveHistory(items.filter(i=>i.id!==selected));setSelected('')}}
  const undo=()=>{if(history.length){setFuture(f=>[items,...f]);setItems(history[history.length-1]);setHistory(h=>h.slice(0,-1))}}
  const redo=()=>{if(future.length){setHistory(h=>[...h,items]);setItems(future[0]);setFuture(f=>f.slice(1))}}
- const addMatrix=()=>{const base=current||{x:430,y:290,w:350,h:260};const startX=base.x+35,startY=base.y+55;const next=[...items];for(let r=0;r<matrix.rows;r++)for(let c=0;c<matrix.cols;c++){next.push({id:uid(),kind:'bench',x:startX+c*55,y:startY+r*38,w:43,h:22,fill:'#b77942',label:'Bench'})}saveHistory(next);setShowMatrix(false);setToast('Added '+matrix.rows*matrix.cols+' benches in a '+matrix.rows+' × '+matrix.cols+' matrix.')}
+ const addMatrix=()=>{const base=current||{x:430,y:290,w:350,h:260};const startX=base.x+35,startY=base.y+55;const next=[...items];for(let r=0;r<matrix.rows;r++)for(let c=0;c<matrix.cols;c++){next.push({id:uid(),kind:'bench',x:startX+c*(matrix.capacity===3?70:55),y:startY+r*38,w:matrix.capacity===3?58:43,h:22,fill:'#b77942',label:'Bench · '+matrix.capacity+' seats'})}saveHistory(next);setShowMatrix(false);setToast('Added '+matrix.rows*matrix.cols+' benches in a '+matrix.rows+' × '+matrix.cols+' matrix.')}
  const exportPlan=()=>{const blob=new Blob([JSON.stringify({version:1,items},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='acadamix-school-design.json';a.click();URL.revokeObjectURL(url);setToast('School design exported.')}
  const groups=useMemo(()=>palettes.find(p=>p.name===category)?.items||[],[category])
  return <div className="school-game-editor">
