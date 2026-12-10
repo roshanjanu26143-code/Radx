@@ -1,8 +1,7 @@
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {useCallback,useEffect,useRef,useState} from 'react'
 import {Canvas} from '@react-three/fiber'
 import {OrbitControls,PerspectiveCamera,Text} from '@react-three/drei'
-import * as THREE from 'three'
-import {ArrowLeft,MousePointer2,Paintbrush,Building2,DoorOpen,Square,Plus,Trash2,Save,Copy,Undo2,Redo2,Box,Layers,Window as WindowIcon,Armchair,ChevronDown,Rotate3D,Grid3X3,Check,Move3D} from 'lucide-react'
+import {ArrowLeft,MousePointer2,Paintbrush,Building2,DoorOpen,Square,Plus,Trash2,Save,Copy,Undo2,Redo2,Box,Layers,AppWindow as WindowIcon,Armchair,ChevronDown,Rotate3D,Grid3X3,Check,Move3D} from 'lucide-react'
 import './SchoolGameDesigner.css'
 
 type Kind='block'|'room'|'wall'|'door'|'window'|'bench'|'board'|'desk'
@@ -22,11 +21,10 @@ const initial:Item[]=[
 ]
 const classNames=['LKG-A','LKG-B','UKG-A','UKG-B','Standard 1-A','Standard 1-B','Standard 2-A','Standard 2-B','Standard 3-A','Standard 4-A','Standard 5-A','Standard 6-A','Standard 7-A','Standard 8-A','Standard 9-A','Standard 10-A','BIO-MAT-A','BIO-MAT-B','COMPUTER SCIENCE-A','COMMERCE-A']
 function BuildingMesh({item,selected,onSelect}:{item:Item;selected:boolean;onSelect:()=>void}){
- const height=item.kind==='block'?18:item.kind==='room'?13:item.kind==='wall'?14:2
+ const height=item.kind==='block'?2.8:item.kind==='room'?2.6:item.kind==='wall'?2.5:0.08
  const color=selected?'#ed8a35':item.fill
  return <group position={[item.x/50-12, item.floor*3, item.y/50-7]} onClick={e=>{e.stopPropagation();onSelect()}}>
- {item.kind==='block'&&<><mesh position={[item.w/100/2,height/100/2,item.h/100/2]} castShadow receiveShadow><boxGeometry args={[item.w/50,height/50,item.h/50]}/><meshStandardMaterial color={color}/></mesh><mesh position={[item.w/100/2,height/100+0.02,item.h/100/2]}><boxGeometry args={[item.w/50+0.12,.04,item.h/50+0.12]}/><meshStandardMaterial color="#77736d"/></mesh></>}
- {item.kind==='room'&&<><mesh position={[item.w/100/2,height/100/2,item.h/100/2]} castShadow receiveShadow><boxGeometry args={[item.w/50,height/50,item.h/50]}/><meshStandardMaterial color={color}/></mesh><mesh position={[item.w/100/2,height/100+0.02,item.h/100/2]}><boxGeometry args={[item.w/50+0.05,.04,item.h/50+0.05]}/><meshStandardMaterial color="#8b8378"/></mesh></>}
+ {(item.kind==='block'||item.kind==='room')&&<><mesh position={[item.w/100,.035,item.h/100]} receiveShadow><boxGeometry args={[item.w/50,.07,item.h/50]}/><meshStandardMaterial color={item.kind==='block'?'#b9aa91':'#d7d0c3'}/></mesh>{[[item.w/100,height/2,.04,item.w/50,height,.08],[item.w/100,height/2,item.h/50-.04,item.w/50,height,.08],[.04,height/2,item.h/100,.08,height,item.h/50],[item.w/50-.04,height/2,item.h/100,.08,height,item.h/50]].map((v,n)=><mesh key={n} position={[v[0],v[1],v[2]]} castShadow><boxGeometry args={[v[3],v[4],v[5]]}/><meshStandardMaterial color={color}/></mesh>)}</>}
  {item.kind==='wall'&&<mesh position={[item.w/100/2,.12,item.h/100/2]} castShadow><boxGeometry args={[item.w/50,.24,Math.max(.08,item.h/50)]}/><meshStandardMaterial color={color}/></mesh>}
  {item.kind==='door'&&<mesh position={[item.w/100/2,.45,item.h/100/2]}><boxGeometry args={[item.w/50,.9,.09]}/><meshStandardMaterial color={color}/></mesh>}
  {item.kind==='window'&&<mesh position={[item.w/100/2,.85,item.h/100/2]}><boxGeometry args={[item.w/50,.55,.07]}/><meshStandardMaterial color={color} metalness={.2} roughness={.2}/></mesh>}
@@ -39,7 +37,7 @@ function BuildingMesh({item,selected,onSelect}:{item:Item;selected:boolean;onSel
 }
 function WorldScene({items,floor,selected,onSelect,walk}:{items:Item[];floor:number;selected:string;onSelect:(id:string)=>void;walk:number}){
  const current=items.filter(i=>i.floor===floor)
- return <Canvas shadows dpr={[1,2]} gl={{antialias:true}}><PerspectiveCamera makeDefault position={[12,12,15]} fov={42}/><color attach="background" args={['#dce5e9']}/><ambientLight intensity={1.1}/><directionalLight position={[8,15,7]} intensity={2} castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048}/><hemisphereLight intensity={.55} groundColor="#b8b0a2"/><mesh rotation={[-Math.PI/2,0,0]} position={[0,-.02,0]} receiveShadow><planeGeometry args={[70,70]}/><meshStandardMaterial color="#cbd6c9"/></mesh><gridHelper args={[50,50,'#aab8b1','#bdc9c3']} position={[0,0,0]}/>{current.map(i=><BuildingMesh key={i.id} item={i} selected={selected===i.id} onSelect={()=>onSelect(i.id)}/>)}<OrbitControls makeDefault enableDamping dampingFactor={.08} minDistance={3} maxDistance={45} maxPolarAngle={Math.PI*.48} target={[0,0,0]}/></Canvas>
+ return <Canvas shadows dpr={[1,2]} gl={{antialias:true}}><PerspectiveCamera makeDefault position={[12,12,15]} fov={42}/><color attach="background" args={['#dce5e9']}/><ambientLight intensity={1.1}/><directionalLight position={[8,15,7]} intensity={2} castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048}/><hemisphereLight intensity={.55} groundColor="#b8b0a2"/><mesh rotation={[-Math.PI/2,0,0]} position={[0,-.02,0]} receiveShadow><planeGeometry args={[70,70]}/><meshStandardMaterial color="#cbd6c9"/></mesh><gridHelper args={[50,50,'#aab8b1','#bdc9c3']} position={[0,0,0]}/>{current.map(i=><BuildingMesh key={i.id} item={i} selected={selected===i.id} onSelect={()=>onSelect(i.id)}/>)}<OrbitControls ref={controls} makeDefault enableDamping dampingFactor={.08} minDistance={3} maxDistance={45} maxPolarAngle={Math.PI*.48} target={[0,0,0]}/></Canvas>
 }
 export default function SchoolGameDesigner(){
  const [items,setItems]=useState<Item[]>(initial),[floor,setFloor]=useState(0),[floorCount,setFloorCount]=useState(1),[view,setView]=useState<'2d'|'3d'>('2d'),[tool,setTool]=useState<Tool>('select'),[selected,setSelected]=useState('block-1')
@@ -51,7 +49,7 @@ export default function SchoolGameDesigner(){
  const commit=useCallback((next:Item[])=>{setHistory(h=>[...h,items]);setFuture([]);setItems(next)},[items])
  const point=(e:{clientX:number;clientY:number})=>{const r=svg.current!.getBoundingClientRect();return{x:(e.clientX-r.left)*1200/r.width,y:(e.clientY-r.top)*760/r.height}}
  const add=(kind:Kind,label:string,w:number,h:number)=>{const i:Item={id:uid(),kind,x:410,y:280,w,h,floor,fill:palette[kind],label};commit([...items,i]);setSelected(i.id);setTool('select')}
- const addFloor=()=>{const next=floorCount;setFloorCount(v=>v+1);setFloor(next);setToast('Floor '+(next+1)+' added. Design this floor independently.')}
+ const addFloor=()=>{const next=floorCount;setFloorCount(v=>v+1);setFloor(next);const base=items.find(i=>i.kind==='block'&&i.floor===0);const block:Item={id:uid(),kind:'block',x:base?.x??250,y:base?.y??180,w:base?.w??500,h:base?.h??300,floor:next,fill:palette.block,label:(base?.label||'Academic Block')+' · Floor '+(next+1),nameMode:'manual'};commit([...items,block]);setSelected(block.id);setToast('Floor '+(next+1)+' added. Design this floor independently.')}
  const undo=()=>{if(history.length){setFuture(f=>[items,...f]);setItems(history[history.length-1]);setHistory(h=>h.slice(0,-1))}}
  const redo=()=>{if(future.length){setHistory(h=>[...h,items]);setItems(future[0]);setFuture(f=>f.slice(1))}}
  const remove=()=>{if(!selected)return;commit(items.filter(i=>i.id!==selected));setSelected('')}
