@@ -1597,3 +1597,58 @@ button:focus-visible,a:focus-visible,[role="button"]:focus-visible{outline:3px s
  .workspace-heading{flex-direction:column;align-items:stretch}
  .workspace-panel table{min-width:650px}
 }
+
+
+/* Acadamix clarity pass — shared controls, page rhythm and responsive tables */
+:root{
+ --brand:#cc5803;--brand-strong:#a94700;--brand-soft:#fff1e5;
+ --accent:#e2711d;--accent-soft:#fff5eb;--focus-ring:0 0 0 3px #e2711d24;
+ --text:#25332b;--text-muted:#718078;--surface-raised:#fafaf8;
+}
+.vertical-app-shell .brand-mark{background:#fff0e2;color:#cc5803}
+.vertical-app-shell .brand-name span,.vertical-app-shell .brand-powered b{color:#cc5803}
+.vertical-app-shell .parent-tab.active{background:#fff1e5;color:#a94700}
+.vertical-app-shell .child-tab.active{background:#fff8f1;color:#a94700;border-color:#f3d2b8}
+.vertical-app-shell .child-tab-index{color:#b1aaa2}
+.vertical-app-shell .sidebar-resize-handle:focus-visible{outline:2px solid #e2711d;outline-offset:2px}
+.workspace-panel{color:var(--text);background:var(--surface,#fff);border:1px solid #e9ede9;border-radius:14px;box-shadow:0 2px 10px #24382c08}
+.workspace-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:18px}
+.workspace-heading h2,.workspace-panel h2{font-family:Manrope,'DM Sans',sans-serif;font-size:clamp(19px,2vw,24px);font-weight:800;letter-spacing:-.55px;color:#25332b;margin:5px 0 6px}
+.workspace-heading p,.workspace-panel>p{font-size:12px;line-height:1.65;color:#77847c;margin:0}
+.section-eyebrow{font-size:9px;font-weight:800;letter-spacing:1.05px;color:#b56a35}
+.workspace-panel :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-height:39px;border:1px solid #dfe6e1;border-radius:8px;padding:8px 10px;background:#fff;color:#2e3a33;font:inherit;font-size:12px}
+.workspace-panel textarea{min-height:90px;resize:vertical}
+.workspace-panel :is(input,select,textarea):focus-visible{outline:0;border-color:#e2711d;box-shadow:var(--focus-ring)}
+.workspace-panel :is(button.primary-action,button[type=submit],.primary-action){min-height:38px;border:1px solid #cc5803;border-radius:8px;background:#cc5803;color:#fff;padding:9px 14px;font-size:11px;font-weight:750}
+.workspace-panel :is(button.primary-action,button[type=submit],.primary-action):hover{background:#a94700}
+.workspace-panel button:disabled{opacity:.48;cursor:not-allowed}
+.workspace-panel :is(.empty-state,.empty-search,.module-placeholder){color:#7b8980}
+.workspace-panel .module-placeholder{max-width:650px;margin:30px auto;padding:30px;text-align:center;border:1px dashed #e1e7e2;border-radius:14px;background:#fcfdfb}
+.workspace-panel .module-placeholder h2{font-size:20px}
+.workspace-panel .module-placeholder p{font-size:12px;line-height:1.65;color:#7b8980}
+.workspace-panel .module-placeholder ul{display:inline-grid;text-align:left;gap:8px;font-size:11px;color:#68766d}
+.workspace-panel :is(.table-wrap,.table-scroll,.people-table-wrap,.report-table-wrap){width:100%;overflow:auto;border:1px solid #e8ede9;border-radius:10px}
+.workspace-panel table{min-width:600px}
+.workspace-panel table thead th{position:sticky;top:0;z-index:1;background:#f7f8f6;color:#68766e;padding:12px;font-size:10px;font-weight:800;white-space:nowrap}
+.workspace-panel table tbody td{padding:11px 12px;font-size:11px;color:#435249}
+.workspace-panel table tbody tr:nth-child(even) td{background:#fcfdfb}
+.workspace-panel :is(.filter-row,.toolbar-row,.page-actions,.table-actions){display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.workspace-panel :is(.filter-row,.toolbar-row){margin:12px 0 15px}
+.workspace-panel :is(.filter-row,.toolbar-row) label{font-size:10px;font-weight:700;color:#6e7b72}
+.workspace-panel :is(.filter-row,.toolbar-row) input,.workspace-panel :is(.filter-row,.toolbar-row) select{min-width:140px}
+.workspace-panel :is(.secondary-action,.outline-action){min-height:36px;border:1px solid #e1e7e2;border-radius:8px;background:#fff;color:#526158;padding:8px 12px;font-size:11px;font-weight:650}
+.workspace-panel :is(.danger-action,.delete-action){color:#b5473c}
+.workspace-panel :is(.status-badge,.status-pill){display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:4px 8px;background:#f1f4f1;color:#637168;font-size:9px;font-weight:750}
+.workspace-panel :is(.form-section,.form-card,.settings-card){padding:15px;border:1px solid #e9eeea;border-radius:11px;background:#fff;margin:12px 0}
+.workspace-panel :is(.form-section-title,.form-card-title){font-size:12px;font-weight:800;color:#35443a;margin:0 0 12px}
+.workspace-panel :is(.form-grid,.people-form-grid){gap:13px}
+.workspace-panel label{color:#65736a;font-size:11px;font-weight:650}
+@media(max-width:760px){
+ .workspace-panel{padding:15px!important}
+ .workspace-heading{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+ .workspace-panel :is(.filter-row,.toolbar-row,.page-actions){align-items:stretch}
+ .workspace-panel :is(.filter-row,.toolbar-row)>*{flex:1 1 140px;min-width:0}
+ .workspace-panel :is(.filter-row,.toolbar-row) input,.workspace-panel :is(.filter-row,.toolbar-row) select{width:100%;min-width:0}
+ .workspace-panel :is(button.primary-action,button[type=submit],.primary-action){width:100%;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){.workspace-panel button,.workspace-panel input{transition:none!important}}
