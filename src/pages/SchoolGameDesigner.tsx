@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react'
+import React,{useCallback,useEffect,useRef,useState} from 'react'
 import {Canvas,useFrame,useThree} from '@react-three/fiber'
 import {Vector3} from 'three'
 import {OrbitControls,PerspectiveCamera,Text,PointerLockControls} from '@react-three/drei'
