@@ -39,3 +39,16 @@
 @media(max-width:650px){.world-top{align-items:flex-start}.world-brand{flex:1}.world-floor{width:100%;order:3}.world-floor select{flex:1;max-width:none}.world-actions{flex:1;gap:4px}.world-floor button{font-size:9px;padding:6px}.world-floor button svg{width:12px}}
 
 /* Build validation for completed school designer controls */
+
+/* Four-workspace school architect navigation */
+.school-game-editor{background:#e9eeec}
+.world-mode-nav{min-height:66px;flex-shrink:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px 14px;background:#f8faf8;border-bottom:1px solid #dce4df}
+.world-mode-nav button{display:flex;align-items:center;gap:11px;text-align:left;border:1px solid #e1e7e2;background:#fff;border-radius:10px;padding:8px 12px;color:#53635b;cursor:pointer;min-width:0}
+.world-mode-nav button>span{width:34px;height:34px;display:grid;place-items:center;flex-shrink:0;border-radius:9px;background:#f1f4f1;color:#607168;font-size:21px}
+.world-mode-nav button b,.world-mode-nav button small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.world-mode-nav button b{font-size:11px;font-weight:750}
+.world-mode-nav button small{font-size:9px;color:#8a968e;margin-top:4px}
+.world-mode-nav button.active{border-color:#e7b48e;background:#fff8f1;box-shadow:0 0 0 1px #f3ddcb inset}
+.world-mode-nav button.active>span{background:#ffead8;color:#bf5a11}
+@media(max-width:850px){.world-mode-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.world-mode-nav{gap:5px;padding:6px}.world-mode-nav button{padding:7px;gap:7px}.world-mode-nav button>span{width:27px;height:27px}.world-mode-nav button b{font-size:9px}.world-mode-nav button small{font-size:8px}}
