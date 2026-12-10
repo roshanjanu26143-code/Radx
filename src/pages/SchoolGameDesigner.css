@@ -37,3 +37,5 @@
 .world-floor button:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:1100px){.world-top{height:auto;min-height:58px;flex-wrap:wrap;padding:7px 10px}.world-floor{order:3}.world-actions{flex-wrap:wrap;justify-content:flex-end}}
 @media(max-width:650px){.world-top{align-items:flex-start}.world-brand{flex:1}.world-floor{width:100%;order:3}.world-floor select{flex:1;max-width:none}.world-actions{flex:1;gap:4px}.world-floor button{font-size:9px;padding:6px}.world-floor button svg{width:12px}}
+
+/* Build validation for completed school designer controls */
