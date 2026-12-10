@@ -52,3 +52,10 @@
 .world-mode-nav button.active>span{background:#ffead8;color:#bf5a11}
 @media(max-width:850px){.world-mode-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.world-mode-nav{gap:5px;padding:6px}.world-mode-nav button{padding:7px;gap:7px}.world-mode-nav button>span{width:27px;height:27px}.world-mode-nav button b{font-size:9px}.world-mode-nav button small{font-size:8px}}
+
+/* Top-down architectural floor-plan presentation */
+.world-floorplan-svg{background:#e8ede8;cursor:default}
+.world-floorplan-svg [data-item]:hover{filter:drop-shadow(0 4px 5px #34463a35)}
+.world-floorplan-svg text{font-family:Inter,system-ui,sans-serif;pointer-events:none;user-select:none}
+.world-stagebar b{letter-spacing:.15px}
+.world-canvas{background:#e8ede8}
