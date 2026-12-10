@@ -37,6 +37,9 @@ function BuildingMesh({item,selected,onSelect}:{item:Item;selected:boolean;onSel
 }
 function WorldScene({items,floor,selected,onSelect,walk}:{items:Item[];floor:number;selected:string;onSelect:(id:string)=>void;walk:number}){
  const current=items.filter(i=>i.floor===floor)
+ const controls=useRef<any>(null)
+ useEffect(()=>{if(controls.current)controls.current.setAzimuthalAngle(walk*Math.PI/180)},[walk])
+ useEffect(()=>{const move=(e:Event)=>{const d=(e as CustomEvent).detail;if(controls.current&&d){controls.current.object.position.x+=d.dx;controls.current.object.position.z+=d.dz;controls.current.target.x+=d.dx;controls.current.target.z+=d.dz}};window.addEventListener('worldmove',move);return()=>window.removeEventListener('worldmove',move)},[])
  return <Canvas shadows dpr={[1,2]} gl={{antialias:true}}><PerspectiveCamera makeDefault position={[12,12,15]} fov={42}/><color attach="background" args={['#dce5e9']}/><ambientLight intensity={1.1}/><directionalLight position={[8,15,7]} intensity={2} castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048}/><hemisphereLight intensity={.55} groundColor="#b8b0a2"/><mesh rotation={[-Math.PI/2,0,0]} position={[0,-.02,0]} receiveShadow><planeGeometry args={[70,70]}/><meshStandardMaterial color="#cbd6c9"/></mesh><gridHelper args={[50,50,'#aab8b1','#bdc9c3']} position={[0,0,0]}/>{current.map(i=><BuildingMesh key={i.id} item={i} selected={selected===i.id} onSelect={()=>onSelect(i.id)}/>)}<OrbitControls ref={controls} makeDefault enableDamping dampingFactor={.08} minDistance={3} maxDistance={45} maxPolarAngle={Math.PI*.48} target={[0,0,0]}/></Canvas>
 }
 export default function SchoolGameDesigner(){
