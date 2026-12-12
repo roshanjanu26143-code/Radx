@@ -4,7 +4,9 @@ import { supabase } from '../lib/supabase'
 import AcademicDownloadFilters from './AcademicDownloadFilters'
 
 type Exam={id:string;academic_year:string;exam_name:string;standard_name:string;section_name:string;subject_name:string;exam_date:string;start_time:string|null;end_time:string|null}
-type Room={id:string;room_name:string;capacity:number;is_active:boolean;bench_layout?:{benchNumber:number;capacity:number}[]}
+type Bench={benchNumber:number;capacity:number;row?:number;column?:number}
+type Room={id:string;room_name:string;capacity:number;is_active:boolean;bench_layout?:Bench[]}
+type Ineligible={person_id:string;name:string;standard:string;section:string;present:number;total:number}
 type Person={person_id:string;full_name:string;record_type:string;details:Record<string,any>}
 type Seat={exam_schedule_id:string;academic_year:string;exam_name:string;standard_name:string;section_name:string;subject_name:string;student_person_id:string;student_name:string;room_id:string;room_name:string;exam_date:string;start_time:string;end_time:string;bench_number:number;seat_number:number}
 type Duty={invigilator_person_id:string;standard_coordinator_person_id:string;exam_supervisor_person_id:string;rounds_staff_person_id:string;cleaner_person_id:string}
@@ -15,6 +17,11 @@ const band=(name:string)=>{const n=Number((name.match(/\d+/)||[])[0]||0);return 
 const slotKey=(s:{room_id:string;exam_date:string;start_time:string;end_time:string})=>[s.room_id,s.exam_date,s.start_time,s.end_time].join('|')
 const emptyDuty=():Duty=>({invigilator_person_id:'',standard_coordinator_person_id:'',exam_supervisor_person_id:'',rounds_staff_person_id:'',cleaner_person_id:''})
 const today=()=>new Date().toISOString().slice(0,10)
+const academicYearStart=(year:string)=>{const start=Number((year.match(/\d{4}/)||[])[0]);return Number.isFinite(start)&&start>2000?start+'-04-01':today().slice(0,4)+'-04-01'}
+const layoutBenchCapacity=(bench:Bench)=>Number(bench.capacity)===3?3:Number(bench.capacity)===1?1:2
+// Benches for a room: designer layout (each bench keeps its own 2/3-seat capacity) or a uniform manual override.
+const roomBenches=(room:Room,override:number|null):Bench[]=>room.bench_layout&&room.bench_layout.length?room.bench_layout.map(bench=>({...bench,capacity:override??layoutBenchCapacity(bench)})):Array.from({length:Math.max(1,Math.ceil(room.capacity/(override??2)))},(_,i)=>({benchNumber:i+1,capacity:override??2}))
+const roomSeatCount=(room:Room,override:number|null)=>roomBenches(room,override).reduce((sum,bench)=>sum+bench.capacity,0)
 
 export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:string;academicYear:string;notify:(message:string)=>void}){
  const [exams,setExams]=useState<Exam[]>([])
@@ -26,7 +33,9 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
  const [students,setStudents]=useState<Person[]>([])
  const [examName,setExamName]=useState('')
  const [selectedStandards,setSelectedStandards]=useState<string[]>([])
- const [studentsPerBench,setStudentsPerBench]=useState('2')
+ const [studentsPerBench,setStudentsPerBench]=useState('layout')
+ const [minAttendance,setMinAttendance]=useState('0')
+ const [ineligible,setIneligible]=useState<Ineligible[]>([])
  const [plan,setPlan]=useState<Seat[]>([])
  const [duties,setDuties]=useState<Record<string,Duty>>({})
  const [loading,setLoading]=useState(true)
@@ -67,6 +76,20 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
  const availableStandards=useMemo(()=>[...new Set(exams.filter(e=>e.exam_name===examName&&e.exam_date>=today()).map(e=>e.standard_name))].sort((a,b)=>band(a)-band(b)||a.localeCompare(b)),[exams,examName])
  useEffect(()=>{setSelectedStandards(current=>current.filter(s=>availableStandards.includes(s)).length?current.filter(s=>availableStandards.includes(s)):availableStandards)},[availableStandards])
  const sessions=useMemo(()=>{const selected=exams.filter(e=>e.exam_name===examName&&e.exam_date>=today()&&selectedStandards.includes(e.standard_name));const map=new Map<string,{date:string;start:string;end:string;exams:Exam[]}>();for(const exam of selected){const key=[exam.exam_date,exam.start_time||'',exam.end_time||''].join('|');if(!map.has(key))map.set(key,{date:exam.exam_date,start:exam.start_time||'',end:exam.end_time||'',exams:[]});map.get(key)!.exams.push(exam)}return [...map.values()]},[exams,examName,selectedStandards])
+ const benchOverride=studentsPerBench==='layout'?null:Math.max(1,Math.min(4,Number(studentsPerBench)||2))
+ const capacitySummary=useMemo(()=>{const largestSession=Math.max(0,...sessions.map(session=>session.exams.reduce((sum,exam)=>sum+students.filter(s=>s.details?.joining_standard===exam.standard_name&&(s.details?.section||'')===exam.section_name).length,0)));const seats=rooms.reduce((sum,room)=>sum+roomSeatCount(room,benchOverride),0);const benches=rooms.reduce((sum,room)=>sum+roomBenches(room,benchOverride).length,0);const perBench=benchOverride??(benches?seats/benches:2);return {largestSession,seats,benches,benchesNeeded:Math.ceil(largestSession/Math.max(1,perBench)),designerRooms:rooms.filter(room=>room.bench_layout?.length).length}},[sessions,students,rooms,benchOverride])
+ const loadAttendanceRates=async(studentIds:string[])=>{
+  const rates=new Map<string,{present:number;total:number}>()
+  if(!studentIds.length)return rates
+  const from=academicYearStart(academicYear),pageSize=1000
+  for(let page=0;page<200;page++){
+   const {data,error}=await supabase.from('school_attendance_marks').select('student_person_id,attendance_status,school_attendance_sessions!inner(attendance_date)').eq('school_id',schoolId).gte('school_attendance_sessions.attendance_date',from).lte('school_attendance_sessions.attendance_date',today()).order('id').range(page*pageSize,page*pageSize+pageSize-1)
+   if(error)throw new Error('Attendance records could not be loaded for the eligibility check: '+error.message)
+   for(const row of (data||[]) as {student_person_id:string;attendance_status:string}[]){const current=rates.get(row.student_person_id)||{present:0,total:0};current.total++;if(row.attendance_status==='PRESENT')current.present++;rates.set(row.student_person_id,current)}
+   if(!data||data.length<pageSize)break
+  }
+  return rates
+ }
  const dutySlots=useMemo<DutySlot[]>(()=>{const map=new Map<string,DutySlot>();for(const seat of plan){const key=slotKey(seat);map.set(key,{key,room_id:seat.room_id,room_name:seat.room_name,exam_name:seat.exam_name,exam_date:seat.exam_date,start_time:seat.start_time,end_time:seat.end_time})}return [...map.values()]},[plan])
  const teachers=people.filter(p=>p.record_type==='Teacher')
  const eligibleTeacherIds=new Set(teacherAssignments.filter(a=>selectedStandards.includes(a.standard_name)).map(a=>a.teacher_person_id))
@@ -77,14 +100,17 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
  const staff=people.filter(p=>p.record_type==='Staff')
  const cleaners=people.filter(p=>p.record_type==='Driver & Cleaner'&&String(p.details?.work_role||'').toLowerCase()==='cleaner')
  const setDuty=(key:string,field:keyof Duty,value:string)=>setDuties(current=>({...current,[key]:{...(current[key]||emptyDuty()),[field]:value}}))
- const generate=()=>{
+ const generate=async()=>{
   if(!examName||!selectedStandards.length){notify('Select an exam and at least one standard.');return}
   if(!rooms.length){notify('Register exam rooms and their capacities before seat allotment.');return}
   if(teacherAssignments.length&&!eligibleTeachers.length){notify('No teachers are allotted to the selected standards. Complete Teacher Allotment first.');return}
   if(exams.some(e=>e.exam_name===examName&&e.exam_date>=today()&&selectedStandards.includes(e.standard_name)&&(!e.start_time||!e.end_time))){notify('Every selected standard exam must have a start and end time before seat allotment.');return}
-  const perBench=Math.max(1,Math.min(4,Number(studentsPerBench)||2))
-  setGenerating(true);setError('')
+  const threshold=Math.max(0,Math.min(100,Number(minAttendance)||0))
+  setGenerating(true);setError('');setIneligible([])
   try{
+   const rates=threshold>0?await loadAttendanceRates(students.map(s=>s.person_id)):new Map<string,{present:number;total:number}>()
+   const excluded:Ineligible[]=[]
+   const isEligible=(student:Person)=>{if(!threshold)return true;const rate=rates.get(student.person_id);if(!rate||!rate.total)return true;if(rate.present*100/rate.total>=threshold)return true;if(!excluded.some(row=>row.person_id===student.person_id))excluded.push({person_id:student.person_id,name:student.full_name,standard:String(student.details?.joining_standard||''),section:String(student.details?.section||''),present:rate.present,total:rate.total});return false}
    const next:Seat[]=[]
    const localBookings:{room_id:string;date:string;start:string;end:string}[]=[]
    const selectedScheduleIds=new Set(sessions.flatMap(session=>session.exams.map(exam=>exam.id)))
@@ -101,7 +127,8 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
       const sectionHint=otherSections.length?' Students in this standard are currently recorded under: '+otherSections.join(', ')+'.':' No enrolled students were found in this standard.'
       throw new Error('Cannot allocate seats for '+exam.standard_name+' · '+exam.section_name+'.'+sectionHint+' Match the student section/group to the exam section before generating the seating plan.')
      }
-     cohortMap.set(exam.id,cohort)
+     const eligibleCohort=cohort.filter(isEligible)
+     if(eligibleCohort.length)cohortMap.set(exam.id,eligibleCohort)
     }
     const cohortEntries=[...cohortMap.entries()].sort((a,b)=>{const ea=session.exams.find(e=>e.id===a[0])!;const eb=session.exams.find(e=>e.id===b[0])!;return band(ea.standard_name)-band(eb.standard_name)||ea.standard_name.localeCompare(eb.standard_name)||ea.section_name.localeCompare(eb.section_name)})
     const ordered: {exam:Exam;student:Person}[]=[]
@@ -111,25 +138,26 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
      index++
     }
     const roomPool=rooms.filter(room=>!otherBookings.some(booking=>booking.room_id===room.id&&booking.exam_date===session.date&&!selectedScheduleIds.has(booking.exam_schedule_id)&&overlaps(session.start,session.end,booking.start_time,booking.end_time))&&!localBookings.some(booking=>booking.room_id===room.id&&booking.date===session.date&&overlaps(session.start,session.end,booking.start,booking.end))).sort((a,b)=>b.capacity-a.capacity)
-    const effectiveRoomCapacity=(room:Room)=>Math.max(1,(room.bench_layout?.length||Math.ceil(room.capacity/perBench))*perBench)
+    const effectiveRoomCapacity=(room:Room)=>Math.max(1,roomSeatCount(room,benchOverride))
     const totalCapacity=roomPool.reduce((sum,r)=>sum+effectiveRoomCapacity(r),0)
     if(ordered.length>totalCapacity)throw new Error(session.date+': '+ordered.length+' students need seats, but active exam rooms have only '+totalCapacity+' seats.')
     let cursor=0
     for(const room of roomPool){
      const roomStudents=ordered.slice(cursor,cursor+effectiveRoomCapacity(room));cursor+=roomStudents.length
      if(roomStudents.length)localBookings.push({room_id:room.id,date:session.date,start:session.start,end:session.end})
-     const benchSeats=(room.bench_layout&&room.bench_layout.length?room.bench_layout.map(bench=>({...bench,capacity:perBench})):[...Array(Math.ceil(room.capacity/perBench))].map((_,i)=>({benchNumber:i+1,capacity:perBench}))).flatMap(bench=>Array.from({length:bench.capacity},(_,seat)=>({benchNumber:bench.benchNumber,seatNumber:seat+1})))
+     const benchSeats=roomBenches(room,benchOverride).flatMap(bench=>Array.from({length:bench.capacity},(_,seat)=>({benchNumber:bench.benchNumber,seatNumber:seat+1})))
      roomStudents.forEach((item,seatIndex)=>{const position=benchSeats[seatIndex];if(!position)throw new Error(room.room_name+' bench layout capacity is lower than the room capacity. Re-save its bench configuration in Classroom Designer.');next.push({exam_schedule_id:item.exam.id,academic_year:item.exam.academic_year,exam_name:item.exam.exam_name,standard_name:item.exam.standard_name,section_name:item.exam.section_name,subject_name:item.exam.subject_name,student_person_id:item.student.person_id,student_name:item.student.full_name,room_id:room.id,room_name:room.room_name,exam_date:session.date,start_time:session.start,end_time:session.end,bench_number:position.benchNumber,seat_number:position.seatNumber})})
      if(cursor>=ordered.length)break
     }
    }
-   if(!next.length)throw new Error('No students were found in the selected exam standards. Check student standard and section records.')
+   setIneligible(excluded.sort((a,b)=>a.standard.localeCompare(b.standard)||a.section.localeCompare(b.section)||a.name.localeCompare(b.name)))
+   if(!next.length)throw new Error(excluded.length?'Every student in the selected standards is below the '+threshold+'% attendance requirement.':'No students were found in the selected exam standards. Check student standard and section records.')
    setPlan(next)
    const shuffledInvigilators=shuffle(dutyTeachers)
    const nextDutyMap:Record<string,Duty>={}
    const nextSlots=[...new Map(next.map(seat=>{const key=slotKey(seat);return [key,{key,room_id:seat.room_id,room_name:seat.room_name,exam_name:seat.exam_name,exam_date:seat.exam_date,start_time:seat.start_time,end_time:seat.end_time}] as const})).values()]
    nextSlots.forEach((slot,index)=>{const invigilator=shuffledInvigilators[index%Math.max(1,shuffledInvigilators.length)];const head=shuffle(headPool.filter(p=>p.person_id!==invigilator?.person_id))[0]||headPool[0];nextDutyMap[slot.key]={...emptyDuty(),invigilator_person_id:invigilator?.person_id||'',standard_coordinator_person_id:head?.person_id||''}})
-   setDuties(current=>({...current,...nextDutyMap}));setPrintRoom(next[0]?.room_id||'');setSavedAt('Draft generated — save to store this plan');notify('Seat plan generated. Standards are mixed, and invigilators / Standard Heads were shuffled from the selected standards’ teacher pool.')
+   setDuties(current=>({...current,...nextDutyMap}));setPrintRoom(next[0]?.room_id||'');setSavedAt('Draft generated — save to store this plan');notify('Seat plan generated. Standards are mixed, and invigilators / Standard Heads were shuffled from the selected standards’ teacher pool.'+(excluded.length?' '+excluded.length+' student(s) below '+threshold+'% attendance were not seated.':''))
   }catch(e){const message=e instanceof Error?e.message:'Could not generate seat plan.';setError(message);notify(message)}
   finally{setGenerating(false)}
  }
@@ -146,7 +174,8 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
  const roomGroups=dutySlots
  const printableSeats=plan.filter(seat=>!printRoom||seat.room_id===printRoom)
  const printRoomName=rooms.find(room=>room.id===printRoom)?.room_name||'All classrooms'
- const printableRooms=[...new Map(printableSeats.map(seat=>[seat.room_id,{id:seat.room_id,name:seat.room_name}])).values()]
+ const printableRooms=[...new Map(printableSeats.map(seat=>{const key=slotKey(seat);return [key,{key,id:seat.room_id,name:seat.room_name,date:seat.exam_date,start:seat.start_time,end:seat.end_time}] as const})).values()].sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start)||a.name.localeCompare(b.name))
+ const roomById=(id:string)=>rooms.find(room=>room.id===id)
  return <section className="workspace-panel seat-allotment" style={{display:'grid',gap:18}}>
   <style>{`@media print{body *{visibility:hidden!important}.seat-print-area,.seat-print-area *{visibility:visible!important}.seat-print-area{position:absolute;inset:0;width:100%;padding:12px}.seat-print-area .no-print{display:none!important}.seat-print-room{break-inside:avoid-page;margin-bottom:18px}.seat-print-room h3{margin:0 0 8px}}`}</style>
   <div className="workspace-heading"><div><span className="section-eyebrow">EXAM OPERATIONS</span><h2>Seat Allotment</h2><p>All exam standards are selected by default. Allocate seats from your classroom floor plan and print each room’s student seating chart.</p></div><span className="count-pill">{academicYear}</span></div>
@@ -154,13 +183,17 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
   {error&&<div className="qr-error">{error}</div>}
   <div className="people-form"><div className="people-form-grid">
    <label>Upcoming exam<select value={examName} onChange={e=>{setExamName(e.target.value);setPlan([])}}><option value="">Select exam</option>{examNames.map(n=><option key={n}>{n}</option>)}</select></label>
-   <label>Bench capacity for this allotment<select value={studentsPerBench} onChange={e=>setStudentsPerBench(e.target.value)}>{[1,2,3,4].map(n=><option key={n} value={n}>{n} student{n>1?'s':''} per bench</option>)}</select></label>
+   <label>Bench capacity<select value={studentsPerBench} onChange={e=>{setStudentsPerBench(e.target.value);setPlan([])}}><option value="layout">Use Classroom Designer benches (2 or 3 seats each)</option>{[1,2,3,4].map(n=><option key={n} value={n}>Override: {n} student{n>1?'s':''} per bench</option>)}</select></label>
+   <label>Minimum attendance for exam eligibility<select value={minAttendance} onChange={e=>{setMinAttendance(e.target.value);setPlan([])}}><option value="0">No attendance requirement</option>{[50,60,65,70,75,80,85,90].map(n=><option key={n} value={n}>{n}% of recorded sessions this academic year</option>)}</select></label>
   </div>
   <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}><b style={{fontSize:12}}>Standards (all selected by default):</b>{availableStandards.map(s=><label key={s} style={{display:'inline-flex',alignItems:'center',gap:5,fontSize:12}}><input type="checkbox" checked={selectedStandards.includes(s)} onChange={e=>setSelectedStandards(current=>e.target.checked?[...current,s]:current.filter(x=>x!==s))}/>{s}</label>)}</div>
-  <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:14}}><button className="primary-action" type="button" onClick={generate} disabled={loading||generating}>{generating?'Generating…':<><Sparkles size={15}/> Generate mixed seat plan</>}</button><button className="secondary-action" type="button" onClick={()=>void load()} disabled={loading}>Refresh</button><span className="field-hint">{rooms.length} active rooms · {students.length} student records</span></div></div>
+  <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:14}}><button className="primary-action" type="button" onClick={generate} disabled={loading||generating}>{generating?'Generating…':<><Sparkles size={15}/> Generate mixed seat plan</>}</button><button className="secondary-action" type="button" onClick={()=>void load()} disabled={loading}>Refresh</button><span className="field-hint">{rooms.length} active rooms · {students.length} student records</span></div>
+  {examName&&rooms.length>0&&<div className={'seat-capacity-summary'+(capacitySummary.largestSession>capacitySummary.seats?' is-short':'')}><span><b>{capacitySummary.largestSession}</b> students in the largest session</span><span><b>{capacitySummary.benchesNeeded}</b> benches needed</span><span><b>{capacitySummary.benches}</b> benches · <b>{capacitySummary.seats}</b> seats available</span><span>{benchOverride?'Manual override: '+benchOverride+' per bench':capacitySummary.designerRooms+' of '+rooms.length+' rooms use Classroom Designer benches'}</span>{capacitySummary.largestSession>capacitySummary.seats&&<span className="seat-capacity-warning">Not enough seats. Add rooms or benches in Classroom Designer, or raise the bench capacity.</span>}</div>}
+  </div>
   {loading?<p>Loading exam, room and student records…</p>:!exams.length?<div className="empty-module"><CalendarDays/><b>No exam schedule yet</b><span>Create and publish an exam schedule first.</span></div>:null}
+  {ineligible.length>0&&<div className="workspace-panel seat-ineligible" style={{padding:14}}><h3>Not seated: below {minAttendance}% attendance ({ineligible.length})</h3><p className="field-hint">Attendance counts recorded class sessions since {academicYearStart(academicYear)}. Students with no recorded sessions are treated as eligible. Lower the requirement and generate again to seat these students.</p><div className="ex-table"><table><thead><tr><th>Student</th><th>Standard</th><th>Section</th><th>Present / sessions</th><th>Attendance</th></tr></thead><tbody>{ineligible.map(row=><tr key={row.person_id}><td>{row.name}<small>{row.person_id}</small></td><td>{row.standard}</td><td>{row.section}</td><td>{row.present} / {row.total}</td><td>{Math.round(row.present*1000/row.total)/10}%</td></tr>)}</tbody></table></div></div>}
   {plan.length>0&&<><div className="ex-toolbar"><b>{plan.length} student seats planned</b><span className="field-hint">{savedAt}</span><label className="no-print">Print classroom<select value={printRoom} onChange={e=>setPrintRoom(e.target.value)}><option value="">All classrooms</option>{[...new Map(plan.map(s=>[s.room_id,s.room_name])).entries()].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label><button className="secondary-action no-print" type="button" onClick={()=>window.print()}>Print {printRoom?'classroom':'all classrooms'}</button></div>
-   <div className="seat-print-area"><h2>{examName} · Classroom Seat Allotment</h2><p>{academicYear} · {printRoomName} · {plan[0]?.exam_date||''}</p>{printableRooms.map(room=><div className="seat-print-room" key={room.id}><h3>{room.name}</h3><div className="ex-table"><table><thead><tr><th>Bench</th><th>Seat</th><th>Student name</th><th>Admission ID</th><th>Standard</th><th>Section</th><th>Subject</th></tr></thead><tbody>{printableSeats.filter(s=>s.room_id===room.id).sort((a,b)=>a.bench_number-b.bench_number||a.seat_number-b.seat_number).map(s=><tr key={s.exam_schedule_id+'-'+s.student_person_id}><td>{s.bench_number}</td><td>{s.seat_number}</td><td>{s.student_name}</td><td>{s.student_person_id}</td><td>{s.standard_name}</td><td>{s.section_name}</td><td>{s.subject_name}</td></tr>)}</tbody></table></div></div>)}</div>
+   <div className="seat-print-area"><h2>{examName} · Classroom Seat Allotment</h2><p>{academicYear} · {printRoomName} · {plan[0]?.exam_date||''}</p>{printableRooms.map(room=>{const slotSeats=printableSeats.filter(s=>slotKey(s)===room.key);const roomRecord=roomById(room.id);return <div className="seat-print-room" key={room.key}><h3>{room.name} · {room.date} · {room.start.slice(0,5)}–{room.end.slice(0,5)}</h3>{roomRecord&&<SeatMap benches={roomBenches(roomRecord,benchOverride)} seats={slotSeats}/>}<div className="ex-table"><table><thead><tr><th>Bench</th><th>Seat</th><th>Student name</th><th>Admission ID</th><th>Standard</th><th>Section</th><th>Subject</th></tr></thead><tbody>{slotSeats.slice().sort((a,b)=>a.bench_number-b.bench_number||a.seat_number-b.seat_number).map(s=><tr key={s.exam_schedule_id+'-'+s.student_person_id}><td>{s.bench_number}</td><td>{s.seat_number}</td><td>{s.student_name}</td><td>{s.student_person_id}</td><td>{s.standard_name}</td><td>{s.section_name}</td><td>{s.subject_name}</td></tr>)}</tbody></table></div></div>})}</div>
    <div className="ex-table"><table><thead><tr><th>Date / Time</th><th>Room</th><th>Bench</th><th>Seat</th><th>Standard</th><th>Section</th><th>Student</th><th>Subject</th></tr></thead><tbody>{plan.map((s,i)=><tr key={s.exam_schedule_id+'-'+s.student_person_id}><td>{s.exam_date}<br/>{s.start_time.slice(0,5)}–{s.end_time.slice(0,5)}</td><td>{s.room_name}</td><td>{s.bench_number}</td><td>{s.seat_number}</td><td>{s.standard_name}</td><td>{s.section_name}</td><td>{s.student_name}<small>{s.student_person_id}</small></td><td>{s.subject_name}</td></tr>)}</tbody></table></div>
    <div className="workspace-panel" style={{padding:14}}><h3>Random invigilator & Standard Head assignment</h3><p className="field-hint">Invigilators are shuffled from teachers allotted to the selected standards. The Standard Head is assigned separately for each room. Review or change the random picks before saving.</p>
     {roomGroups.map(slot=><div key={slot.key} style={{border:'1px solid var(--line)',borderRadius:10,padding:12,marginTop:10}}><b>{slot.exam_date} · {slot.start_time.slice(0,5)}–{slot.end_time.slice(0,5)} · {slot.room_name}</b><div className="people-form-grid" style={{marginTop:10}}>
@@ -170,4 +203,14 @@ export default function SeatAllotment({schoolId,academicYear,notify}:{schoolId:s
    <button className="primary-action" type="button" onClick={()=>void save()} disabled={saving}>{saving?'Saving…':<><CheckCircle2 size={15}/> Save seat allotment & duties</>}</button>
   </>}
  </section>
+}
+
+function SeatMap({benches,seats}:{benches:Bench[];seats:Seat[]}){
+ const hasGrid=benches.every(bench=>Number(bench.row)>0&&Number(bench.column)>0)
+ const columns=hasGrid?Math.max(...benches.map(bench=>Number(bench.column))):Math.min(4,Math.max(1,Math.ceil(Math.sqrt(benches.length))))
+ const ordered=hasGrid?benches.slice().sort((a,b)=>Number(a.row)-Number(b.row)||Number(a.column)-Number(b.column)):benches
+ return <div className="seat-map" aria-label="Classroom bench layout">
+  <div className="seat-map-board">Board · front of room</div>
+  <div className="seat-map-grid" style={{gridTemplateColumns:'repeat('+columns+',minmax(0,1fr))'}}>{ordered.map(bench=>{const occupants=seats.filter(seat=>seat.bench_number===bench.benchNumber);return <div className="seat-map-bench" key={bench.benchNumber} style={hasGrid?{gridRow:Number(bench.row),gridColumn:Number(bench.column)}:undefined}><span className="seat-map-bench-no">Bench {bench.benchNumber}</span><div className="seat-map-seats">{Array.from({length:bench.capacity},(_,index)=>{const seat=occupants.find(item=>item.seat_number===index+1);return <div className={'seat-map-seat'+(seat?'':' is-empty')} key={index}>{seat?<><b>{seat.student_name}</b><small>{seat.standard_name}{seat.section_name?' · '+seat.section_name:''}</small></>:<small>Empty</small>}</div>})}</div></div>})}</div>
+ </div>
 }
