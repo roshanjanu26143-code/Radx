@@ -1,24 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase } from './lib/supabase'
-import MobileQRAttendance from './components/MobileQRAttendance'
 import PublicQRAttendance from './components/PublicQRAttendance'
-import TeacherAttendancePasswords from './components/TeacherAttendancePasswords'
 import OverviewDashboard from './components/OverviewDashboard'
-import TeacherClassAllotment from './components/TeacherClassAllotment'
 import StandardStudentAllocation from './components/StandardStudentAllocation'
-import ClassroomDesigner from './components/ClassroomDesigner'
-import CampusExamPlannerPage from './pages/CampusExamPlannerPage'
-import SchoolGameDesigner from './pages/SchoolGameDesigner'
-import AttendanceReports from './components/AttendanceReports'
-import FeesFinance from './components/FeesFinance'
-import ExaminationManagement from './components/ExaminationManagement'
 import AcademicDownloadFilters from './components/AcademicDownloadFilters'
-import AcademicPlanning from './components/AcademicPlanning'
-import TransportManagement from './components/TransportManagement'
-import AnnouncementManagement from './components/AnnouncementManagement'
 import ParentNotifications from './components/ParentNotifications'
-import CommunicationConnectors from './components/CommunicationConnectors'
-import SchoolAIAssistant from './components/SchoolAIAssistant'
 import { AppStepper, FileUploadField, StorageStatusCard, TermsDialog, useAppToast, ConfirmDialog, LoadingButton, ProgressBar } from './components/AppUI'
 import BusGpsTracker, { PublicBusTrackingPage, readBusTrackingPayload } from './components/BusGpsTracker'
 import {
@@ -30,48 +16,18 @@ import {
   Eye, EyeOff, BadgeCheck, CircleAlert,
 } from 'lucide-react'
 
-const navGroups = [
-  { label: 'WORKSPACE', items: [
-    { name: 'Dashboard', icon: LayoutDashboard },
-    { name: 'Students', icon: GraduationCap, count: '1,248' },
-    { name: 'Teachers & Staff', icon: Users },
-    { name: 'Attendance', icon: ClipboardCheck },
-    { name: 'Academics', icon: BookOpen },
-  ]},
-  { label: 'SCHOOL OPERATIONS', items: [
-    { name: 'Fees & Finance', icon: Wallet },
-    { name: 'Examinations', icon: FileText },
-    { name: 'Transport', icon: Bus },
-    { name: 'Library', icon: Library },
-    { name: 'Announcements', icon: MessageSquareText },
-  ]},
-  { label: 'INSIGHTS & CONTROL', items: [
-    { name: 'AI Insights', icon: Sparkles, special: true },
-    { name: 'Reports', icon: ChartNoAxesCombined },
-    { name: 'Administration', icon: ShieldCheck },
-    { name: 'Settings', icon: Settings },
-  ]},
-]
-
-const stats = [
-  { label: 'Total students', value: '1,248', change: '+8.2%', note: 'vs. last term', icon: GraduationCap, tone: 'mint' },
-  { label: 'Teaching staff', value: '86', change: '+3.1%', note: 'vs. last term', icon: Users, tone: 'lavender' },
-  { label: 'Today attendance', value: '94.6%', change: '+2.4%', note: 'vs. yesterday', icon: ClipboardCheck, tone: 'blue' },
-  { label: 'Fee collection', value: '₹18.4L', change: '76.8%', note: 'of monthly target', icon: Wallet, tone: 'peach' },
-]
-
-const activities = [
-  { initials: 'AK', name: 'Ananya Krishnan', detail: 'Admission completed · Grade 6', time: '10:42 AM', color: 'coral' },
-  { initials: 'RV', name: 'Rahul Varma', detail: 'Fee payment received · ₹12,500', time: '10:18 AM', color: 'blue' },
-  { initials: 'SM', name: 'Staff meeting', detail: 'Academic block · Room 204', time: '09:55 AM', color: 'violet' },
-  { initials: 'PK', name: 'Priya Kumar', detail: 'Attendance marked · Grade 8A', time: '09:32 AM', color: 'green' },
-]
-
-const events = [
-  { day: '24', month: 'NOV', title: 'Unit Test – Mathematics', sub: 'Grade 6–8 · 09:30 AM', color: 'green' },
-  { day: '26', month: 'NOV', title: 'Parent–Teacher Meeting', sub: 'Auditorium · 10:00 AM', color: 'purple' },
-  { day: '28', month: 'NOV', title: 'Annual Sports Practice', sub: 'School ground · 08:00 AM', color: 'orange' },
-]
+const MobileQRAttendance = lazy(() => import('./components/MobileQRAttendance'))
+const TeacherAttendancePasswords = lazy(() => import('./components/TeacherAttendancePasswords'))
+const TeacherClassAllotment = lazy(() => import('./components/TeacherClassAllotment'))
+const SchoolGameDesigner = lazy(() => import('./pages/SchoolGameDesigner'))
+const AttendanceReports = lazy(() => import('./components/AttendanceReports'))
+const FeesFinance = lazy(() => import('./components/FeesFinance'))
+const ExaminationManagement = lazy(() => import('./components/ExaminationManagement'))
+const AcademicPlanning = lazy(() => import('./components/AcademicPlanning'))
+const TransportManagement = lazy(() => import('./components/TransportManagement'))
+const AnnouncementManagement = lazy(() => import('./components/AnnouncementManagement'))
+const CommunicationConnectors = lazy(() => import('./components/CommunicationConnectors'))
+const SchoolAIAssistant = lazy(() => import('./components/SchoolAIAssistant'))
 
 type NavItem = { label: string; icon: typeof LayoutDashboard; children: string[] }
 const schoolNavigation: NavItem[] = [
@@ -367,9 +323,6 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   if(activeParent==='Peoples'&&activeChild==='Parent Book')return <ParentsBook records={peopleRecords} notify={notify}/>
   if(activeParent==='Peoples')return <PeopleDirectory records={peopleRecords.filter(record=>activeChild==='Students'?record.type==='Student':activeChild==='Teachers'?record.type==='Teacher':activeChild==='Staff'?record.type==='Staff':record.type==='Driver & Cleaner')}/>
   if(activeParent==='Transport')return <TransportManagement schoolId={schoolId} peopleRecords={peopleRecords} page={activeChild} notify={notify}/>;
-  if(activeParent==='Transport'&&activeChild==='Routes')return <section className="workspace-panel"><div className="workspace-heading"><div><span className="section-eyebrow">TRANSPORT MANAGEMENT</span><h2>Routes</h2><p>Enter a start point, intermediate stops and end point.</p></div></div><form className="module-form" onSubmit={addRoute}><label>Route name<input value={routeName} onChange={e=>setRouteName(e.target.value)} placeholder="e.g. Route 01" required/></label><div className="form-two-col"><label>Start point<input value={routeStart} onChange={e=>setRouteStart(e.target.value)} placeholder="Ambur" required/></label><label>End point<input value={routeEnd} onChange={e=>setRouteEnd(e.target.value)} placeholder="School" required/></label></div><label>Intermediate stops <span className="field-hint">(comma separated)</span><input value={routeStops} onChange={e=>setRouteStops(e.target.value)} placeholder="Sugarmill, Vengili, Zameen"/></label><button className="primary-action" type="submit">+ Create route</button></form><div className="route-list">{routes.map((route,index)=><article className="route-card" key={route.name+index}><div className="route-card-title"><b>{route.name}</b><span>{route.stops.length+2} points</span></div><div className="route-timeline"><span className="route-point start-point">{route.start}</span>{route.stops.map((stop,i)=><span className="route-point" key={stop+i}>{stop}</span>)}<span className="route-point end-point">{route.end}</span></div></article>)}{!routes.length&&<div className="empty-module"><Bus size={24}/><b>No routes created</b><span>Create your first route above.</span></div>}</div></section>
-  if(activeParent==='Transport'&&activeChild==='Buses')return <section className="workspace-panel"><div className="workspace-heading"><div><span className="section-eyebrow">TRANSPORT MANAGEMENT</span><h2>Buses</h2><p>Register bus number and choose its driver, cleaner and route.</p></div></div><form className="module-form" onSubmit={addBus}><div className="form-two-col"><label>Bus number<input value={busNumber} onChange={e=>setBusNumber(e.target.value)} placeholder="TN 23 AB 1234" required/></label><label>Route<select value={busRoute} onChange={e=>setBusRoute(e.target.value)} required><option value="">Choose route</option>{routes.map(route=><option key={route.name} value={route.name}>{route.name}</option>)}</select></label></div><div className="form-two-col"><label>Driver<input value={busDriver} onChange={e=>setBusDriver(e.target.value)} placeholder="Driver name" required/></label><label>Cleaner<input value={busCleaner} onChange={e=>setBusCleaner(e.target.value)} placeholder="Cleaner name" required/></label></div><button className="primary-action" type="submit" disabled={!routes.length}>+ Add bus</button>{!routes.length&&<span className="field-hint">Create a route before adding a bus.</span>}</form><div className="simple-table"><div className="simple-table-head"><span>Bus number</span><span>Driver</span><span>Cleaner</span><span>Route</span></div>{buses.map(bus=><div className="simple-table-row" key={bus.number}><b>{bus.number}</b><span>{bus.driver}</span><span>{bus.cleaner}</span><span>{bus.route}</span></div>)}{!buses.length&&<div className="empty-table">No buses added yet.</div>}</div></section>
-  if(activeParent==='Transport'&&activeChild==='Allotment')return <section className="workspace-panel"><div className="workspace-heading"><div><span className="section-eyebrow">TRANSPORT MANAGEMENT</span><h2>Student allotment</h2><p>Select route and bus, then filter students by town/city or sub-town/village.</p></div></div><div className="module-form"><div className="form-two-col"><label>Route<select><option value="">Choose route</option>{routes.map(route=><option key={route.name}>{route.name}</option>)}</select></label><label>Bus<select><option value="">Choose bus</option>{buses.map(bus=><option key={bus.number}>{bus.number}</option>)}</select></label></div><div className="form-two-col"><label>Town / City<input value={townFilter} onChange={e=>setTownFilter(e.target.value)} placeholder="Town or city"/></label><label>Sub-town / Village<input value={villageFilter} onChange={e=>setVillageFilter(e.target.value)} placeholder="Village or locality"/></label></div><label className="filter-all"><input type="checkbox" checked={filterAll} onChange={e=>setFilterAll(e.target.checked)}/> Show all students</label><div className="allotment-empty"><Users size={25}/><b>Student shortlist</b><span>Matching students will appear when student address records are connected. Current filter: {filterAll?'All students':[townFilter,villageFilter].filter(Boolean).join(' / ')||'No address selected'}.</span></div><button className="primary-action" type="button" onClick={()=>notify('Allotment will work after student address records are connected.')}>Allot selected students</button></div><div className="tracking-note"><b>Bus QR tracking</b><span>QR generation and live route tracking will activate after GPS - Bus is connected.</span></div></section>
   if(activeParent==='Connectors'&&activeChild==='WhatsApp')return <CommunicationConnectors channel='WhatsApp'/>
   if(activeParent==='Connectors'&&activeChild==='SMS')return <CommunicationConnectors channel='SMS'/>
   if(activeParent==='Connectors'&&activeChild==='GPS - Bus')return <BusGpsTracker schoolId={schoolId} schoolName={schoolName} notify={notify}/>
@@ -387,7 +340,7 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
  <div className="vertical-nav-layout"><nav className="parent-tabs" aria-label="Main modules">{visibleNavigation.map(item=>{const Icon=item.icon;const isActive=activeParent===item.label;return <button key={item.label} type="button" aria-label={item.label} title={item.label} aria-current={isActive?'page':undefined} aria-expanded={isActive} className={'parent-tab '+(isActive?'active':'')} onClick={()=>selectParent(item)}><Icon size={19}/><span>{item.label}</span><ChevronRight className="nav-chevron" size={15}/></button>})}</nav><section className="child-navigation" aria-label={activeParent+' pages'}><div className="child-navigation-heading"><span>MODULE PAGES</span><b>{activeParent}</b><small>Choose a page to open</small></div><div className="child-tabs">{currentParent.children.filter(child=>userRole==='Admin'||allowedPages.includes(child)).map((child,index)=><button key={child} type="button" aria-current={activeChild===child?'page':undefined} className={'child-tab '+(activeChild===child?'active':'')} onClick={()=>selectChild(currentParent,child)}><span className="child-tab-index">{String(index+1).padStart(2,'0')}</span><span className="child-tab-label">{pageDisplayName(child)}</span>{activeChild===child&&<Check size={15}/>}</button>)}</div></section></div>
  <div className="sidebar-bottom vertical-sidebar-bottom"><div className="sidebar-user"><div className="user-avatar">AD</div><div className="user-copy"><b>{userRole}</b><span>{userRole==='Admin'?'School administrator':'School team member'}</span></div></div><button className="sidebar-signout" onClick={onSignOut}><LogOut size={16}/><span>Sign out</span></button></div><div className="sidebar-resize-handle" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={280} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={startSidebarResize} onPointerMove={resizeSidebar} onPointerUp={()=>setSidebarResizing(false)} onPointerCancel={()=>setSidebarResizing(false)} onKeyDown={handleSidebarResizeKey} title="Resize sidebar: 200–280px · drag or use arrow keys"/></aside>
  <main className="main-area vertical-main-area"><header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={()=>setMobileOpen(true)}><Menu size={20}/></button><div className="breadcrumb">ACADAMIX <ChevronRight size={14}/><span>{activeParent}</span><ChevronRight size={14}/><b>{pageDisplayName(activeChild)}</b></div></div><div className="topbar-right"><div className="search-box"><Search size={17}/><input placeholder="Search this workspace..."/></div><button type="button" className="theme-toggle" onClick={()=>setTheme(current=>current==='light'?'dark':'light')} aria-label={theme==='light'?'Switch to dark mode':'Switch to light mode'} title={theme==='light'?'Dark mode':'Light mode'}>{theme==='light'?<Moon size={16}/>:<Sun size={16}/>}<span>{theme==='light'?'Dark':'Light'}</span></button><div className="top-profile"><div className="user-avatar small">{userRole.slice(0,1)}</div><span>{userRole}</span></div></div></header>
- <div className="page-content vertical-page-content"><div className="workspace-page-heading"><div><span className="section-eyebrow">{activeParent.toUpperCase()}</span><h1>{pageDisplayName(activeChild)}</h1><p>{activeParent==='Overview'?'Your school workspace at a glance.':'Manage '+pageDisplayName(activeChild).toLowerCase()+' for '+(schoolName||'your school')+'.'}</p></div><span className="school-id-badge">{schoolId}</span></div>{!workspaceLoaded&&!workspaceLoadError&&<div className="inline-notice notice-neutral" role="status"><Activity size={16}/><div><b>Loading school data</b><p>Fetching your saved records and settings.</p></div></div>}{workspaceLoadError&&<div className="inline-notice notice-warning" role="alert"><CircleAlert size={16}/><div><b>School data sync issue</b><p>{workspaceLoadError}</p></div></div>}{content()}<footer className="footer"><span>© 2026 AI ACADAMIX</span><span>Powered by RADX</span><span className="footer-status"><i/> School workspace</span></footer></div></main><ConfirmDialog open={!!pendingRoleRemoval} title="Remove role assignment?" message={pendingRoleRemoval ? ('Remove '+pendingRoleRemoval.email+' from this school workspace? Their Auth account will remain, but this school role will be removed.') : ''} confirmLabel="Remove role" onConfirm={confirmRemoveRoleUser} onCancel={()=>setPendingRoleRemoval(null)}/></div>
+ <div className="page-content vertical-page-content"><div className="workspace-page-heading"><div><span className="section-eyebrow">{activeParent.toUpperCase()}</span><h1>{pageDisplayName(activeChild)}</h1><p>{activeParent==='Overview'?'Your school workspace at a glance.':'Manage '+pageDisplayName(activeChild).toLowerCase()+' for '+(schoolName||'your school')+'.'}</p></div><span className="school-id-badge">{schoolId}</span></div>{!workspaceLoaded&&!workspaceLoadError&&<div className="inline-notice notice-neutral" role="status"><Activity size={16}/><div><b>Loading school data</b><p>Fetching your saved records and settings.</p></div></div>}{workspaceLoadError&&<div className="inline-notice notice-warning" role="alert"><CircleAlert size={16}/><div><b>School data sync issue</b><p>{workspaceLoadError}</p></div></div>}<Suspense fallback={<section className="workspace-panel page-loading" aria-busy="true"><p>Loading…</p></section>}>{content()}</Suspense><footer className="footer"><span>© 2026 AI ACADAMIX</span><span>Powered by RADX</span><span className="footer-status"><i/> School workspace</span></footer></div></main><ConfirmDialog open={!!pendingRoleRemoval} title="Remove role assignment?" message={pendingRoleRemoval ? ('Remove '+pendingRoleRemoval.email+' from this school workspace? Their Auth account will remain, but this school role will be removed.') : ''} confirmLabel="Remove role" onConfirm={confirmRemoveRoleUser} onCancel={()=>setPendingRoleRemoval(null)}/></div>
 }
 
 type NoticeTone='success'|'info'|'warning'|'danger'
