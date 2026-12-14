@@ -1,0 +1,127 @@
+import {create} from 'zustand'
+import {newDesign} from './defaults'
+import type {DesignObject, GizmoMode, SchoolDesign, Selection, Tool, ViewPreset} from './types'
+
+const HISTORY_LIMIT = 80
+
+export type SaveState = 'idle' | 'saving' | 'saved' | 'local' | 'error'
+export type AppMode = 'design' | 'simulation'
+
+export interface ContextMenuState { x: number; y: number; target: Selection }
+
+interface DesignState {
+  design: SchoolDesign
+  past: SchoolDesign[]
+  future: SchoolDesign[]
+  /** bumps on every change; autosave watches it */
+  revision: number
+  selection: Selection[]
+  /** -1 = whole campus (all floors with roofs), otherwise floor level */
+  level: number
+  tool: Tool
+  placing: string | null
+  view: '3d' | '2d'
+  preset: ViewPreset
+  presetNonce: number
+  walk: boolean
+  gizmo: GizmoMode
+  snap: boolean
+  grid: number
+  ghost: boolean
+  cutaway: boolean
+  labels: boolean
+  mode: AppMode
+  clipboard: DesignObject[]
+  toast: string
+  menu: ContextMenuState | null
+  saveState: SaveState
+  lastSavedAt: string | null
+  focus: {x: number; z: number; y: number; size: number; nonce: number} | null
+  dragging: boolean
+
+  load: (design: SchoolDesign) => void
+  /** apply a change and record it for undo */
+  change: (fn: (d: SchoolDesign) => SchoolDesign | void, opts?: {history?: boolean}) => void
+  /** record the current design for undo before a live edit (gizmo drag) */
+  checkpoint: () => void
+  undo: () => void
+  redo: () => void
+  set: (patch: Partial<DesignState>) => void
+  select: (s: Selection | null, additive?: boolean) => void
+  notify: (message: string) => void
+  focusOn: (x: number, z: number, y: number, size: number) => void
+}
+
+export const useDesign = create<DesignState>((set, get) => ({
+  design: newDesign(),
+  past: [],
+  future: [],
+  revision: 0,
+  selection: [],
+  level: -1,
+  tool: 'select',
+  placing: null,
+  view: '3d',
+  preset: 'perspective',
+  presetNonce: 0,
+  walk: false,
+  gizmo: 'translate',
+  snap: true,
+  grid: 0.5,
+  ghost: true,
+  cutaway: true,
+  labels: true,
+  mode: 'design',
+  clipboard: [],
+  toast: '',
+  menu: null,
+  saveState: 'idle',
+  lastSavedAt: null,
+  focus: null,
+  dragging: false,
+
+  load: design => set({design, past: [], future: [], selection: [], revision: 0}),
+  change: (fn, opts) => {
+    const {design, past, revision} = get()
+    const draft: SchoolDesign = structuredClone(design)
+    const result = fn(draft) ?? draft
+    result.updatedAt = new Date().toISOString()
+    const record = opts?.history !== false
+    set({
+      design: result,
+      past: record ? [...past, design].slice(-HISTORY_LIMIT) : past,
+      future: record ? [] : get().future,
+      revision: revision + 1,
+    })
+  },
+  checkpoint: () => {
+    const {design, past} = get()
+    set({past: [...past, structuredClone(design)].slice(-HISTORY_LIMIT), future: []})
+  },
+  undo: () => {
+    const {past, design, future, revision} = get()
+    if (!past.length) return
+    set({design: past[past.length - 1], past: past.slice(0, -1), future: [design, ...future], revision: revision + 1, selection: []})
+  },
+  redo: () => {
+    const {past, design, future, revision} = get()
+    if (!future.length) return
+    set({design: future[0], future: future.slice(1), past: [...past, design], revision: revision + 1, selection: []})
+  },
+  set: patch => set(patch as Partial<DesignState>),
+  select: (s, additive) => {
+    if (!s) { set({selection: []}); return }
+    const {selection, design} = get()
+    // clicking a grouped object selects its whole group
+    let targets: Selection[] = [s]
+    if (s.kind === 'object') {
+      const o = design.objects.find(x => x.id === s.id)
+      if (o?.groupId) targets = design.objects.filter(x => x.groupId === o.groupId).map(x => ({kind: 'object' as const, id: x.id}))
+    }
+    if (!additive) { set({selection: targets}); return }
+    const has = selection.some(x => x.kind === s.kind && x.id === s.id)
+    set({selection: has ? selection.filter(x => !targets.some(t => t.id === x.id)) : [...selection, ...targets.filter(t => !selection.some(x => x.id === t.id))]})
+  },
+  notify: message => set({toast: message}),
+  focusOn: (x, z, y, size) => set({focus: {x, z, y, size, nonce: Date.now()}}),
+}))
