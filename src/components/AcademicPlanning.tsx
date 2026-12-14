@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 're
 import { BookOpen, CalendarDays, Plus, RefreshCw, Trash2, Pencil, Sparkles } from 'lucide-react'
 const AITimetableScheduler = lazy(() => import('./AITimetableScheduler'))
 const TimetableWorkflow = lazy(() => import('./TimetableWorkflow'))
+const SubjectManagement = lazy(() => import('./SubjectManagement'))
 import { supabase } from '../lib/supabase'
 import TimeRangePicker from './TimeRangePicker'
 import AcademicDownloadFilters from './AcademicDownloadFilters'
@@ -12,11 +13,11 @@ type Subject = { id: string; academic_year: string; standard_name: string; subje
 type TeacherAssignment = { teacher_person_id:string; standard_name:string; section_name:string; subject_name:string|null; is_active:boolean }
 type TimetableRow = { id: string; academic_year: string; standard_name: string; section_name: string; day_of_week: number; period_number: number; start_time: string; end_time: string; subject_id: string; teacher_person_id: string | null; room_label: string | null; room_id:string|null; room_type:string; subject?: Subject }
 type PeriodGridRow = {id:string;period_number:number;period_label:string;start_time:string;end_time:string;is_break:boolean;is_active:boolean}
-type Props = { schoolId: string; academicYear: string; standards: Standard[]; teachers: Teacher[]; page: string; userRole: string; allowedPages: string[]; notify: (message: string) => void }
+type Props = { schoolId: string; schoolName?: string; academicYear: string; standards: Standard[]; teachers: Teacher[]; page: string; userRole: string; allowedPages: string[]; notify: (message: string) => void }
 const days = [{id:1,label:'Monday'},{id:2,label:'Tuesday'},{id:3,label:'Wednesday'},{id:4,label:'Thursday'},{id:5,label:'Friday'},{id:6,label:'Saturday'}]
 const timeLabel = (value:string) => value?.slice(0,5) || '—'
 
-export default function AcademicPlanning({schoolId,academicYear,standards,teachers,page,userRole,allowedPages,notify}:Props) {
+export default function AcademicPlanning({schoolId,schoolName='',academicYear,standards,teachers,page,userRole,allowedPages,notify}:Props) {
  const [subjects,setSubjects]=useState<Subject[]>([])
  const [archiveSubjects,setArchiveSubjects]=useState<Subject[]>([])
  const [archiveTimetable,setArchiveTimetable]=useState<TimetableRow[]>([])
@@ -40,6 +41,7 @@ export default function AcademicPlanning({schoolId,academicYear,standards,teache
  const isSubjects=page==='Subjects'
  const isAdmin=userRole==='Admin'
  const canManage=isAdmin||(userRole!=='Teacher'&&allowedPages.includes(page))
+ if(page==='Subjects')return <Suspense fallback={<section className="workspace-panel"><p>Loading subjects…</p></section>}><SubjectManagement schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} standards={standards} canManage={canManage}/></Suspense>
  if(page==='Timetable')return <Suspense fallback={<section className="workspace-panel"><p>Loading timetable workflow…</p></section>}><TimetableWorkflow schoolId={schoolId} academicYear={academicYear} standards={standards} teachers={teachers} notify={notify} canManage={canManage}/></Suspense>
  const selectedStandard=standards.find(s=>s.name===standardName)
  const selectedIsHigher=standardName==='Standard 11'||standardName==='Standard 12'
