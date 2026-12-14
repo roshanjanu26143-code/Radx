@@ -16,12 +16,12 @@ const corsHeaders = {
 };
 
 const SYSTEM = `You are the timetable planning assistant inside AI Acadamix, a school management system.
-You receive a JSON brief with the school's working days, teaching periods, breaks, selected sections, each section's subjects with required weekly periods and the ids of the only teachers allowed to teach them, teacher workload limits, and slots that are already locked or blocked.
+You receive a JSON brief with the school's working days, teaching periods, breaks, selected sections, each section's subjects with required weekly periods and the teachers the administrator has assigned to them (assigned_teachers), teacher workload limits, and slots that are already locked or blocked.
 
 Hard rules (a deterministic validator re-checks all of them, so never trade them away):
 1. A teacher cannot teach two sections in the same day and period.
 2. A section has at most one subject per period.
-3. Only the listed teachers may teach a subject.
+3. Teachers are decided by the administrator, never by you. Plan around the assigned_teachers only; never suggest, invent or swap a teacher. Subjects marked combined_class with the same key are taught to those sections together in the same period.
 4. Respect teacher daily and weekly limits and their already_booked slots.
 5. Only use the listed working days and teaching periods. Never use locked_slots or blocked_slots.
 6. Each subject gets exactly its weekly_periods, counting locked slots for that subject.
@@ -48,12 +48,11 @@ const proposalSchema = {
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["day", "period", "subject_id", "teacher_id"],
+              required: ["day", "period", "subject_id"],
               properties: {
                 day: { type: "integer" },
                 period: { type: "integer" },
                 subject_id: { type: "string" },
-                teacher_id: { type: "string" },
               },
             },
           },
@@ -121,7 +120,7 @@ Deno.serve(async (req: Request) => {
   const client = new Anthropic({ apiKey });
   const model = Deno.env.get("TIMETABLE_AI_MODEL") || "claude-opus-5-5";
   const prompt = action === "propose"
-    ? `Propose a weekly timetable for every section in this brief. Return one cell per lesson.\n\n<brief>\n${briefText}\n</brief>`
+    ? `Propose a weekly timetable for every section in this brief. Return one cell per lesson with the day, period and subject_id only.\n\n<brief>\n${briefText}\n</brief>`
     : `Explain this validated timetable result to a school administrator in plain language: the key scheduling decisions, and for each conflict or unplaced lesson, the cause and a concrete fix using data they can change in the app (subject quotas, teacher allotments, workload limits, rooms, period grid). Keep it short.\n\n<result>\n${briefText}\n</result>`;
 
   try {

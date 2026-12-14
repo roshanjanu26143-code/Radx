@@ -1,26 +1,27 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, BookOpen, Bot, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Download, Info, Layers,
-  Lock, PencilLine, Printer, RefreshCw, Save, Send, Settings2, Sparkles, Users, X, XCircle,
+  Lock, PencilLine, Printer, RefreshCw, Save, Send, Settings2, Sparkles, UserCheck, UserPlus, Users, UserX, X, XCircle,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  analyseReadiness, buildLlmBrief, DAY_LABELS, DEFAULT_WORKLOAD, eligibleTeachers, sectionKey, solveTimetable, subjectsForSection,
+  analyseReadiness, buildLlmBrief, DAY_LABELS, DEFAULT_WORKLOAD, eligibleTeachers, rankTeacherCandidates, sectionKey, solveTimetable, subjectsForSection,
   teachingPeriods, validateTimetable,
   type EngineAssignment, type EngineFixedBlock, type EngineInput, type EnginePeriod, type EngineRequirement, type EngineResult,
-  type EngineRoom, type EngineRow, type EngineSection, type EngineSubject, type EngineWorkload, type Proposal,
+  type EngineRoom, type EngineRow, type EngineSection, type EngineSubject, type EngineWorkload, type Proposal, type TeacherCandidate,
 } from '../utils/timetableEngine'
 import './TimetableScheduler.css'
 
-const AITimetableScheduler = lazy(() => import('./AITimetableScheduler'))
+const TimetableSetup = lazy(() => import('./TimetableSetup'))
 
 type Standard = { name: string; sections: string[]; groups?: string[]; groupSections?: Record<string, string[]> }
-type Teacher = { id: string; name: string }
+type Teacher = { id: string; name: string; range?: string; subject?: string }
 type DbRow = EngineRow & { id: string; is_locked: boolean; source: string; generated_run_id: string | null; combined_group_key: string | null; room_label: string | null }
 type Run = { id: string; status: string; created_at: string; summary: Record<string, unknown> | null }
 type Notice = { id: number; tone: 'success' | 'warning' | 'error' | 'info'; title: string; text?: string }
 type Explanation = { summary: string; decisions: string[]; conflicts: { issue: string; suggestion: string }[] }
-type Props = { schoolId: string; schoolName?: string; academicYear: string; standards: Standard[]; teachers: Teacher[]; canManage: boolean }
+type Props = { schoolId: string; schoolName?: string; academicYear: string; standards: Standard[]; teachers: Teacher[]; canManage: boolean; isAdmin?: boolean }
+type AssignTarget = { standard_name: string; section_name: string; subject_id: string; subject_name: string }
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6]
 const hhmm = (v?: string) => v?.slice(0, 5) || '—'
@@ -57,7 +58,67 @@ function CellEditor({ section, day, periodLabel, row, subjects, requirements, as
   </div>
 }
 
-export default function TimetableScheduler({ schoolId, schoolName = '', academicYear, standards, teachers, canManage }: Props) {
+type AssignProps = {
+  target: AssignTarget; schoolId: string; isAdmin: boolean; canManage: boolean; candidates: TeacherCandidate[]; general: string[]; weekly?: number
+  onClose: () => void; onSaved: (teacherName: string) => void | Promise<void>
+}
+/** Teacher Assignment setup, opened from a missing-teacher warning with standard, section and subject preselected. The administrator decides. */
+function AssignTeacherDialog({ target, schoolId, isAdmin, canManage, candidates, general, weekly, onClose, onSaved }: AssignProps) {
+  const [choice, setChoice] = useState(() => candidates.find(c => c.status === 'eligible')?.id || '')
+  const [confirmAlt, setConfirmAlt] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [showBlocked, setShowBlocked] = useState(false)
+  const eligible = candidates.filter(c => c.status === 'eligible')
+  const alternatives = candidates.filter(c => c.status === 'alternative')
+  const blocked = candidates.filter(c => c.status === 'blocked')
+  const picked = candidates.find(c => c.id === choice)
+  useEffect(() => { setConfirmAlt(false) }, [choice])
+  useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [onClose])
+  const save = async () => {
+    if (!picked || picked.status === 'blocked') return
+    if (picked.status === 'alternative' && !confirmAlt) { setError('Confirm that you want to assign a teacher whose recorded subject does not match.'); return }
+    setSaving(true); setError('')
+    const { data: existing, error: findError } = await supabase.from('school_teacher_class_assignments').select('id,is_active').eq('school_id', schoolId).eq('teacher_person_id', picked.id).eq('standard_name', target.standard_name).eq('section_name', target.section_name).eq('subject_name', target.subject_name).maybeSingle()
+    if (findError) { setSaving(false); setError(findError.message); return }
+    const result = existing
+      ? await supabase.from('school_teacher_class_assignments').update({ is_active: true, updated_at: new Date().toISOString() }).eq('school_id', schoolId).eq('id', existing.id)
+      : await supabase.from('school_teacher_class_assignments').insert({ school_id: schoolId, teacher_person_id: picked.id, standard_name: target.standard_name, section_name: target.section_name, subject_name: target.subject_name })
+    setSaving(false)
+    if (result.error) { setError(/row-level security|permission/i.test(result.error.message) ? 'Only the school Admin can assign teachers. Ask the Admin to assign this subject.' : result.error.message); return }
+    await onSaved(picked.name)
+  }
+  const row = (c: TeacherCandidate) => <label key={c.id} className={'tts-candidate ' + c.status + (choice === c.id ? ' on' : '')}>
+    <input type="radio" name="tts-teacher" disabled={c.status === 'blocked'} checked={choice === c.id} onChange={() => setChoice(c.id)}/>
+    <span className="tts-candidate-main"><b>{c.name}</b><code>{c.id}</code>{c.alreadyInSection && <span className="tts-tag">In this section</span>}{general.includes(c.id) && <span className="tts-tag">Class teacher</span>}</span>
+    <span className="tts-candidate-meta"><span>{c.committed}/{c.limit} periods{weekly ? ' → ' + c.afterAssign : ''}</span><span>{c.blockedPeriods ? c.blockedPeriods + ' unavailable period(s)' : 'Available all periods'}</span></span>
+    {c.reasons.length > 0 && <small>{c.reasons.join(' · ')}</small>}
+  </label>
+  return <div className="tts-modal-backdrop" onClick={onClose}>
+    <div className="tts-modal" role="dialog" aria-modal="true" aria-label="Assign teacher" onClick={e => e.stopPropagation()}>
+      <div className="tts-modal-head"><div><span className="section-eyebrow">TEACHER ASSIGNMENT</span><h3>Assign a teacher</h3></div><button type="button" aria-label="Close" onClick={onClose}><X size={16}/></button></div>
+      <div className="tts-modal-target">
+        <label>Standard<input value={target.standard_name} readOnly/></label>
+        <label>Section<input value={target.section_name} readOnly/></label>
+        <label>Subject<input value={target.subject_name} readOnly/></label>
+        <label>Weekly periods<input value={weekly ?? 'Not set'} readOnly/></label>
+      </div>
+      {!isAdmin && <p className="tts-hint danger">Only the school Admin can save teacher assignments. You can review the suggestions.</p>}
+      <div className="tts-modal-body">
+        <h4>Eligible teachers <small>qualified for {target.subject_name}, teach {target.standard_name}, within workload, no clashes</small></h4>
+        {eligible.length ? eligible.map(row) : <p className="tts-empty">No teacher meets every rule for {target.subject_name} in {target.standard_name}.{alternatives.length ? ' The alternatives below teach this standard and have free capacity, but their recorded subject is different.' : ' Add a qualified teacher, raise a workload limit, or widen a teaching range.'}</p>}
+        {alternatives.length > 0 && <><h4>Alternatives <small>teach this standard with free capacity, recorded subject differs</small></h4>{alternatives.slice(0, 8).map(row)}</>}
+        {blocked.length > 0 && <button type="button" className="sm-link" onClick={() => setShowBlocked(v => !v)}>{showBlocked ? 'Hide' : 'Show'} {blocked.length} teacher(s) who cannot take this subject</button>}
+        {showBlocked && blocked.slice(0, 30).map(row)}
+      </div>
+      {picked?.status === 'alternative' && <label className="tts-confirm"><input type="checkbox" checked={confirmAlt} onChange={e => setConfirmAlt(e.target.checked)}/> I confirm {picked.name} should teach {target.subject_name} although their recorded subject is {picked.reasons[0]?.replace('Subject on record is ', '') || 'different'}.</label>}
+      {error && <p className="tts-hint danger">{error}</p>}
+      <div className="tts-modal-foot"><span>Saved to Teacher Allotment. The timetable warnings update straight away.</span><div><button type="button" className="secondary-action" onClick={onClose}>Cancel</button><button type="button" className="primary-action" disabled={!picked || picked.status === 'blocked' || saving || !canManage} onClick={() => void save()}><UserCheck size={14}/> {saving ? 'Saving…' : 'Assign teacher'}</button></div></div>
+    </div>
+  </div>
+}
+
+export default function TimetableScheduler({ schoolId, schoolName = '', academicYear, standards, teachers, canManage, isAdmin = false }: Props) {
   const [year, setYear] = useState(academicYear)
   const [years, setYears] = useState<string[]>([academicYear])
   const [periods, setPeriods] = useState<EnginePeriod[]>([])
@@ -81,6 +142,8 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
   const noticeId = useRef(0)
 
   const [busy, setBusy] = useState<'' | 'generate' | 'save' | 'publish' | 'explain'>('')
+  const [assignTarget, setAssignTarget] = useState<AssignTarget | null>(null)
+  const [showAllWarnings, setShowAllWarnings] = useState(false)
   const [result, setResult] = useState<EngineResult | null>(null)
   const [aiNotes, setAiNotes] = useState<string[]>([])
   const [aiState, setAiState] = useState<{ used: boolean; model?: string; error?: string } | null>(null)
@@ -108,7 +171,7 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
     const q = await Promise.all([
       supabase.from('school_timetable_periods').select('period_number,period_label,start_time,end_time,is_break,is_active').eq('school_id', schoolId).eq('academic_year', year).order('period_number'),
       supabase.from('school_academic_subjects').select('id,standard_name,subject_name,subject_type,group_name').eq('school_id', schoolId).eq('academic_year', year).eq('is_active', true).order('subject_name'),
-      supabase.from('school_subject_period_requirements').select('standard_name,section_name,subject_id,weekly_periods,double_periods,room_type').eq('school_id', schoolId).eq('academic_year', year).eq('is_active', true),
+      supabase.from('school_subject_period_requirements').select('standard_name,section_name,subject_id,weekly_periods,double_periods,room_type,combined_group_key').eq('school_id', schoolId).eq('academic_year', year).eq('is_active', true),
       supabase.from('school_teacher_class_assignments').select('teacher_person_id,standard_name,section_name,subject_name,is_active').eq('school_id', schoolId).eq('is_active', true),
       supabase.from('school_teacher_workload_limits').select('teacher_person_id,max_daily_periods,max_weekly_periods').eq('school_id', schoolId),
       supabase.from('school_timetable_fixed_blocks').select('standard_name,section_name,day_of_week,period_number,label,teacher_person_id,room_id').eq('school_id', schoolId).eq('academic_year', year),
@@ -178,9 +241,22 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
   const periodList = useMemo(() => periods.filter(p => p.is_active).sort((a, b) => a.period_number - b.period_number), [periods])
   const teaching = useMemo(() => teachingPeriods(periods), [periods])
   const selectedSubjectIds = new Set(selectedSections.flatMap(s => subjectsForSection(subjects, s).map(x => x.id)))
+  const subjectSlots = selectedSections.flatMap(s => subjectsForSection(subjects, s).map(subject => ({ section: s, subject, teachers: eligibleTeachers({ assignments, teachers }, s.standard_name, s.section_name, subject.subject_name).ids })))
+  const teacherGaps = gaps.filter(g => g.kind === 'teacher' && g.assign)
+  const assignedTeacherIds = new Set(subjectSlots.flatMap(x => x.teachers))
+  const loadNow = (id: string) => { let n = 0; for (const a of assignments) { if (!a.is_active || a.teacher_person_id !== id || !a.subject_name) continue; const r = requirements.find(q => q.standard_name === a.standard_name && q.section_name === a.section_name && subjects.some(x => x.id === q.subject_id && x.subject_name.trim().toLowerCase() === a.subject_name!.trim().toLowerCase())); if (r) n += r.weekly_periods } return n }
+  const availableTeacherCount = teachers.filter(t => loadNow(t.id) < (workloads.find(w => w.teacher_person_id === t.id) || DEFAULT_WORKLOAD).max_weekly_periods).length
   const availableTeacherIds = new Set(selectedSections.flatMap(s => assignments.filter(a => a.is_active && a.standard_name === s.standard_name && a.section_name === s.section_name).map(a => a.teacher_person_id)))
   const scheduledCount = liveRows.length + lockedSelected.length
   const latestRun = runs[0]
+  const conflictCount = blockingHard.length + unplacedCount
+  const schedulingState = busy === 'generate' ? { label: 'Scheduling in progress', tone: 'info' }
+    : !selectedSections.length ? { label: 'Select sections', tone: 'muted' }
+      : teacherGaps.length ? { label: 'Teacher assignment required', tone: 'danger' }
+        : scheduledCount && conflictCount ? { label: 'Conflict detected', tone: 'danger' }
+          : result && result.complete && !blockingHard.length ? { label: 'Generated successfully', tone: 'success' }
+            : blocking.length ? { label: 'Setup required', tone: 'warning' }
+              : { label: 'Ready to schedule', tone: 'success' }
   const status = dirty ? { label: 'Unsaved changes', tone: 'warning' }
     : draftRows.length ? { label: 'Draft saved', tone: 'info' }
       : savedSelectedRows.some(r => r.is_locked) ? { label: 'Published', tone: 'success' }
@@ -391,16 +467,16 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
   // ----- Render -----
   if (showSetup) return <Suspense fallback={<section className="workspace-panel"><p>Loading scheduling setup…</p></section>}>
     <div className="tts-setup-bar"><button type="button" className="secondary-action" onClick={() => { setShowSetup(false); void load() }}><ChevronRight size={14} style={{ transform: 'rotate(180deg)' }}/> Back to timetable</button><span>Scheduling setup · {year}</span></div>
-    <AITimetableScheduler schoolId={schoolId} academicYear={year} standards={standards} teachers={teachers} notify={m => notify(/could not|failed|error|cannot/i.test(m) ? 'error' : 'success', m)} canManage={canManage} onClose={() => { setShowSetup(false); void load() }} />
+    <TimetableSetup schoolId={schoolId} academicYear={year} standards={standards} teachers={teachers} notify={m => notify(/could not|failed|error|cannot/i.test(m) ? 'error' : 'success', m)} canManage={canManage} onClose={() => { setShowSetup(false); void load() }} />
   </Suspense>
 
   const stats = [
-    { label: 'Selected standards', value: Object.keys(selected).length, icon: Layers },
-    { label: 'Total sections', value: selectedSections.length, icon: BookOpen },
-    { label: 'Total subjects', value: selectedSubjectIds.size, icon: BookOpen },
-    { label: 'Available teachers', value: availableTeacherIds.size, icon: Users },
+    { label: 'Total subjects', value: subjectSlots.length, hint: selectedSections.length + ' section(s) · ' + selectedSubjectIds.size + ' subjects', icon: BookOpen },
+    { label: 'Assigned teachers', value: assignedTeacherIds.size, hint: subjectSlots.filter(x => x.teachers.length).length + ' subjects covered', icon: UserCheck },
+    { label: 'Missing teacher assignments', value: teacherGaps.length, icon: UserX, tone: teacherGaps.length ? 'danger' : '' },
+    { label: 'Available teachers', value: availableTeacherCount, hint: 'under weekly limit', icon: Users },
     { label: 'Scheduled periods', value: scheduledCount, icon: CalendarDays },
-    { label: 'Scheduling conflicts', value: scheduledCount ? blockingHard.length + unplacedCount : '—', icon: AlertTriangle, tone: scheduledCount && (blockingHard.length + unplacedCount) ? 'danger' : '' },
+    { label: 'Scheduling conflicts', value: scheduledCount ? conflictCount : '—', icon: AlertTriangle, tone: scheduledCount && conflictCount ? 'danger' : '' },
   ]
 
   return <div className="tts-page">
@@ -412,6 +488,16 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
       </div>)}
     </div>
 
+    {teacherGaps.length > 0 && <section className="tts-warnings no-print" role="alert">
+      <div className="tts-warnings-head"><AlertTriangle size={16}/><div><b>Warning · Teacher assignment missing ({teacherGaps.length})</b><span>Timetable generation is blocked until each subject has a teacher. The scheduler never picks a teacher by itself.</span></div>{teacherGaps.length > 4 && <button type="button" className="sm-link" onClick={() => setShowAllWarnings(v => !v)}>{showAllWarnings ? 'Show fewer' : 'Show all'}</button>}</div>
+      <ul>{(showAllWarnings ? teacherGaps : teacherGaps.slice(0, 4)).map(g => <li key={g.scope + g.assign!.subject_id}>
+        <button type="button" className="tts-warning-row" onClick={() => setAssignTarget(g.assign!)}>
+          <span><b>{g.assign!.standard_name} · Section {g.assign!.section_name}</b><small>Subject: {g.assign!.subject_name} · Assigned teacher: <em>Not assigned</em></small></span>
+          <span className="tts-warning-action"><UserPlus size={13}/> Assign teacher</span>
+        </button>
+      </li>)}</ul>
+    </section>}
+
     <header className="tts-header no-print">
       <div className="tts-header-copy">
         <span className="section-eyebrow">ACADEMIC · TIMETABLE</span>
@@ -420,7 +506,8 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
       </div>
       <div className="tts-header-controls">
         <label className="tts-year">Academic year<select value={year} onChange={e => { if (dirty && !window.confirm('Discard unsaved changes?')) return; setYear(e.target.value) }}>{years.map(y => <option key={y}>{y}</option>)}</select></label>
-        <span className={'tts-status ' + status.tone}><i/>{status.label}</span>
+        <span className={'tts-status ' + schedulingState.tone} title="Scheduling status"><i/>{schedulingState.label}</span>
+        <span className={'tts-status ' + status.tone} title="Saved timetable status"><i/>{status.label}</span>
       </div>
       <div className="tts-header-actions">
         <button type="button" className="secondary-action" onClick={() => { setStep(1); step1Ref.current?.scrollIntoView({ behavior: 'smooth' }) }}><Layers size={14}/> Select standards</button>
@@ -431,7 +518,7 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
       </div>
     </header>
 
-    <section className="tts-stats no-print">{stats.map(s => <div key={s.label} className={s.tone || ''}><s.icon size={15}/><b>{s.value}</b><span>{s.label}</span></div>)}</section>
+    <section className="tts-stats no-print">{stats.map(s => <div key={s.label} className={s.tone || ''} title={s.hint}><s.icon size={15}/><b>{s.value}</b><span>{s.label}</span></div>)}</section>
 
     {loadError && <div className="tts-inline error no-print"><XCircle size={15}/> Could not load timetable data: {loadError} <button type="button" className="sm-link" onClick={() => void load()}>Retry</button></div>}
 
@@ -487,7 +574,7 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
         <div className={'tts-readiness ' + (blocking.length ? 'bad' : 'ok')}>
           {blocking.length ? <><AlertTriangle size={16}/><div><b>{blocking.length} item(s) must be fixed before generating</b><span>The AI will not guess missing quotas, teachers or timings.</span></div></> : <><CheckCircle2 size={16}/><div><b>All required data is present</b><span>You can generate the timetable.</span></div></>}
         </div>
-        {gaps.length > 0 && <ul className="tts-gaps">{gaps.map((g, i) => <li key={i} className={g.severity}><span>{g.severity === 'blocking' ? <XCircle size={13}/> : <AlertTriangle size={13}/>}</span><div><b>{g.scope}</b><p>{g.message}</p><small>{g.fix}</small></div></li>)}</ul>}
+        {gaps.length > 0 && <ul className="tts-gaps">{gaps.map((g, i) => <li key={i} className={g.severity}><span>{g.severity === 'blocking' ? <XCircle size={13}/> : <AlertTriangle size={13}/>}</span><div><b>{g.scope}</b><p>{g.message}</p><small>{g.fix}</small></div>{g.assign && <button type="button" className="secondary-action sm-small" onClick={() => setAssignTarget(g.assign!)}><UserPlus size={13}/> Assign teacher</button>}</li>)}</ul>}
 
         <div className="tts-data-grid">
           <div className="tts-data-card">
@@ -513,11 +600,11 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
                 return <tr key={section.standard_name + section.section_name + subject.id}>
                   <td>{sectionKey(section.standard_name, section.section_name)}</td><td>{subject.subject_name}</td><td>{subject.subject_type}</td><td>{subject.group_name || 'Common'}</td>
                   <td>{req ? <b>{req.weekly_periods}{req.double_periods ? ' (' + req.double_periods + '×2)' : ''}</b> : <span className="tts-missing">Not set</span>}</td>
-                  <td>{t.ids.length ? t.ids.map(id => teacherName(id) + (t.specific.has(id) ? '' : '*')).join(', ') : <span className="tts-missing">None</span>}</td>
+                  <td>{t.ids.length ? t.ids.map(id => teacherName(id)).join(', ') : <button type="button" className="tts-assign-link" onClick={() => setAssignTarget({ standard_name: section.standard_name, section_name: section.section_name, subject_id: subject.id, subject_name: subject.subject_name })}><UserPlus size={12}/> Not assigned · Assign</button>}{req?.combined_group_key && <span className="tts-tag">Combined</span>}</td>
                 </tr>
               }))}</tbody>
             </table></div>
-            <p className="tts-hint">* allotted to the section for all subjects (no specific subject on the allotment).</p>
+            <p className="tts-hint">Only teachers assigned to the subject are scheduled. A class-teacher allotment without a subject is shown as a suggestion in Assign teacher, never used automatically.</p>
           </div>
           <div className="tts-data-card wide">
             <h4><Users size={14}/> Teachers</h4>
@@ -572,6 +659,14 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
       </>}
     </section>}
 
+    {assignTarget && <AssignTeacherDialog
+      target={assignTarget} schoolId={schoolId} isAdmin={isAdmin} canManage={canManage}
+      candidates={rankTeacherCandidates(input, teachers, assignTarget)}
+      general={eligibleTeachers({ assignments, teachers }, assignTarget.standard_name, assignTarget.section_name, assignTarget.subject_name).general}
+      weekly={requirements.find(r => r.standard_name === assignTarget.standard_name && r.section_name === assignTarget.section_name && r.subject_id === assignTarget.subject_id)?.weekly_periods}
+      onClose={() => setAssignTarget(null)}
+      onSaved={async name => { const t = assignTarget; setAssignTarget(null); await load(); notify('success', 'Teacher assigned', name + ' now teaches ' + t.subject_name + ' in ' + t.standard_name + ' · ' + t.section_name + '. Scheduling data re-checked.') }}
+    />}
     {printing && <div className="timetable-all-print-container tts-print">{[...selectedKeys].filter(k => rowsFor(k).length).map(k => grid(k, true))}</div>}
     <div className="tts-foot no-print"><ChevronDown size={12}/> {loading ? 'Loading…' : periodList.length + ' time slots · ' + dbRows.length + ' saved lessons in ' + year + ' · ' + rooms.filter(r => r.is_active).length + ' rooms'}</div>
   </div>
