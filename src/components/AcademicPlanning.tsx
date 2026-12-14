@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { BookOpen, CalendarDays, Plus, RefreshCw, Trash2, Pencil, Sparkles } from 'lucide-react'
 const AITimetableScheduler = lazy(() => import('./AITimetableScheduler'))
-const TimetableWorkflow = lazy(() => import('./TimetableWorkflow'))
+const TimetableScheduler = lazy(() => import('./TimetableScheduler'))
 const SubjectManagement = lazy(() => import('./SubjectManagement'))
 import { supabase } from '../lib/supabase'
 import TimeRangePicker from './TimeRangePicker'
@@ -42,7 +42,7 @@ export default function AcademicPlanning({schoolId,schoolName='',academicYear,st
  const isAdmin=userRole==='Admin'
  const canManage=isAdmin||(userRole!=='Teacher'&&allowedPages.includes(page))
  if(page==='Subjects')return <Suspense fallback={<section className="workspace-panel"><p>Loading subjects…</p></section>}><SubjectManagement schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} standards={standards} canManage={canManage}/></Suspense>
- if(page==='Timetable')return <Suspense fallback={<section className="workspace-panel"><p>Loading timetable workflow…</p></section>}><TimetableWorkflow schoolId={schoolId} academicYear={academicYear} standards={standards} teachers={teachers} notify={notify} canManage={canManage}/></Suspense>
+ if(page==='Timetable')return <Suspense fallback={<section className="workspace-panel"><p>Loading timetable…</p></section>}><TimetableScheduler schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} standards={standards} teachers={teachers} canManage={canManage}/></Suspense>
  const selectedStandard=standards.find(s=>s.name===standardName)
  const selectedIsHigher=standardName==='Standard 11'||standardName==='Standard 12'
  const selectedGroups=selectedIsHigher?(selectedStandard?.groups||[]):[]
