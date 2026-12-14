@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {Box, Camera, ChevronDown, ClipboardList, Download, Expand, FileJson, Footprints, History, Home, Loader2, Minimize, ZoomIn, ZoomOut, Move3d, MousePointer2, PencilRuler, Redo2, RotateCw, Save, Scaling, Settings2, Square, SquareDashed, Undo2, Upload} from 'lucide-react'
+import {Box, Camera, Gamepad2, ChevronDown, ClipboardList, Download, Expand, FileJson, Footprints, History, Home, Loader2, Minimize, ZoomIn, ZoomOut, Move3d, MousePointer2, PencilRuler, Redo2, RotateCw, Save, Scaling, Settings2, Square, SquareDashed, Undo2, Upload} from 'lucide-react'
 import {duplicateObjects, moveEntity, placeAsset} from './actions'
 import {exportJson, exportPlanPng, exportPlanSvg, download} from './exportPlan'
 import {loadSectionStrengths, syncExamRooms} from './examSync'
@@ -20,6 +20,8 @@ import Inspector, {type StandardOption} from './ui/Inspector'
 import {ContextMenu, Onboarding, VersionsDialog} from './ui/Overlays'
 import {SimulationDetails, SimulationSidebar} from './ui/SimulationPanel'
 import {useSim} from './simulation'
+import {PlayHud} from './ui/PlayHud'
+import {unlockPointer, usePlay} from './scene/Walkthrough'
 import './SchoolDesign.css'
 
 const timeLabel = (iso: string | null) => iso ? new Date(iso).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : ''
@@ -204,12 +206,23 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
     canvas.toBlob(b => { if (b) download('school-design-view.png', b) }, 'image/png')
   }
 
+  const enterPlay = () => {
+    s.set({walk: true, view: '3d', menu: null})
+    usePlay.getState().set({paused: true, message: ''})
+    // full screen needs the click that started play
+    if (!document.fullscreenElement) void rootRef.current?.requestFullscreen?.().catch(() => {})
+  }
+  const exitPlay = () => {
+    unlockPointer()
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    useDesign.getState().set({walk: false})
+  }
   const levels = [...new Set(s.design.buildings.flatMap(b => b.floors.map(f => f.level)))].sort((a, b) => a - b)
   const sim = s.mode === 'simulation'
   const saveText = s.saveState === 'saving' ? 'Saving…' : s.saveState === 'error' ? 'Save failed' : s.lastSavedAt ? (s.saveState === 'local' ? 'Saved on device ' : 'Saved ') + timeLabel(s.lastSavedAt) : 'Not saved yet'
   const setPreset = (p: ViewPreset) => s.set({preset: p, presetNonce: Date.now(), view: p === 'top' ? s.view : '3d'})
 
-  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '')} ref={rootRef}>
+  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + (s.walk ? ' is-playing' : '')} ref={rootRef}>
     <header className="sd-toolbar" role="toolbar" aria-label="School Design toolbar">
       <div className="sd-tb-group sd-project">
         <span className="sd-logo"><Box size={16}/></span>
@@ -236,9 +249,10 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
           <button type="button" className={s.view === '2d' ? 'is-active' : ''} onClick={() => s.set({view: '2d', walk: false, presetNonce: Date.now()})}>2D</button>
           <button type="button" className={s.view === '3d' ? 'is-active' : ''} onClick={() => s.set({view: '3d', presetNonce: Date.now(), preset: 'perspective'})}>3D</button>
         </div>
+        <button type="button" className="sd-tb-btn sd-play-btn" onClick={enterPlay} title="Walk and build inside your school in first person"><Gamepad2 size={14}/><span>Play</span></button>
         <Dropdown label="" title="Camera views and walkthrough" icon={<Camera size={14}/>}>
           {(['perspective', 'top', 'front', 'back', 'left', 'right'] as ViewPreset[]).map(p => <button key={p} type="button" onClick={() => setPreset(p)}>{p === 'perspective' ? '3D perspective' : p[0].toUpperCase() + p.slice(1)} view</button>)}
-          <button type="button" onClick={() => s.set({walk: true, view: '3d'})}><Footprints size={13}/> First-person walkthrough</button>
+          <button type="button" onClick={enterPlay}><Footprints size={13}/> First-person play (explore / build)</button>
         </Dropdown>
         <IconButton icon={<ZoomIn size={15}/>} label="Zoom in" shortcut="Mouse wheel" onClick={() => cameraApi.zoom(0.8)}/>
         <IconButton icon={<ZoomOut size={15}/>} label="Zoom out" shortcut="Mouse wheel" onClick={() => cameraApi.zoom(1.25)}/>
@@ -289,13 +303,10 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
             {s.tool === 'select' && !sim && s.selection.length === 1 && s.gizmo === 'translate' && <span className="is-hint">Drag an arrow to move along one axis</span>}
             {s.selection.length === 1 && s.selection[0].kind !== 'building' && s.level < 0 && !sim && <span className="is-hint">Pick a floor to edit inside buildings</span>}
           </div>
-          {s.walk && <div className={'sd-walk-overlay' + (locked ? ' is-locked' : '')}>
-            {!locked && <button type="button" id="sd-walk-start">Click to start walking</button>}
-            <p>W A S D or arrows to walk · mouse to look · Shift to run · walk onto stairs to change floor · Esc to exit</p>
-            {!locked && <button type="button" className="sd-walk-exit" onClick={() => s.set({walk: false})}>Exit walkthrough</button>}
-          </div>}
+          {s.walk && <PlayHud schoolName={s.design.name || schoolName} fullscreen={fullscreen} onExit={exitPlay}
+            toggleFullscreen={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void rootRef.current?.requestFullscreen?.().catch(() => {}) }}/>}
           {!loading && !s.walk && <NavControls/>}
-          {!loading && !sim && <Onboarding onSave={() => void save()}/>}
+          {!loading && !sim && !s.walk && <Onboarding onSave={() => void save()}/>}
           {s.toast && <div className="sd-toast" role="status">{s.toast}<button type="button" onClick={() => s.set({toast: ''})} aria-label="Dismiss">×</button></div>}
         </div>
         {!sim && <StatusBar/>}
