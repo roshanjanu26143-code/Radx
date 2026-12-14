@@ -100,6 +100,14 @@ export interface DesignObject {
   /** bench number written to bench_layout on the last exam sync */
   benchNumber?: number
   groupId?: string
+  /** locked objects cannot be moved, resized, rotated or deleted */
+  locked?: boolean
+  /** hidden objects are kept in the design but not drawn */
+  hidden?: boolean
+  /** overrides the asset's surface finish for its main parts */
+  finish?: 'matte' | 'wood' | 'metal' | 'glass' | 'fabric' | 'plastic'
+  /** optional texture on the main parts */
+  texture?: 'wood' | 'concrete' | 'brick' | 'tiles' | 'plaster'
 }
 
 export type TemplateObject = Omit<DesignObject, 'id' | 'buildingId' | 'floorId' | 'roomId' | 'benchNumber' | 'x' | 'z'> & {
@@ -135,5 +143,5 @@ export type EntityKind = 'building' | 'room' | 'object'
 export interface Selection { kind: EntityKind; id: string }
 
 export type Tool = 'select' | 'room' | 'wall' | 'place'
-export type GizmoMode = 'translate' | 'rotate' | 'scale'
-export type ViewPreset = 'perspective' | 'top' | 'front' | 'side'
+export type GizmoMode = 'select' | 'translate' | 'rotate' | 'scale'
+export type ViewPreset = 'perspective' | 'top' | 'front' | 'back' | 'left' | 'right' | 'side'

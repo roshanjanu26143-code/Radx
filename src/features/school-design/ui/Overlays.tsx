@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react'
-import {Check, Clipboard, Copy, Crosshair, Footprints, History, LayoutTemplate, RotateCw, Trash2, X} from 'lucide-react'
-import {addFloor, deleteEntities, duplicateObjects, duplicateRoom, furnishRoom, placeAsset} from '../actions'
+import {Check, Clipboard, Copy, Crosshair, Eye, EyeOff, Footprints, History, LayoutTemplate, Lock, RotateCw, Trash2, Unlock, X} from 'lucide-react'
+import {addFloor, duplicateBuilding, duplicateObjects, duplicateRoom, furnishRoom, placeAsset} from '../actions'
+import {deleteSelection} from './commands'
 import {floorElevation, levelOf} from '../geometry'
 import {listVersions, loadVersion, type VersionEntry} from '../persistence'
 import {useDesign} from '../store'
@@ -26,9 +27,11 @@ export function ContextMenu() {
     if (o) items.push(
       {label: 'Duplicate', icon: Copy, run: () => { let sel: ReturnType<typeof duplicateObjects> = []; change(d => { sel = duplicateObjects(d, [o], 0.6, 0.6, level) }); set({selection: sel}) }},
       {label: 'Copy', icon: Clipboard, run: () => { set({clipboard: [structuredClone(o)]}); notify('Copied ' + o.name + '. Press Ctrl+V to paste.') }},
-      {label: 'Rotate 90°', icon: RotateCw, run: () => change(d => { const x = d.objects.find(v => v.id === o.id); if (x) x.rotation = (x.rotation + 90) % 360 })},
+      {label: 'Rotate 90°', icon: RotateCw, run: () => change(d => { const x = d.objects.find(v => v.id === o.id); if (x && !x.locked) x.rotation = (x.rotation + 90) % 360 })},
       {label: 'Focus', icon: Crosshair, run: () => focusOn(o.x, o.z, 0, Math.max(4, o.width * 3))},
-      {label: 'Delete', icon: Trash2, danger: true, run: () => { change(d => { deleteEntities(d, [t]) }); select(null) }},
+      {label: o.locked ? 'Unlock' : 'Lock', icon: o.locked ? Unlock : Lock, run: () => change(d => { const x = d.objects.find(v => v.id === o.id); if (x) x.locked = !x.locked || undefined })},
+      {label: o.hidden ? 'Show' : 'Hide', icon: o.hidden ? Eye : EyeOff, run: () => change(d => { const x = d.objects.find(v => v.id === o.id); if (x) x.hidden = !x.hidden || undefined })},
+      {label: 'Delete', icon: Trash2, danger: true, run: () => deleteSelection(useDesign.getState().selection.some(s => s.id === o.id) && useDesign.getState().selection.length > 1 ? undefined : [t])},
     )
   }
   if (t.kind === 'room') {
@@ -38,7 +41,7 @@ export function ContextMenu() {
       {label: 'Duplicate room', icon: Copy, run: () => { let res: ReturnType<typeof duplicateRoom> = ''; change(d => { res = duplicateRoom(d, r.id, levelOf(design, r)) }); if (typeof res !== 'string') select(res) }},
       {label: 'Walk in', icon: Footprints, run: () => set({walk: true, level: levelOf(design, r)})},
       {label: 'Focus', icon: Crosshair, run: () => focusOn(r.x, r.z, floorElevation(design.buildings.find(b => b.id === r.buildingId), r.floorId), Math.max(r.width, r.depth))},
-      {label: 'Delete room', icon: Trash2, danger: true, run: () => { if (!window.confirm('Delete this room and its furniture from the design?')) return; let msg = ''; change(d => { msg = deleteEntities(d, [t]) }); select(null); if (msg) notify(msg) }},
+      {label: 'Delete room', icon: Trash2, danger: true, run: () => deleteSelection([t])},
     )
   }
   if (t.kind === 'building') {
@@ -47,6 +50,8 @@ export function ContextMenu() {
       {label: 'Add floor', icon: Copy, run: () => { let l = 0; change(d => { l = addFloor(d, b.id) }); set({level: l}) }},
       {label: 'Add classroom here', icon: LayoutTemplate, run: () => { let res: ReturnType<typeof placeAsset> = ''; change(d => { res = placeAsset(d, 'room_classroom', b.x, b.z, level) }); if (typeof res === 'string') notify(res); else select(res) }},
       {label: 'Focus', icon: Crosshair, run: () => focusOn(b.x, b.z, 0, Math.max(b.width, b.depth))},
+      {label: 'Duplicate building', icon: Copy, run: () => { let res: ReturnType<typeof duplicateBuilding> = ''; change(d => { res = duplicateBuilding(d, b.id) }); if (typeof res !== 'string') select(res) }},
+      {label: 'Delete building', icon: Trash2, danger: true, run: () => deleteSelection([t])},
     )
   }
   return <div className="sd-menu" style={{left: menu.x, top: menu.y}} role="menu" onPointerDown={e => e.stopPropagation()}>

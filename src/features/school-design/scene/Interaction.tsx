@@ -2,11 +2,12 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {useThree, type ThreeEvent} from '@react-three/fiber'
 import {TransformControls} from '@react-three/drei'
 import {usePublishLabels, type Label} from './Labels'
-import {Plane, Raycaster, Vector2, Vector3, type Group} from 'three'
+import {Plane, Raycaster, Vector2, Vector3, type Camera, type Group, type Ray} from 'three'
 import {drawRoom, drawWall, moveEntity, placeAsset, relocateObject} from '../actions'
 import {assetOf} from '../assets'
 import {elevationAtLevel, floorElevation, snapTo} from '../geometry'
-import {useDesign} from '../store'
+import {useDesign, type DragInfo} from '../store'
+import {smartPlace} from '../snapping'
 import type {Selection} from '../types'
 
 /** Elevation of the active level (first building that has it). */
@@ -21,22 +22,49 @@ export function activeElevation(level: number): number {
 let screenToGround: ((clientX: number, clientY: number) => {x: number; z: number} | null) | null = null
 export const groundFromScreen = (x: number, y: number) => screenToGround?.(x, y) ?? null
 
+// Screen ray + camera for handles that need more than the ground plane (height handles).
+let screenRay: ((clientX: number, clientY: number) => Ray | null) | null = null
+let activeCamera: Camera | null = null
+let canvasEl: HTMLCanvasElement | null = null
+export const rayFromScreen = (x: number, y: number) => screenRay?.(x, y) ?? null
+export const getCamera = () => activeCamera
+/** Inline cursor on the canvas; '' falls back to the tool cursor from CSS. */
+export const setCanvasCursor = (c: string) => { if (canvasEl) canvasEl.style.cursor = c }
+
 export function GroundBridge() {
   const {camera, gl} = useThree()
   useEffect(() => {
     const ray = new Raycaster(), v = new Vector2(), hit = new Vector3()
-    screenToGround = (cx, cy) => {
+    const cast = (cx: number, cy: number) => {
       const rect = gl.domElement.getBoundingClientRect()
       v.set((cx - rect.left) / rect.width * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1)
       ray.setFromCamera(v, camera)
+      return ray.ray
+    }
+    screenRay = (cx, cy) => cast(cx, cy).clone()
+    screenToGround = (cx, cy) => {
+      const r = cast(cx, cy)
       const level = useDesign.getState().level
       const plane = new Plane(new Vector3(0, 1, 0), -activeElevation(level))
-      return ray.ray.intersectPlane(plane, hit) ? {x: hit.x, z: hit.z} : null
+      return r.intersectPlane(plane, hit) ? {x: hit.x, z: hit.z} : null
     }
-    return () => { screenToGround = null }
+    activeCamera = camera
+    canvasEl = gl.domElement
+    // test hook, only when localStorage['sd-debug'] is set: world -> screen projection and the store
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('sd-debug')) {
+      (window as unknown as Record<string, unknown>).__sd = {store: useDesign, camera: () => activeCamera?.position.toArray(), gizmo: () => gizmoControls?.axis ?? null, project: (x: number, y: number, z: number) => {
+        const p = new Vector3(x, y, z).project(camera), rect = gl.domElement.getBoundingClientRect()
+        return {x: rect.left + (p.x + 1) / 2 * rect.width, y: rect.top + (1 - p.y) / 2 * rect.height}
+      }}
+    }
+    return () => { screenToGround = null; screenRay = null }
   }, [camera, gl])
   return null
 }
+
+// TransformControls instance, so a click on its arrows does not also start a body drag.
+let gizmoControls: {axis?: string | null} | null = null
+export const gizmoHovered = () => !!gizmoControls?.axis
 
 /** Invisible work plane for drawing rooms / walls and placing assets. */
 export function WorkPlane() {
@@ -120,62 +148,73 @@ export function WorkPlane() {
   </group>
 }
 
-/** Move / rotate / resize gizmo for the primary selection. */
+/** Move (X/Y/Z arrows) and rotate ring for the primary selection. Resizing uses ResizeHandles. */
 export function Gizmo() {
   const selection = useDesign(s => s.selection)
   const design = useDesign(s => s.design)
   const mode = useDesign(s => s.gizmo)
   const snap = useDesign(s => s.snap)
   const grid = useDesign(s => s.grid)
+  const rotSnap = useDesign(s => s.rotSnap)
   const level = useDesign(s => s.level)
   const tool = useDesign(s => s.tool)
   const proxy = useRef<Group>(null)
   const sel = selection.length === 1 ? selection[0] : null
   const entity = useMemo(() => {
     if (!sel) return null
-    if (sel.kind === 'building') { const b = design.buildings.find(x => x.id === sel.id); return b ? {x: b.x, z: b.z, y: 0, rot: 0, w: b.width, d: b.depth, h: 1} : null }
+    if (sel.kind === 'building') { const b = design.buildings.find(x => x.id === sel.id); return b ? {x: b.x, z: b.z, y: 0, base: 0, rot: 0, locked: false} : null }
     if (sel.kind === 'room') {
       const r = design.rooms.find(x => x.id === sel.id); if (!r) return null
       const b = design.buildings.find(x => x.id === r.buildingId)
-      return {x: r.x, z: r.z, y: floorElevation(b, r.floorId), rot: 0, w: r.width, d: r.depth, h: 1}
+      const base = floorElevation(b, r.floorId)
+      return {x: r.x, z: r.z, y: base, base, rot: 0, locked: false}
     }
     const o = design.objects.find(x => x.id === sel.id); if (!o) return null
     const b = design.buildings.find(x => x.id === o.buildingId)
-    return {x: o.x, z: o.z, y: floorElevation(b, o.floorId) + o.y, rot: o.rotation, w: o.width, d: o.depth, h: o.height}
+    const base = floorElevation(b, o.floorId)
+    return {x: o.x, z: o.z, y: base + o.y, base, rot: o.rotation, locked: !!o.locked}
   }, [sel, design])
-  if (!sel || !entity || tool !== 'select') return null
-  const effectiveMode = sel.kind !== 'object' && mode === 'rotate' ? 'translate' : mode
+  if (!sel || !entity || tool !== 'select' || entity.locked || mode === 'scale' || mode === 'select') return null
+  if (mode === 'rotate' && sel.kind !== 'object') return null
+  const isObj = sel.kind === 'object'
+  const label = (text: string) => useDesign.getState().set({dragInfo: {y: entity.y, guides: [], labels: [{x: proxy.current?.position.x ?? entity.x, z: proxy.current?.position.z ?? entity.z, text}]}})
   const onChange = () => {
     const g = proxy.current; if (!g) return
     const st = useDesign.getState()
-    if (effectiveMode === 'translate') {
-      const x = snapTo(g.position.x, st.grid, st.snap), z = snapTo(g.position.z, st.grid, st.snap)
-      st.change(d => moveEntity(d, sel, x, z, level), {history: false})
-    } else if (effectiveMode === 'rotate' && sel.kind === 'object') {
-      const deg = snapTo(g.rotation.y * 180 / Math.PI, st.snap ? 15 : 0.1, true)
+    if (mode === 'translate') {
+      let x = snapTo(g.position.x, st.grid, st.snap), z = snapTo(g.position.z, st.grid, st.snap)
+      const y = Math.max(0, snapTo(g.position.y - entity.base, 0.05, st.snap))
+      let rot: number | undefined
+      let info: DragInfo | null = null
+      if (isObj) {
+        const o = st.design.objects.find(v => v.id === sel.id)
+        if (o) {
+          const r = smartPlace(st.design, o, x, z, level, {smart: st.smartSnap, collisions: st.collisions})
+          info = r.info
+          if (r.blocked) { st.set({dragInfo: info}); return }
+          x = r.x; z = r.z; rot = r.rotation
+        }
+      }
+      st.change(d => {
+        moveEntity(d, sel, x, z, level)
+        if (isObj) { const o = d.objects.find(v => v.id === sel.id); if (o) { o.y = y; if (rot !== undefined) o.rotation = rot } }
+      }, {history: false})
+      const text = 'X ' + x.toFixed(2) + ' m · Z ' + z.toFixed(2) + ' m' + (isObj ? ' · Y ' + y.toFixed(2) + ' m' : '')
+      if (info) { info.labels.push({x, z, text}); st.set({dragInfo: info}) } else label(text)
+    } else if (mode === 'rotate' && isObj) {
+      const raw = ((g.rotation.y * 180 / Math.PI) % 360 + 360) % 360
+      const deg = st.rotSnap ? Math.round(raw / st.rotSnap) * st.rotSnap % 360 : Math.round(raw * 10) / 10
       st.change(d => { const o = d.objects.find(x => x.id === sel.id); if (o) { o.rotation = deg; relocateObject(d, o, level) } }, {history: false})
+      label(deg.toFixed(deg % 1 ? 1 : 0) + '°' + (st.rotSnap ? ' (snap ' + st.rotSnap + '°)' : ''))
     }
-  }
-  const onScaleEnd = () => {
-    const g = proxy.current; if (!g) return
-    const sx = g.scale.x, sy = g.scale.y, sz = g.scale.z
-    g.scale.set(1, 1, 1)
-    if (Math.abs(sx - 1) < 1e-3 && Math.abs(sy - 1) < 1e-3 && Math.abs(sz - 1) < 1e-3) return
-    const st = useDesign.getState()
-    st.change(d => {
-      const s = (v: number) => Math.max(0.1, snapTo(v, st.snap ? 0.1 : 0, st.snap))
-      if (sel.kind === 'building') { const b = d.buildings.find(x => x.id === sel.id); if (b) { b.width = Math.max(4, s(b.width * sx)); b.depth = Math.max(4, s(b.depth * sz)) } }
-      if (sel.kind === 'room') { const r = d.rooms.find(x => x.id === sel.id); if (r) { r.width = Math.max(2, s(r.width * sx)); r.depth = Math.max(2, s(r.depth * sz)); const rr = d.rooms.find(x => x.id === sel.id); if (rr?.templateId) rr.customized = true } }
-      if (sel.kind === 'object') { const o = d.objects.find(x => x.id === sel.id); if (o) { o.width = s(o.width * sx); o.depth = s(o.depth * sz); o.height = s(o.height * sy) } }
-    })
   }
   return <>
     <group ref={proxy} position={[entity.x, entity.y, entity.z]} rotation={[0, entity.rot * Math.PI / 180, 0]}/>
-    <TransformControls object={proxy as React.RefObject<Group>} mode={effectiveMode} size={0.8}
-      showY={effectiveMode === 'scale' ? sel.kind === 'object' : effectiveMode === 'rotate'} showX={effectiveMode !== 'rotate'} showZ={effectiveMode !== 'rotate'}
-      translationSnap={snap ? grid : null} rotationSnap={snap ? Math.PI / 12 : null} space={effectiveMode === 'scale' ? 'local' : 'world'}
+    <TransformControls ref={(c: unknown) => { gizmoControls = c as typeof gizmoControls }} object={proxy as React.RefObject<Group>} mode={mode} size={0.85}
+      showY={mode === 'rotate' || isObj} showX={mode !== 'rotate'} showZ={mode !== 'rotate'}
+      translationSnap={snap ? grid : null} rotationSnap={rotSnap ? rotSnap * Math.PI / 180 : null} space="world"
       onMouseDown={() => { useDesign.getState().checkpoint(); useDesign.getState().set({dragging: true}) }}
-      onMouseUp={() => { useDesign.getState().set({dragging: false}); if (effectiveMode === 'scale') onScaleEnd() }}
-      onObjectChange={() => { if (effectiveMode !== 'scale') onChange() }}/>
+      onMouseUp={() => useDesign.getState().set({dragging: false, dragInfo: null})}
+      onObjectChange={onChange}/>
   </>
 }

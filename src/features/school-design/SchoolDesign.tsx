@@ -1,11 +1,14 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {Box, Camera, ChevronDown, ClipboardList, Download, Expand, FileJson, Footprints, Grid3x3, History, Layers, Loader2, Magnet, Minimize, Move3d, MousePointer2, PencilRuler, Redo2, RotateCw, Save, Scaling, Settings2, Square, SquareDashed, Undo2, Upload} from 'lucide-react'
-import {deleteEntities, duplicateObjects, moveEntity, placeAsset} from './actions'
+import {Box, Camera, ChevronDown, ClipboardList, Download, Expand, FileJson, Footprints, History, Home, Loader2, Minimize, ZoomIn, ZoomOut, Move3d, MousePointer2, PencilRuler, Redo2, RotateCw, Save, Scaling, Settings2, Square, SquareDashed, Undo2, Upload} from 'lucide-react'
+import {duplicateObjects, moveEntity, placeAsset} from './actions'
 import {exportJson, exportPlanPng, exportPlanSvg, download} from './exportPlan'
 import {loadSectionStrengths, syncExamRooms} from './examSync'
 import {floorName} from './geometry'
 import {cloudSaveAvailable, isValidDesign, loadDesign, normalizeDesign, saveDesign} from './persistence'
-import Viewport from './scene/Viewport'
+import Viewport, {cameraApi} from './scene/Viewport'
+import {focusEntity} from './scene/drag'
+import {ConfirmDialog, NavControls, StatusBar, resetCamera, useCursorPoint} from './ui/CanvasChrome'
+import {deleteSelection, duplicateSelection, selectAll} from './ui/commands'
 import {groundFromScreen} from './scene/Interaction'
 import {LabelOverlay} from './scene/Labels'
 import {useDesign} from './store'
@@ -135,36 +138,30 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
       const objIds = st.selection.filter(x => x.kind === 'object').map(x => x.id)
       if (mod && k === 'c' && objIds.length) { st.set({clipboard: st.design.objects.filter(o => objIds.includes(o.id)).map(o => structuredClone(o))}); st.notify(objIds.length + ' object(s) copied.'); return }
       if (mod && k === 'v' && st.clipboard.length) { e.preventDefault(); let sel: ReturnType<typeof duplicateObjects> = []; st.change(d => { sel = duplicateObjects(d, st.clipboard, 1, 1, Math.max(0, st.level)) }); st.set({selection: sel}); return }
-      if (mod && k === 'd' && objIds.length) { e.preventDefault(); let sel: ReturnType<typeof duplicateObjects> = []; st.change(d => { sel = duplicateObjects(d, d.objects.filter(o => objIds.includes(o.id)), 0.6, 0.6, Math.max(0, st.level)) }); st.set({selection: sel}); return }
+      if (mod && k === 'd' && st.selection.length) { e.preventDefault(); duplicateSelection(); return }
+      if (mod && k === 'a') { e.preventDefault(); selectAll(); return }
       if (mod) return
+      if (e.key === 'Home') { e.preventDefault(); resetCamera(); return }
       if (e.key === 'Escape') { st.set({tool: 'select', placing: null, menu: null}); if (st.tool === 'select') st.select(null); return }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && st.selection.length) {
-        e.preventDefault()
-        if (st.selection.some(x => x.kind !== 'object') && !window.confirm('Delete the selected rooms / buildings and everything inside them from the design?')) return
-        let msg = ''; st.change(d => { msg = deleteEntities(d, st.selection) }); st.select(null); if (msg) st.notify(msg); return
-      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && st.selection.length) { e.preventDefault(); deleteSelection(); return }
       if (e.key.startsWith('Arrow') && st.selection.length) {
         e.preventDefault()
         const step = e.shiftKey ? 1 : st.grid
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dz = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
         st.change(d => st.selection.forEach(sel => {
           const ent = sel.kind === 'building' ? d.buildings.find(x => x.id === sel.id) : sel.kind === 'room' ? d.rooms.find(x => x.id === sel.id) : d.objects.find(x => x.id === sel.id)
-          if (ent) moveEntity(d, sel, ent.x + dx, ent.z + dz, Math.max(0, st.level))
+          if (ent && !(sel.kind === 'object' && (ent as {locked?: boolean}).locked)) moveEntity(d, sel, ent.x + dx, ent.z + dz, Math.max(0, st.level))
         }))
         return
       }
-      if (k === 'v') st.set({tool: 'select', placing: null})
+      if (k === 'v') st.set({tool: 'select', placing: null, gizmo: 'select'})
       if (k === 'b') st.set({tool: 'room', placing: null, selection: [], level: Math.max(0, st.level)})
       if (k === 'l') st.set({tool: 'wall', placing: null, selection: [], level: Math.max(0, st.level)})
       if (k === 'g') st.set({gizmo: 'translate'})
       if (k === 'r' && !e.shiftKey) st.set({gizmo: 'rotate'})
       if (k === 's') st.set({gizmo: 'scale'})
-      if (k === 'r' && e.shiftKey && objIds.length) st.change(d => d.objects.forEach(o => { if (objIds.includes(o.id)) o.rotation = (o.rotation + 90) % 360 }))
-      if (k === 'f' && st.selection.length === 1) {
-        const sel = st.selection[0]
-        const ent = sel.kind === 'building' ? st.design.buildings.find(x => x.id === sel.id) : sel.kind === 'room' ? st.design.rooms.find(x => x.id === sel.id) : st.design.objects.find(x => x.id === sel.id)
-        if (ent) st.focusOn(ent.x, ent.z, 0, Math.max(ent.width, ent.depth, 4))
-      }
+      if (k === 'r' && e.shiftKey && objIds.length) st.change(d => d.objects.forEach(o => { if (objIds.includes(o.id) && !o.locked) o.rotation = (o.rotation + 90) % 360 }))
+      if (k === 'f' && st.selection.length) focusEntity(st.selection[0])
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -226,32 +223,26 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
         <IconButton icon={<Redo2 size={15}/>} label="Redo" shortcut="Ctrl+Shift+Z" onClick={s.redo} disabled={!s.future.length}/>
       </div>
       {!sim && <div className="sd-tb-group" aria-label="Tools">
-        <IconButton icon={<MousePointer2 size={15}/>} label="Select" shortcut="V" active={s.tool === 'select'} onClick={() => s.set({tool: 'select', placing: null})}/>
+        <IconButton icon={<MousePointer2 size={15}/>} label="Select: click to select, drag to move, drag handles to resize or rotate" shortcut="V" active={s.tool === 'select' && s.gizmo === 'select'} onClick={() => s.set({tool: 'select', placing: null, gizmo: 'select'})}/>
         <IconButton icon={<SquareDashed size={15}/>} label="Draw room (drag inside a building)" shortcut="B" active={s.tool === 'room'} onClick={() => s.set({tool: 'room', placing: null, selection: [], level: Math.max(0, s.level)})}/>
         <IconButton icon={<PencilRuler size={15}/>} label="Draw wall" shortcut="L" active={s.tool === 'wall'} onClick={() => s.set({tool: 'wall', placing: null, selection: [], level: Math.max(0, s.level)})}/>
         <span className="sd-tb-sep"/>
-        <IconButton icon={<Move3d size={15}/>} label="Move" shortcut="G" active={s.gizmo === 'translate'} onClick={() => s.set({gizmo: 'translate'})}/>
-        <IconButton icon={<RotateCw size={15}/>} label="Rotate" shortcut="R" active={s.gizmo === 'rotate'} onClick={() => s.set({gizmo: 'rotate'})}/>
-        <IconButton icon={<Scaling size={15}/>} label="Resize" shortcut="S" active={s.gizmo === 'scale'} onClick={() => s.set({gizmo: 'scale'})}/>
+        <IconButton icon={<Move3d size={15}/>} label="Move along X / Y / Z arrows" shortcut="G" active={s.gizmo === 'translate'} onClick={() => s.set({gizmo: 'translate', tool: 'select', placing: null})}/>
+        <IconButton icon={<RotateCw size={15}/>} label="Rotate with the ring" shortcut="R" active={s.gizmo === 'rotate'} onClick={() => s.set({gizmo: 'rotate', tool: 'select', placing: null})}/>
+        <IconButton icon={<Scaling size={15}/>} label="Resize with handles" shortcut="S" active={s.gizmo === 'scale'} onClick={() => s.set({gizmo: 'scale', tool: 'select', placing: null})}/>
       </div>}
       <div className="sd-tb-group">
         <div className="sd-segment" role="group" aria-label="2D or 3D">
           <button type="button" className={s.view === '2d' ? 'is-active' : ''} onClick={() => s.set({view: '2d', walk: false, presetNonce: Date.now()})}>2D</button>
           <button type="button" className={s.view === '3d' ? 'is-active' : ''} onClick={() => s.set({view: '3d', presetNonce: Date.now(), preset: 'perspective'})}>3D</button>
         </div>
-        <label className="sd-floor-select" title="Floor"><Layers size={14}/>
-          <select value={s.level} onChange={e => s.set({level: Number(e.target.value), selection: []})} aria-label="Floor">
-            <option value={-1}>Whole campus</option>{levels.map(l => <option key={l} value={l}>{floorName(l)}</option>)}
-          </select></label>
         <Dropdown label="" title="Camera views and walkthrough" icon={<Camera size={14}/>}>
-          {(['perspective', 'top', 'front', 'side'] as ViewPreset[]).map(p => <button key={p} type="button" onClick={() => setPreset(p)}>{p[0].toUpperCase() + p.slice(1)} view</button>)}
+          {(['perspective', 'top', 'front', 'back', 'left', 'right'] as ViewPreset[]).map(p => <button key={p} type="button" onClick={() => setPreset(p)}>{p === 'perspective' ? '3D perspective' : p[0].toUpperCase() + p.slice(1)} view</button>)}
           <button type="button" onClick={() => s.set({walk: true, view: '3d'})}><Footprints size={13}/> First-person walkthrough</button>
         </Dropdown>
-        {!sim && <>
-          <IconButton icon={<Magnet size={15}/>} label={'Grid snapping ' + (s.snap ? 'on' : 'off')} active={s.snap} onClick={() => s.set({snap: !s.snap})}/>
-          <label className="sd-grid-select" title="Grid size"><Grid3x3 size={14}/><select value={s.grid} onChange={e => s.set({grid: Number(e.target.value)})} aria-label="Grid size">
-            {[0.1, 0.25, 0.5, 1, 2].map(g => <option key={g} value={g}>{g} m</option>)}</select></label>
-        </>}
+        <IconButton icon={<ZoomIn size={15}/>} label="Zoom in" shortcut="Mouse wheel" onClick={() => cameraApi.zoom(0.8)}/>
+        <IconButton icon={<ZoomOut size={15}/>} label="Zoom out" shortcut="Mouse wheel" onClick={() => cameraApi.zoom(1.25)}/>
+        <IconButton icon={<Home size={15}/>} label="Reset camera" shortcut="Home" onClick={resetCamera}/>
       </div>
       <span className="sd-spacer"/>
       <div className="sd-tb-group">
@@ -283,7 +274,9 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
     <div className="sd-body">
       {sim ? <SimulationSidebar schoolId={schoolId}/> : <AssetLibrary/>}
       <div className="sd-center">
-        <div className="sd-canvas" ref={canvasRef} onDragOver={e => { if (e.dataTransfer.types.includes('text/sd-asset')) e.preventDefault() }} onDrop={onDrop}>
+        <div className={'sd-canvas tool-' + s.tool + (s.dragging ? ' is-dragging' : '')} ref={canvasRef}
+          onPointerMove={e => { const p = groundFromScreen(e.clientX, e.clientY); useCursorPoint.getState().set(p ? p.x : null, p ? p.z : null) }}
+          onPointerLeave={() => useCursorPoint.getState().set(null, null)} onDragOver={e => { if (e.dataTransfer.types.includes('text/sd-asset')) e.preventDefault() }} onDrop={onDrop}>
           {loading ? <div className="sd-loading"><Loader2 size={22} className="sd-spin"/> Loading school design…</div> : <Viewport/>}
           {!loading && !s.walk && <LabelOverlay/>}
           <div className="sd-hud">
@@ -291,6 +284,9 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
             {s.tool === 'room' && <span className="is-hint">Drag inside a building to draw a room</span>}
             {s.tool === 'wall' && <span className="is-hint">Drag to draw a wall</span>}
             {s.tool === 'place' && s.placing && <span className="is-hint">Click to place · Shift keeps placing · Esc cancels</span>}
+            {s.tool === 'select' && !sim && !s.selection.length && <span>Click to select · drag to move · Ctrl+click adds · Alt+drag copies</span>}
+            {s.tool === 'select' && !sim && s.selection.length === 1 && (s.gizmo === 'scale' || s.gizmo === 'select') && <span className="is-hint">Drag to move · squares resize (Shift = keep shape) · blue knob rotates</span>}
+            {s.tool === 'select' && !sim && s.selection.length === 1 && s.gizmo === 'translate' && <span className="is-hint">Drag an arrow to move along one axis</span>}
             {s.selection.length === 1 && s.selection[0].kind !== 'building' && s.level < 0 && !sim && <span className="is-hint">Pick a floor to edit inside buildings</span>}
           </div>
           {s.walk && <div className={'sd-walk-overlay' + (locked ? ' is-locked' : '')}>
@@ -298,14 +294,17 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
             <p>W A S D or arrows to walk · mouse to look · Shift to run · walk onto stairs to change floor · Esc to exit</p>
             {!locked && <button type="button" className="sd-walk-exit" onClick={() => s.set({walk: false})}>Exit walkthrough</button>}
           </div>}
+          {!loading && !s.walk && <NavControls/>}
           {!loading && !sim && <Onboarding onSave={() => void save()}/>}
           {s.toast && <div className="sd-toast" role="status">{s.toast}<button type="button" onClick={() => s.set({toast: ''})} aria-label="Dismiss">×</button></div>}
         </div>
+        {!sim && <StatusBar/>}
         {!sim && <BottomPanel strengths={strengths}/>}
       </div>
       {sim ? <SimulationDetails/> : <Inspector standards={standards} strengths={strengths}/>}
     </div>
     <ContextMenu/>
+    <ConfirmDialog/>
     {versionsOpen && <VersionsDialog schoolId={schoolId} onClose={() => setVersionsOpen(false)} onRestore={(d, label) => {
       useDesign.getState().change(() => d); useDesign.getState().set({selection: [], level: -1}); setVersionsOpen(false)
       useDesign.getState().notify('Restored “' + label + '”. Press Save to keep it, or Undo to go back.')

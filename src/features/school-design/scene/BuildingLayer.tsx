@@ -6,6 +6,7 @@ import {useDesign} from '../store'
 import {repeated} from '../textures'
 import type {Building, Floor, Room, SchoolDesign, Side} from '../types'
 import {material} from './materials'
+import {pressEntity, requestMenu} from './drag'
 import {usePublishLabels, type Label} from './Labels'
 
 export interface Hole { u0: number; u1: number; v0: number; v1: number; kind: 'door' | 'window' | 'entrance' }
@@ -55,7 +56,7 @@ function Wall({rect, side, height, thickness, inset, elevation, holes, color, te
   const ox = a.x + normal[0] * inset, oz = a.z + normal[1] * inset
   const ghost = opacity < 1
   const map = texture && !ghost ? repeated(texture, length, height, 2) : undefined
-  return <group position={[ox, elevation, oz]} rotation={[0, angle, 0]} onClick={onClick} onContextMenu={onMenu}>
+  return <group position={[ox, elevation, oz]} rotation={[0, angle, 0]} onPointerDown={onClick} onContextMenu={onMenu}>
     {solids.map((s, i) => (
       <mesh key={i} position={[(s.u0 + s.u1) / 2, (s.v0 + s.v1) / 2, 0]} castShadow={!ghost} receiveShadow={!ghost} raycast={ghost ? () => null : undefined}>
         <boxGeometry args={[s.u1 - s.u0, s.v1 - s.v0, thickness]}/>
@@ -124,7 +125,7 @@ const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, r
   }), [b, floor])
   const slabMap = ghost ? undefined : repeated('concrete', b.width, b.depth, 3)
   return <group>
-    <mesh position={[b.x, elevation - 0.1, b.z]} receiveShadow={!ghost} castShadow={!ghost} onClick={ghost ? undefined : onBuilding} onContextMenu={ghost ? undefined : onBuildingMenu} raycast={ghost ? () => null : undefined}>
+    <mesh position={[b.x, elevation - 0.1, b.z]} receiveShadow={!ghost} castShadow={!ghost} onPointerDown={ghost ? undefined : onBuilding} onContextMenu={ghost ? undefined : onBuildingMenu} raycast={ghost ? () => null : undefined}>
       <boxGeometry args={[b.width, 0.2, b.depth]}/>
       {ghost ? <primitive object={material(b.color, 'matte', {opacity: 0.12})} attach="material"/> : <meshStandardMaterial map={slabMap} color={selected ? '#F6D9A8' : '#E4E0D6'} roughness={0.9}/>}
     </mesh>
@@ -134,7 +135,7 @@ const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, r
       const sel = selectedRoomIds.has(r.id)
       const roomWall = Math.min(wallH, floor.height - 0.25)
       return <group key={r.id}>
-        <mesh position={[r.x, elevation + 0.012, r.z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={e => onRoom(r, e)} onContextMenu={e => onRoomMenu(r, e)}>
+        <mesh position={[r.x, elevation + 0.012, r.z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onPointerDown={e => onRoom(r, e)} onContextMenu={e => onRoomMenu(r, e)}>
           <planeGeometry args={[r.width - 0.02, r.depth - 0.02]}/>
           <meshStandardMaterial map={repeated(r.floorMaterial === 'wood' ? 'wood' : r.floorMaterial === 'concrete' ? 'concrete' : 'tiles', r.width, r.depth, r.floorMaterial === 'wood' ? 2 : 1.2)} color={sel ? '#FCD9A0' : '#ffffff'} roughness={0.75}/>
         </mesh>
@@ -153,7 +154,7 @@ const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, r
 })
 
 function Roof({b, elevation, onClick, onMenu, selected}: {b: Building; elevation: number; onClick: (e: ThreeEvent<MouseEvent>) => void; onMenu: (e: ThreeEvent<MouseEvent>) => void; selected: boolean}) {
-  return <group onClick={onClick} onContextMenu={onMenu}>
+  return <group onPointerDown={onClick} onContextMenu={onMenu}>
     <mesh position={[b.x, elevation + 0.1, b.z]} castShadow receiveShadow><boxGeometry args={[b.width + 0.3, 0.2, b.depth + 0.3]}/>
       <meshStandardMaterial map={repeated('roof', b.width, b.depth, 4)} color={selected ? '#F3C784' : b.roofColor} roughness={0.95}/></mesh>
     {SIDES.map(side => {
@@ -204,10 +205,10 @@ export function BuildingLayer({walk}: {walk: boolean}) {
   usePublishLabels('buildings', labelList)
   return <group>{design.buildings.map(b => {
     const floors = sortedFloors(b)
-    const onBuilding = (e: ThreeEvent<MouseEvent>) => { if (!pickable) return; e.stopPropagation(); select({kind: 'building', id: b.id}, e.nativeEvent.shiftKey) }
-    const onBuildingMenu = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); e.nativeEvent.preventDefault(); select({kind: 'building', id: b.id}); setState({menu: {x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, target: {kind: 'building', id: b.id}}}) }
-    const onRoom = (r: Room, e: ThreeEvent<MouseEvent>) => { if (!pickable) return; e.stopPropagation(); select({kind: 'room', id: r.id}, e.nativeEvent.shiftKey) }
-    const onRoomMenu = (r: Room, e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); e.nativeEvent.preventDefault(); select({kind: 'room', id: r.id}); setState({menu: {x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, target: {kind: 'room', id: r.id}}}) }
+    const onBuilding = (e: ThreeEvent<MouseEvent>) => { if (!pickable) return; pressEntity({kind: 'building', id: b.id}, e) }
+    const onBuildingMenu = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); e.nativeEvent.preventDefault(); const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'building', id: b.id}); setState({menu: {x, y, target: {kind: 'building', id: b.id}}}) }) }
+    const onRoom = (r: Room, e: ThreeEvent<MouseEvent>) => { if (!pickable) return; pressEntity({kind: 'room', id: r.id}, e) }
+    const onRoomMenu = (r: Room, e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); e.nativeEvent.preventDefault(); const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'room', id: r.id}); setState({menu: {x, y, target: {kind: 'room', id: r.id}}}) }) }
     let y = 0
     const hasLevel = floors.some(f => f.level === level)
     const parts = floors.map(f => {
