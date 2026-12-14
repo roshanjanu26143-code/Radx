@@ -173,7 +173,7 @@
 .sd-empty.is-error{color:var(--ax-danger)}
 
 /* canvas overlays */
-.sd-hud{position:absolute;left:10px;top:10px;display:flex;gap:6px;pointer-events:none;flex-wrap:wrap}
+.sd-hud{position:absolute;left:10px;top:10px;max-width:calc(100% - 330px);display:flex;gap:6px;pointer-events:none;flex-wrap:wrap}
 .sd-hud span{display:inline-flex;align-items:center;gap:5px;background:rgba(24,27,31,.72);color:#fff;padding:4px 9px;border-radius:20px;font-size:11px;font-weight:600}
 .sd-hud span.is-hint{background:rgba(217,119,6,.92)}
 .sd-toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:min(640px,90%);background:var(--ax-text);color:var(--ax-surface);padding:8px 34px 8px 12px;border-radius:9px;font-size:12px;line-height:1.4;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:30}
@@ -257,3 +257,33 @@
 .sd-dropdown .sd-tb-btn span:empty{display:none}
 @media(max-width:1500px){.sd-save-state{max-width:86px;overflow:hidden;text-overflow:ellipsis}}
 .sd-table td,.sd-table th{color:var(--ax-text)}.sd-table th{color:var(--ax-muted)}
+
+/* ---- canvas chrome: camera controls, status bar, confirm dialog, cursors ---- */
+.sd-nav{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:20}
+.sd-nav-views,.sd-nav-pad{display:flex;gap:2px;background:color-mix(in srgb,var(--ax-surface) 92%,transparent);border:1px solid var(--ax-border);border-radius:9px;padding:3px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.sd-nav-views button{border:0;background:transparent;color:var(--ax-text);font-size:11px;font-weight:600;padding:4px 7px;border-radius:6px;cursor:pointer}
+.sd-nav-pad button{border:0;background:transparent;color:var(--ax-text);width:26px;height:26px;display:grid;place-items:center;border-radius:6px;cursor:pointer}
+.sd-nav-views button:hover,.sd-nav-pad button:hover{background:var(--ax-surface-2,rgba(0,0,0,.06))}
+.sd-nav-views button.is-active{background:var(--ax-accent);color:#fff}
+.sd-nav-help{margin:0;font-size:10.5px;color:#fff;background:rgba(24,27,31,.6);padding:2px 8px;border-radius:12px;pointer-events:none}
+.sd-statusbar{display:flex;align-items:center;gap:6px;padding:4px 10px;border-top:1px solid var(--ax-border);background:var(--ax-surface);font-size:11.5px;color:var(--ax-text);flex-wrap:wrap;min-height:32px}
+.sd-statusbar label{display:inline-flex;align-items:center;gap:4px;color:var(--ax-muted)}
+.sd-statusbar select{font-size:11.5px;padding:2px 4px;border:1px solid var(--ax-border);border-radius:6px;background:var(--ax-surface);color:var(--ax-text)}
+.sd-statusbar button{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:3px 8px;border:1px solid var(--ax-border);border-radius:6px;background:var(--ax-surface);color:var(--ax-muted);cursor:pointer}
+.sd-statusbar button.is-on{background:color-mix(in srgb,var(--ax-accent) 16%,transparent);border-color:var(--ax-accent);color:var(--ax-text)}
+.sd-sb-sep{width:1px;height:18px;background:var(--ax-border);margin:0 4px}
+.sd-sb-info{display:inline-flex;align-items:center;gap:4px;color:var(--ax-muted)}
+.sd-sb-coords{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--ax-text);min-width:150px;text-align:right}
+.sd-confirm{max-width:420px}
+.sd-confirm h3{margin:0 0 6px;font-size:15px}
+.sd-confirm p{margin:0 0 14px;font-size:13px;line-height:1.45;color:var(--ax-muted)}
+.sd-confirm-actions{display:flex;justify-content:flex-end;gap:8px}
+.sd-confirm-actions button{padding:6px 14px;border-radius:7px;border:1px solid var(--ax-border);background:var(--ax-surface);color:var(--ax-text);font-weight:600;cursor:pointer}
+.sd-confirm-actions button.is-danger{background:#DC2626;border-color:#DC2626;color:#fff}
+.sd-canvas canvas{cursor:default}
+.sd-canvas.tool-room canvas,.sd-canvas.tool-wall canvas{cursor:crosshair}
+.sd-canvas.tool-place canvas{cursor:copy}
+.sd-canvas.is-dragging canvas{cursor:grabbing}
+.sd-prop-toggles{display:flex;gap:6px;margin-top:6px}
+.sd-prop-toggles button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 8px;border:1px solid var(--ax-border);border-radius:7px;background:var(--ax-surface);color:var(--ax-text);font-size:12px;cursor:pointer}
+.sd-prop-toggles button.is-on{border-color:var(--ax-accent);background:color-mix(in srgb,var(--ax-accent) 14%,transparent)}

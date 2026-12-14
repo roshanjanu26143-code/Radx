@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Copy, Crosshair, Footprints, Group, LayoutTemplate, Plus, RotateCw, Rows3, Trash2, Ungroup, Wand2} from 'lucide-react'
+import {AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Copy, Crosshair, Eye, EyeOff, Footprints, Lock, Unlock, Group, LayoutTemplate, Plus, RotateCw, Rows3, Trash2, Ungroup, Wand2} from 'lucide-react'
 import {addFloor, alignObjects, applyTemplate, arrangeRows, autoBenches, deleteEntities, duplicateBuilding, duplicateFloor, duplicateObjects, duplicateRoom, furnishRoom, removeTopFloor, rotateBuilding90, saveTemplate, updateTemplateFromRoom} from '../actions'
 import {assetOf, isSeatingBench} from '../assets'
 import {roomCapacity, roomBenchesOf} from '../examSync'
@@ -8,6 +8,7 @@ import {useDesign} from '../store'
 import type {Building, DesignObject, Room, Side, WingSide} from '../types'
 import {validRoomNumber} from '../validation'
 import {ColorField, IconButton, NumField, Section, SelectField, TextField} from './fields'
+import {deleteSelection} from './commands'
 
 export interface StandardOption { name: string; sections: string[] }
 
@@ -99,7 +100,7 @@ function BuildingInspector({b}: {b: Building}) {
       <button type="button" onClick={() => focusOn(b.x, b.z, 0, Math.max(b.width, b.depth))}><Crosshair size={13}/> Focus</button>
       <button type="button" onClick={() => change(d => rotateBuilding90(d, b.id))}><RotateCw size={13}/> Rotate 90°</button>
       <button type="button" onClick={() => { let res: ReturnType<typeof duplicateBuilding> = ''; change(d => { res = duplicateBuilding(d, b.id) }); if (typeof res === 'string') notify(res); else select(res) }}><Copy size={13}/> Duplicate building</button>
-      <button type="button" className="is-danger" onClick={() => { if (!window.confirm('Delete ' + b.name + ' with all its floors, rooms and furniture from the design? Exam records are not deleted.')) return; let msg = ''; change(d => { msg = deleteEntities(d, [{kind: 'building', id: b.id}]) }); select(null); notify(msg || b.name + ' deleted.') }}><Trash2 size={13}/> Delete</button>
+      <button type="button" className="is-danger" onClick={() => deleteSelection([{kind: 'building', id: b.id}])}><Trash2 size={13}/> Delete</button>
     </div>
   </>
 }
@@ -195,10 +196,13 @@ function RoomInspector({r, standards, strengths}: {r: Room; standards: StandardO
       <button type="button" onClick={() => { set({level: lvl}); focusOn(r.x, r.z, floorElevation(b, r.floorId), Math.max(r.width, r.depth)) }}><Crosshair size={13}/> Focus</button>
       <button type="button" onClick={() => { set({level: lvl, walk: true}) }}><Footprints size={13}/> Walk in</button>
       <button type="button" onClick={() => { let res: ReturnType<typeof duplicateRoom> = ''; change(d => { res = duplicateRoom(d, r.id, lvl) }); if (typeof res === 'string') notify(res); else select(res) }}><Copy size={13}/> Duplicate</button>
-      <button type="button" className="is-danger" onClick={() => { if (!window.confirm('Delete ' + code + ' and its furniture from the design?')) return; let msg = ''; change(d => { msg = deleteEntities(d, [{kind: 'room', id: r.id}]) }); select(null); notify(msg || code + ' deleted.') }}><Trash2 size={13}/> Delete</button>
+      <button type="button" className="is-danger" onClick={() => deleteSelection([{kind: 'room', id: r.id}])}><Trash2 size={13}/> Delete</button>
     </div>
   </>
 }
+
+const FINISHES = [{value: 'matte', label: 'Matte paint'}, {value: 'wood', label: 'Wood'}, {value: 'metal', label: 'Metal'}, {value: 'plastic', label: 'Plastic'}, {value: 'glass', label: 'Glass'}, {value: 'fabric', label: 'Fabric'}]
+const TEXTURES = [{value: 'wood', label: 'Wood grain'}, {value: 'concrete', label: 'Concrete'}, {value: 'brick', label: 'Brick'}, {value: 'tiles', label: 'Tiles'}, {value: 'plaster', label: 'Plaster'}]
 
 function ObjectInspector({o}: {o: DesignObject}) {
   const design = useDesign(s => s.design)
@@ -219,18 +223,25 @@ function ObjectInspector({o}: {o: DesignObject}) {
     <Section title={a.label} actions={<span className="sd-badge">{a.category}</span>}>
       <TextField label="Object name" value={o.name} onChange={v => upd(x => { x.name = v.trim() || x.name })}/>
       <div className="sd-grid3">
-        <NumField label="X" unit="m" value={o.x} step={0.1} onChange={v => upd(x => { x.x = v }, true)}/>
-        <NumField label="Y" unit="m" value={o.y} step={0.05} min={0} max={20} title="Height above the floor" onChange={v => upd(x => { x.y = v })}/>
-        <NumField label="Z" unit="m" value={o.z} step={0.1} onChange={v => upd(x => { x.z = v }, true)}/>
-        <NumField label="Width" unit="m" value={o.width} min={0.05} max={200} step={0.05} onChange={v => upd(x => { x.width = v })}/>
-        <NumField label="Height" unit="m" value={o.height} min={0.02} max={60} step={0.05} onChange={v => upd(x => { x.height = v })}/>
-        <NumField label="Depth" unit="m" value={o.depth} min={0.02} max={200} step={0.05} onChange={v => upd(x => { x.depth = v })}/>
+        <NumField disabled={!!o.locked} label="X" unit="m" value={o.x} step={0.1} onChange={v => upd(x => { x.x = v }, true)}/>
+        <NumField disabled={!!o.locked} label="Y" unit="m" value={o.y} step={0.05} min={0} max={20} title="Height above the floor" onChange={v => upd(x => { x.y = v })}/>
+        <NumField disabled={!!o.locked} label="Z" unit="m" value={o.z} step={0.1} onChange={v => upd(x => { x.z = v }, true)}/>
+        <NumField disabled={!!o.locked} label="Width" unit="m" value={o.width} min={0.05} max={200} step={0.05} onChange={v => upd(x => { x.width = v })}/>
+        <NumField disabled={!!o.locked} label="Height" unit="m" value={o.height} min={0.02} max={60} step={0.05} onChange={v => upd(x => { x.height = v })}/>
+        <NumField disabled={!!o.locked} label="Depth" unit="m" value={o.depth} min={0.02} max={200} step={0.05} onChange={v => upd(x => { x.depth = v })}/>
       </div>
       <div className="sd-grid2">
-        <NumField label="Rotation" unit="°" value={o.rotation} step={15} onChange={v => upd(x => { x.rotation = ((v % 360) + 360) % 360 })}/>
-        <NumField label="Scale" unit="×" value={1} step={0.1} min={0.1} max={10} title="Scales width, height and depth together" onChange={v => upd(x => { x.width *= v; x.height *= v; x.depth *= v })}/>
+        <NumField disabled={!!o.locked} label="Rotation" unit="°" value={o.rotation} step={15} onChange={v => upd(x => { x.rotation = ((v % 360) + 360) % 360 })}/>
+        <NumField disabled={!!o.locked} label="Scale" unit="×" value={1} step={0.1} min={0.1} max={10} title="Scales width, height and depth together" onChange={v => upd(x => { x.width *= v; x.height *= v; x.depth *= v })}/>
         <ColorField label="Colour" value={o.color ?? a.color} onChange={v => upd(x => { x.color = v })}/>
-        <label className="sd-field"><span>Material</span><input value={mainFinish[0].toUpperCase() + mainFinish.slice(1)} disabled/></label>
+        <SelectField label="Material" value={(o.finish ?? '') as string} options={[{value: '', label: 'Default (' + mainFinish + ')'}, ...FINISHES]}
+          onChange={v => upd(x => { x.finish = (v || undefined) as DesignObject['finish'] })}/>
+        <SelectField label="Texture" value={(o.texture ?? '') as string} options={[{value: '', label: 'None'}, ...TEXTURES]}
+          onChange={v => upd(x => { x.texture = (v || undefined) as DesignObject['texture'] })}/>
+      </div>
+      <div className="sd-prop-toggles">
+        <button type="button" className={o.hidden ? '' : 'is-on'} onClick={() => upd(x => { x.hidden = !x.hidden || undefined })} title="Show or hide this object in the scene">{o.hidden ? <EyeOff size={13}/> : <Eye size={13}/>} {o.hidden ? 'Hidden' : 'Visible'}</button>
+        <button type="button" className={o.locked ? 'is-on' : ''} onClick={() => upd(x => { x.locked = !x.locked || undefined })} title="Locked objects cannot be moved, resized or deleted">{o.locked ? <Lock size={13}/> : <Unlock size={13}/>} {o.locked ? 'Locked' : 'Unlocked'}</button>
       </div>
       {isSeatingBench(o.asset) && o.asset !== 'desk_single' && <SelectField label="Seats on bench" value={String(o.seats ?? 2) as '2' | '3'} options={[{value: '2', label: 'Two-seat'}, {value: '3', label: 'Three-seat'}]}
         onChange={v => upd(x => { x.seats = Number(v); x.asset = v === '3' ? 'bench3' : 'bench2'; x.width = assetOf(x.asset).w })}/>}
@@ -239,9 +250,9 @@ function ObjectInspector({o}: {o: DesignObject}) {
       <p className="sd-hint">{b ? b.name + ' · ' + (floor?.name ?? '') : 'Campus grounds'}{room ? ' · ' + roomCode(design, room) : ''}{o.benchNumber ? ' · Bench ' + o.benchNumber : ''}{o.groupId ? ' · grouped' : ''}</p>
     </Section>
     <div className="sd-actions sd-actions-main">
-      <button type="button" onClick={() => upd(x => { x.rotation = (x.rotation + 90) % 360 })}><RotateCw size={13}/> Rotate 90°</button>
+      <button type="button" disabled={!!o.locked} onClick={() => upd(x => { x.rotation = (x.rotation + 90) % 360 })}><RotateCw size={13}/> Rotate 90°</button>
       <button type="button" onClick={() => { let sel: ReturnType<typeof duplicateObjects> = []; change(d => { sel = duplicateObjects(d, [o], 0.6, 0.6, Math.max(0, level)) }); useDesign.getState().set({selection: sel}) }}><Copy size={13}/> Duplicate</button>
-      <button type="button" className="is-danger" onClick={() => { change(d => { deleteEntities(d, [{kind: 'object', id: o.id}]) }); select(null); notify(o.name + ' deleted.') }}><Trash2 size={13}/> Delete</button>
+      <button type="button" className="is-danger" disabled={!!o.locked} title={o.locked ? 'Unlock to delete' : 'Delete (Delete key)'} onClick={() => deleteSelection([{kind: 'object', id: o.id}])}><Trash2 size={13}/> Delete</button>
     </div>
   </>
 }
@@ -280,7 +291,7 @@ function MultiInspector() {
       {ids.length > 1 && <button type="button" onClick={() => { change(d => { const g = 'grp-' + Date.now().toString(36); d.objects.forEach(o => { if (ids.includes(o.id)) o.groupId = g }) }); notify(ids.length + ' objects grouped.') }}><Group size={13}/> Group</button>}
       {grouped.length > 0 && <button type="button" onClick={() => { change(d => { d.objects.forEach(o => { if (ids.includes(o.id)) o.groupId = undefined }) }); notify('Ungrouped.') }}><Ungroup size={13}/> Ungroup</button>}
       <button type="button" onClick={() => { const objs = design.objects.filter(o => ids.includes(o.id)); let sel: ReturnType<typeof duplicateObjects> = []; change(d => { sel = duplicateObjects(d, objs, 1, 1, Math.max(0, useDesign.getState().level)) }); useDesign.getState().set({selection: sel}) }}><Copy size={13}/> Duplicate</button>
-      <button type="button" className="is-danger" onClick={() => { if (!window.confirm('Delete ' + selection.length + ' selected items from the design?')) return; let msg = ''; change(d => { msg = deleteEntities(d, selection) }); select(null); notify(msg || 'Deleted.') }}><Trash2 size={13}/> Delete</button>
+      <button type="button" className="is-danger" onClick={() => deleteSelection()}><Trash2 size={13}/> Delete</button>
     </div>
   </>
 }

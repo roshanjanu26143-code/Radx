@@ -1,5 +1,6 @@
 import {BoxGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Euler, Matrix4, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3, type BufferGeometry} from 'three'
 import type {Finish, Part, Shape} from '../assets'
+import {texture, type TextureKind} from '../textures'
 
 // Shared geometry and material caches: thousands of objects reuse a handful of GPU resources.
 const geometries: Record<Shape, BufferGeometry> = {
@@ -11,8 +12,8 @@ const geometries: Record<Shape, BufferGeometry> = {
 export const geometryOf = (s: Shape) => geometries[s]
 
 const materials = new Map<string, MeshStandardMaterial>()
-export function material(color: string, finish: Finish = 'matte', opts: {opacity?: number} = {}): MeshStandardMaterial {
-  const key = color + '|' + finish + '|' + (opts.opacity ?? 1)
+export function material(color: string, finish: Finish | 'plastic' = 'matte', opts: {opacity?: number; map?: TextureKind} = {}): MeshStandardMaterial {
+  const key = color + '|' + finish + '|' + (opts.opacity ?? 1) + '|' + (opts.map ?? '')
   const hit = materials.get(key)
   if (hit) return hit
   const m = new MeshStandardMaterial({color: new Color(color)})
@@ -22,10 +23,12 @@ export function material(color: string, finish: Finish = 'matte', opts: {opacity
     case 'glass': m.roughness = 0.08; m.metalness = 0.1; m.transparent = true; m.opacity = 0.42; m.depthWrite = false; break
     case 'emissive': m.emissive = new Color(color); m.emissiveIntensity = 0.75; m.roughness = 0.4; break
     case 'fabric': m.roughness = 0.95; break
+    case 'plastic': m.roughness = 0.38; m.metalness = 0; break
     default: m.roughness = 0.82
   }
   if (opts.opacity !== undefined && opts.opacity < 1) { m.transparent = true; m.opacity = opts.opacity; m.depthWrite = false }
   if (finish === 'glass') m.side = DoubleSide
+  if (opts.map) m.map = texture(opts.map)
   materials.set(key, m)
   return m
 }

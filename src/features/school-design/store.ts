@@ -7,6 +7,16 @@ const HISTORY_LIMIT = 80
 export type SaveState = 'idle' | 'saving' | 'saved' | 'local' | 'error'
 export type AppMode = 'design' | 'simulation'
 
+/** Live feedback while dragging: guide lines, measurement labels and collisions (world metres). */
+export interface DragInfo {
+  y: number
+  guides: {x1: number; z1: number; x2: number; z2: number; kind?: 'align' | 'distance'}[]
+  labels: {x: number; z: number; text: string}[]
+  collision?: string
+}
+
+export interface ConfirmState { title: string; message: string; confirmLabel: string; onConfirm: () => void }
+
 export interface ContextMenuState { x: number; y: number; target: Selection }
 
 interface DesignState {
@@ -38,6 +48,14 @@ interface DesignState {
   lastSavedAt: string | null
   focus: {x: number; z: number; y: number; size: number; nonce: number} | null
   dragging: boolean
+  dragInfo: DragInfo | null
+  /** snap doors/windows to walls, align with neighbours, keep furniture inside rooms */
+  smartSnap: boolean
+  /** block moves that make furniture overlap */
+  collisions: boolean
+  /** rotation snapping step in degrees (0 = free) */
+  rotSnap: number
+  confirm: ConfirmState | null
 
   load: (design: SchoolDesign) => void
   /** apply a change and record it for undo */
@@ -50,6 +68,7 @@ interface DesignState {
   select: (s: Selection | null, additive?: boolean) => void
   notify: (message: string) => void
   focusOn: (x: number, z: number, y: number, size: number) => void
+  askConfirm: (message: string, onConfirm: () => void, opts?: {title?: string; confirmLabel?: string}) => void
 }
 
 export const useDesign = create<DesignState>((set, get) => ({
@@ -65,7 +84,7 @@ export const useDesign = create<DesignState>((set, get) => ({
   preset: 'perspective',
   presetNonce: 0,
   walk: false,
-  gizmo: 'translate',
+  gizmo: 'select',
   snap: true,
   grid: 0.5,
   ghost: true,
@@ -79,6 +98,11 @@ export const useDesign = create<DesignState>((set, get) => ({
   lastSavedAt: null,
   focus: null,
   dragging: false,
+  dragInfo: null,
+  smartSnap: true,
+  collisions: true,
+  rotSnap: 15,
+  confirm: null,
 
   load: design => set({design, past: [], future: [], selection: [], revision: 0}),
   change: (fn, opts) => {
@@ -124,4 +148,5 @@ export const useDesign = create<DesignState>((set, get) => ({
   },
   notify: message => set({toast: message}),
   focusOn: (x, z, y, size) => set({focus: {x, z, y, size, nonce: Date.now()}}),
+  askConfirm: (message, onConfirm, opts) => set({confirm: {message, onConfirm, title: opts?.title ?? 'Please confirm', confirmLabel: opts?.confirmLabel ?? 'Delete'}}),
 }))

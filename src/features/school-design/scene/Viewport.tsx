@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef} from 'react'
 import {Canvas, useThree} from '@react-three/fiber'
-import {Grid, OrbitControls, OrthographicCamera, PerspectiveCamera, Sky} from '@react-three/drei'
-import {MOUSE, Vector3} from 'three'
+import {Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, PerspectiveCamera, Sky} from '@react-three/drei'
+import {MOUSE, Spherical, Vector3} from 'three'
 import type {OrbitControls as OrbitControlsImpl} from 'three-stdlib'
 import {levelOf} from '../geometry'
 import {useDesign} from '../store'
@@ -12,6 +12,7 @@ import {ObjectsLayer, SelectionOutline, placedObjects} from './ObjectsLayer'
 import {SimulationLayer} from './SimulationLayer'
 import {Walkthrough} from './Walkthrough'
 import {LabelBridge} from './Labels'
+import {DragGuides, ResizeHandles} from './Handles'
 
 function Ground() {
   const campus = useDesign(s => s.design.campus)
@@ -27,6 +28,9 @@ function Ground() {
   </group>
 }
 
+/** Camera commands for the on-screen navigation buttons. */
+export const cameraApi: {zoom: (f: number) => void; orbit: (azimuth: number, polar: number) => void} = {zoom: () => {}, orbit: () => {}}
+
 function CameraRig() {
   const controls = useRef<OrbitControlsImpl>(null)
   const {camera, invalidate, size} = useThree()
@@ -34,7 +38,6 @@ function CameraRig() {
   const preset = useDesign(s => s.preset)
   const presetNonce = useDesign(s => s.presetNonce)
   const focus = useDesign(s => s.focus)
-  const tool = useDesign(s => s.tool)
   const dragging = useDesign(s => s.dragging)
   const campus = useDesign(s => s.design.campus)
   useEffect(() => {
@@ -48,9 +51,12 @@ function CameraRig() {
       span = Math.max(40, (maxX - minX) * 2.2, (maxZ - minZ) * 2.2)
     } else c.target.set(0, 0, 0)
     const t = c.target.clone()
+    const far = span * 0.7, up = Math.max(8, span * 0.12)
     const p = preset === 'top' || view === '2d' ? new Vector3(t.x, t.y + span * 0.9, t.z + 0.01)
-      : preset === 'front' ? new Vector3(t.x, t.y + 10, t.z + span * 0.7)
-      : preset === 'side' ? new Vector3(t.x + span * 0.7, t.y + 10, t.z)
+      : preset === 'front' ? new Vector3(t.x, t.y + up, t.z + far)
+      : preset === 'back' ? new Vector3(t.x, t.y + up, t.z - far)
+      : preset === 'right' || preset === 'side' ? new Vector3(t.x + far, t.y + up, t.z)
+      : preset === 'left' ? new Vector3(t.x - far, t.y + up, t.z)
       : new Vector3(t.x + span * 0.42, t.y + span * 0.38, t.z + span * 0.52)
     camera.position.copy(p)
     if ('zoom' in camera && view === '2d') { (camera as {zoom: number}).zoom = Math.max(1, Math.min(size.width, size.height) / span); camera.updateProjectionMatrix() }
@@ -64,14 +70,33 @@ function CameraRig() {
     else camera.position.copy(c.target.clone().add(dir.multiplyScalar(Math.max(8, focus.size * 1.6))))
     c.update(); invalidate()
   }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
-  const drawing = tool !== 'select'
+  useEffect(() => {
+    cameraApi.zoom = f => {
+      const c = controls.current; if (!c) return
+      if ('isOrthographicCamera' in camera && camera.isOrthographicCamera) { (camera as unknown as {zoom: number}).zoom = Math.min(400, Math.max(0.5, (camera as unknown as {zoom: number}).zoom / f)); camera.updateProjectionMatrix() }
+      else { const off = camera.position.clone().sub(c.target); off.setLength(Math.min(600, Math.max(2, off.length() * f))); camera.position.copy(c.target).add(off) }
+      c.update(); invalidate()
+    }
+    cameraApi.orbit = (az, polar) => {
+      const c = controls.current; if (!c) return
+      const off = camera.position.clone().sub(c.target)
+      const sph = new Spherical().setFromVector3(off)
+      sph.theta += az
+      sph.phi = Math.min(Math.PI * 0.495, Math.max(0.05, sph.phi + polar))
+      off.setFromSpherical(sph)
+      camera.position.copy(c.target).add(off)
+      c.update(); invalidate()
+    }
+  }, [camera, invalidate])
+  // left button belongs to selection and dragging; right orbits (pans in 2D), middle pans, wheel zooms
+  const none = -1 as unknown as MOUSE
   return <>
     {view === '2d'
       ? <OrthographicCamera makeDefault position={[0, 200, 0.01]} zoom={6} near={0.1} far={2000}/>
       : <PerspectiveCamera makeDefault position={[60, 55, 75]} fov={42} near={0.1} far={3000}/>}
     <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} enabled={!dragging} enableRotate={view === '3d'}
       maxPolarAngle={Math.PI * 0.495} minDistance={2} maxDistance={600} screenSpacePanning={view === '2d'}
-      mouseButtons={{LEFT: drawing ? (undefined as unknown as MOUSE) : view === '2d' ? MOUSE.PAN : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN}}/>
+      mouseButtons={{LEFT: none, MIDDLE: MOUSE.PAN, RIGHT: view === '2d' ? MOUSE.PAN : MOUSE.ROTATE}} zoomToCursor/>
   </>
 }
 
@@ -79,11 +104,17 @@ function Lights() {
   const campus = useDesign(s => s.design.campus)
   const half = Math.max(campus.width, campus.depth) * 0.6
   return <>
-    <hemisphereLight args={['#EAF4FF', '#8C7B5E', 0.75]}/>
-    <ambientLight intensity={0.25}/>
-    <directionalLight position={[half * 0.6, half * 0.9, half * 0.45]} intensity={2.1} castShadow
-      shadow-mapSize-width={2048} shadow-mapSize-height={2048} shadow-bias={-0.0004}
+    <hemisphereLight args={['#EAF4FF', '#8C7B5E', 0.55]}/>
+    <ambientLight intensity={0.15}/>
+    <directionalLight position={[half * 0.6, half * 0.9, half * 0.45]} intensity={2.4} color="#FFF4E0" castShadow
+      shadow-mapSize-width={4096} shadow-mapSize-height={4096} shadow-bias={-0.0003} shadow-normalBias={0.03} shadow-radius={3}
       shadow-camera-left={-half} shadow-camera-right={half} shadow-camera-top={half} shadow-camera-bottom={-half} shadow-camera-far={half * 4}/>
+    {/* image-based light built in the scene (no download): soft sky dome + sun card, for believable metal / glass / paint */}
+    <Environment resolution={128} frames={1}>
+      <Lightformer form="rect" intensity={1.6} color="#DCEBFF" scale={[60, 60, 1]} position={[0, 40, 0]} rotation={[Math.PI / 2, 0, 0]}/>
+      <Lightformer form="rect" intensity={0.8} color="#FFF1DA" scale={[40, 12, 1]} position={[30, 10, 20]} target={[0, 0, 0]}/>
+      <Lightformer form="rect" intensity={0.35} color="#B9C7B0" scale={[80, 8, 1]} position={[-30, 2, -30]} target={[0, 0, 0]}/>
+    </Environment>
   </>
 }
 
@@ -97,6 +128,7 @@ function Scene() {
   const view = useDesign(s => s.view)
   const cutaway = useDesign(s => s.cutaway)
   const visible = useMemo(() => placedObjects(design, o => {
+    if (o.hidden) return false
     if (!o.buildingId) return true
     if (walk) return true
     const l = levelOf(design, o)
@@ -133,7 +165,7 @@ function Scene() {
     <ObjectsLayer items={visible}/>
     <SelectionOutline items={selected}/>
     {mode === 'simulation' && <SimulationLayer/>}
-    {!walk && mode === 'design' && <><WorkPlane/><Gizmo/></>}
+    {!walk && mode === 'design' && <><WorkPlane/><Gizmo/><ResizeHandles/><DragGuides/></>}
     {walk ? <Walkthrough start={start}/> : <CameraRig/>}
     <GroundBridge/>
     <LabelBridge/>
@@ -144,7 +176,7 @@ export default function Viewport() {
   const walk = useDesign(s => s.walk)
   const set = useDesign(s => s.set)
   return <Canvas shadows dpr={[1, 1.75]} frameloop={walk ? 'always' : 'demand'} gl={{antialias: true, preserveDrawingBuffer: true}}
-    onPointerMissed={e => { if (e.button === 0 && useDesign.getState().tool === 'select') set({selection: [], menu: null}) }}
+    onPointerMissed={e => { const st = useDesign.getState(); if (e.button === 0 && st.tool === 'select' && !st.dragging && !(e.ctrlKey || e.shiftKey || e.metaKey)) set({selection: [], menu: null}) }}
     onContextMenu={e => e.preventDefault()}>
     <Scene/>
   </Canvas>
