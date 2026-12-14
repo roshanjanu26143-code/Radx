@@ -1652,3 +1652,24 @@ button:focus-visible,a:focus-visible,[role="button"]:focus-visible{outline:3px s
  .workspace-panel :is(button.primary-action,button[type=submit],.primary-action){width:100%;justify-content:center}
 }
 @media(prefers-reduced-motion:reduce){.workspace-panel button,.workspace-panel input{transition:none!important}}
+
+/* Seat allotment: capacity summary, ineligible list and printable bench map */
+.seat-capacity-summary{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:12px;color:var(--muted)}
+.seat-capacity-summary b{color:var(--text,inherit)}
+.seat-capacity-summary.is-short{border-color:#f0b4a8;background:#fff5f2}
+.seat-capacity-warning{flex-basis:100%;color:#b42318;font-weight:600}
+.seat-ineligible h3{margin:0 0 4px}
+.seat-map{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:11px}
+.seat-map-board{margin:0 auto 12px;max-width:60%;padding:6px 10px;border-radius:6px;background:#315f53;color:#fff;font-size:11px;font-weight:700;text-align:center;letter-spacing:.04em;text-transform:uppercase}
+.seat-map-grid{display:grid;gap:10px}
+.seat-map-bench{border:1px solid #c9a27a;border-radius:8px;background:#fbf5ee;padding:6px}
+.seat-map-bench-no{display:block;margin-bottom:4px;font-size:10px;font-weight:700;color:#8a5a2b;text-transform:uppercase;letter-spacing:.04em}
+.seat-map-seats{display:flex;gap:4px}
+.seat-map-seat{flex:1;min-width:0;padding:4px 5px;border-radius:5px;background:#fff;border:1px solid #e6d6c4;font-size:10px;line-height:1.25}
+.seat-map-seat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.seat-map-seat small{display:block;color:var(--muted)}
+.seat-map-seat.is-empty{background:transparent;border-style:dashed;color:var(--muted)}
+[data-theme="dark"] .seat-map-bench{background:rgba(201,162,122,.12)}
+[data-theme="dark"] .seat-map-seat{background:transparent}
+[data-theme="dark"] .seat-capacity-summary.is-short{background:rgba(180,35,24,.12)}
+@media print{.seat-map{border-color:#999}.seat-map-bench,.seat-map-seat{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
