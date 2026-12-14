@@ -132,25 +132,25 @@ export default function AttendanceReports({ schoolId, userRole }: { schoolId: st
  return <section className="workspace-panel attendance-report">
   <style>{`
    .attendance-report .report-toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:18px 0}
-   .attendance-report .report-toolbar label{display:grid;gap:6px;color:#53635b;font-size:12px;font-weight:700}
-   .attendance-report .report-toolbar input,.attendance-report .report-toolbar select{min-height:42px;border:1px solid #dce7e0;border-radius:10px;padding:0 12px;background:#fff;color:#20352a}
+   .attendance-report .report-toolbar label{display:grid;gap:6px;color:var(--ax-text);font-size:12px;font-weight:700}
+   .attendance-report .report-toolbar input,.attendance-report .report-toolbar select{min-height:42px;border:1px solid var(--ax-border);border-radius:10px;padding:0 12px;background:var(--ax-surface);color:var(--ax-text)}
    .attendance-report .report-actions{display:flex;gap:8px;margin-left:auto}
-   .attendance-report .report-actions button,.attendance-report .report-select-button{border:1px solid #dce7e0;background:#fff;border-radius:10px;padding:10px 13px;color:#234333;font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+   .attendance-report .report-actions button,.attendance-report .report-select-button{border:1px solid var(--ax-border);background:var(--ax-surface);border-radius:10px;padding:10px 13px;color:var(--ax-text);font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
    .attendance-report .report-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:18px 0}
-   .attendance-report .report-stat{border:1px solid #e4ece7;border-radius:14px;padding:16px;background:#fff}
-   .attendance-report .report-stat span{display:flex;align-items:center;gap:7px;color:#68776f;font-size:12px;font-weight:700}
-   .attendance-report .report-stat strong{display:block;font-size:26px;color:#183d2b;margin-top:9px}
-   .attendance-report .report-stat small{color:#87938d}
-   .attendance-report .report-table-wrap{overflow:auto;border:1px solid #e5ece7;border-radius:12px}
+   .attendance-report .report-stat{border:1px solid var(--ax-border);border-radius:14px;padding:16px;background:var(--ax-surface)}
+   .attendance-report .report-stat span{display:flex;align-items:center;gap:7px;color:var(--ax-muted);font-size:12px;font-weight:700}
+   .attendance-report .report-stat strong{display:block;font-size:26px;color:var(--ax-text);margin-top:9px}
+   .attendance-report .report-stat small{color:var(--ax-muted)}
+   .attendance-report .report-table-wrap{overflow:auto;border:1px solid var(--ax-border);border-radius:12px}
    .attendance-report table{width:100%;border-collapse:collapse;min-width:620px}
-   .attendance-report th,.attendance-report td{padding:12px 14px;text-align:left;border-bottom:1px solid #edf1ee;font-size:13px}
-   .attendance-report th{background:#f7faf8;color:#66766d;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+   .attendance-report th,.attendance-report td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--ax-border);font-size:13px}
+   .attendance-report th{background:var(--ax-surface-soft);color:var(--ax-muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
    .attendance-report tbody tr:last-child td{border-bottom:0}
-   .attendance-report .report-row-button{border:0;background:transparent;color:#24734a;font-weight:700;cursor:pointer;padding:0}
-   .attendance-report .status-present{color:#16834b;font-weight:800}.attendance-report .status-absent{color:#c34c4c;font-weight:800}
-   .attendance-report .report-empty{padding:30px;text-align:center;color:#748178}
+   .attendance-report .report-row-button{border:0;background:transparent;color:var(--ax-text);font-weight:700;cursor:pointer;padding:0}
+   .attendance-report .status-present{color:var(--ax-success);font-weight:800}.attendance-report .status-absent{color:var(--ax-danger);font-weight:800}
+   .attendance-report .report-empty{padding:30px;text-align:center;color:var(--ax-muted)}
    .attendance-report .report-detail{margin-top:22px}
-   .attendance-report .report-detail h3{margin:0 0 12px;color:#1c3829}
+   .attendance-report .report-detail h3{margin:0 0 12px;color:var(--ax-text)}
    @media(max-width:760px){.attendance-report .report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.attendance-report .report-actions{margin-left:0}}
   `}</style>
   <div className="workspace-heading"><div><span className="section-eyebrow">ATTENDANCE ANALYTICS</span><h2>Attendance Report</h2><p>{userRole === 'Teacher' ? 'Review submitted attendance for your assigned classes.' : 'Completed class QR attendance sessions are submitted here automatically. Review each standard, section and student register, then export the monthly report.'} Monthly totals update from saved attendance records.</p></div></div>
