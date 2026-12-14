@@ -111,7 +111,7 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
 
   return <div className="ax-settings">
     <header className="ax-settings-header">
-      <div><span className="section-eyebrow">{intro.eyebrow}</span><h2>{section}</h2><p>{intro.text}</p></div>
+      <div><span className="section-eyebrow">{intro.eyebrow}</span><p>{intro.text}</p></div>
       <span className="ax-admin-chip"><ShieldCheck size={14} /> Admin only · {tenant?.school_name || schoolName}</span>
     </header>
     {allNotices.length > 0 && <div className="ax-notices" role="status" aria-live="polite">

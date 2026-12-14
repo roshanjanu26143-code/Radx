@@ -84,11 +84,11 @@ export default function PlanSubscription({ schoolId, tenant, pushNotice }: Share
         <div className="ax-stat"><span>Plan status</span><b>{state.label}</b></div>
         <div className="ax-stat"><span>{state.isTrial ? 'Trial start date' : 'Subscription start'}</span><b>{formatDate(start)}</b></div>
         <div className="ax-stat"><span>{state.isTrial ? 'Trial expiry date' : 'Subscription expiry'}</span><b>{formatDate(state.end?.toISOString() || null)}</b></div>
-        <div className="ax-stat"><span>Remaining days</span><b>{state.daysLeft === null ? '—' : Math.max(0, state.daysLeft)}</b></div>
+        <div className="ax-stat"><span>Remaining</span><b>{!left ? '—' : state.expired ? '0 days' : `${left.d} day${left.d === 1 ? '' : 's'}`}</b>{left && !state.expired && <small>and {left.h} hr {left.m} min</small>}</div>
         <div className="ax-stat"><span>Exact {state.isTrial ? 'trial' : 'plan'} completion</span><b className="ax-small-b">{formatDate(state.end?.toISOString() || null, true)}</b></div>
         <div className="ax-stat"><span>Storage limit</span><b>{storageLimit ? formatBytes(storageLimit) : 'Not configured'}</b></div>
         <div className="ax-stat"><span>User limit</span><b>{plan?.user_limit ?? 'Not configured'}</b>{userCount !== null && <small>{userCount} role account{userCount === 1 ? '' : 's'} in use</small>}</div>
-        <div className="ax-stat"><span>Price</span><b>{formatInr(plan?.price_inr)}</b><small>{billingLabel(plan?.billing_period)}</small></div>
+        <div className="ax-stat"><span>Price</span><b>{plan?.price_inr == null ? (state.isTrial ? 'Free during trial' : 'Not published') : formatInr(plan.price_inr)}</b>{plan?.price_inr != null && <small>{billingLabel(plan.billing_period)}</small>}</div>
       </div>
       {!state.isTrial && tenant.plan_status === 'active' && <p className="ax-plan-line"><CheckCircle2 size={15} /> Active period {formatDate(tenant.subscription_started_at)} to {formatDate(tenant.subscription_ends_at)}. Renewal is confirmed by Acadamix billing.</p>}
       {tenant.plan_status === 'pending_payment' && <p className="ax-plan-line"><CalendarClock size={15} /> Plan selected on {formatDate(tenant.plan_selected_at)}. It activates after Acadamix confirms payment.</p>}
@@ -112,8 +112,8 @@ export default function PlanSubscription({ schoolId, tenant, pushNotice }: Share
       <h3>{state.expired ? 'Upgrade plans' : 'Available plans'}</h3>
       <div className="ax-plan-grid">{catalog.map(p => <div key={p.plan_code} className={'ax-plan-card' + (p.plan_code === tenant.plan_code ? ' current' : '')}>
         <b>{p.display_name}</b><p className="ax-muted">{p.description}</p>
-        <span>{formatInr(p.price_inr)} · {billingLabel(p.billing_period)}</span>
-        <small className="ax-muted">Storage {p.storage_limit_bytes ? formatBytes(p.storage_limit_bytes) : 'not configured'} · Users {p.user_limit ?? 'not configured'}</small>
+        <span className="ax-plan-price">{p.price_inr == null ? 'Pricing not published yet' : `${formatInr(p.price_inr)} · ${billingLabel(p.billing_period)}`}</span>
+        {(p.storage_limit_bytes || p.user_limit) && <small className="ax-muted">{p.storage_limit_bytes ? formatBytes(p.storage_limit_bytes) + ' storage' : ''}{p.storage_limit_bytes && p.user_limit ? ' · ' : ''}{p.user_limit ? p.user_limit + ' users' : ''}</small>}
         {p.plan_code === tenant.plan_code ? <span className="ax-chip">Current plan</span> : <button type="button" className="secondary-action ax-compact" disabled={!!pending} onClick={() => { setChoose(p); setConfirmed(false) }}>Request this plan</button>}
       </div>)}</div>
       {pending && <p className="ax-muted">Plan change request {pending.request_token} for {pending.requested_plan_code} is pending.</p>}

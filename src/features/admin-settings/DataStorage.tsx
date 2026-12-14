@@ -139,7 +139,7 @@ export default function DataStorage({ schoolId, tenant, pushNotice, onNavigate }
         <h3>Data backup</h3>
         <p className="ax-muted">Download a JSON copy of this school's records (people, academics, exams, fees, transport, attendance, design and settings). Passwords are never included.</p>
         <button type="button" className="secondary-action" disabled={!!backupBusy} onClick={downloadBackup}>{backupBusy ? <><Archive size={15} /> {backupBusy}</> : <><Download size={15} /> Download backup</>}</button>
-        <p className="ax-muted ax-small"><Database size={12} /> Database backups are also kept by the hosting provider. School data is never deleted automatically.</p>
+        <p className="ax-muted ax-small"><Database size={12} /> Uploaded files are not included in the JSON. School data is never deleted automatically.</p>
       </section>
     </div>
 
