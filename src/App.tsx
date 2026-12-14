@@ -29,6 +29,7 @@ const TransportManagement = lazy(() => import('./components/TransportManagement'
 const AnnouncementManagement = lazy(() => import('./components/AnnouncementManagement'))
 const CommunicationConnectors = lazy(() => import('./components/CommunicationConnectors'))
 const SchoolAIAssistant = lazy(() => import('./components/SchoolAIAssistant'))
+const AdminSettings = lazy(() => import('./features/admin-settings/AdminSettings'))
 
 type NavItem = { label: string; icon: typeof LayoutDashboard; children: string[] }
 const schoolNavigation: NavItem[] = [
@@ -40,7 +41,7 @@ const schoolNavigation: NavItem[] = [
  {label:'Finance',icon:Wallet,children:['Finance','Fees','Fees Structure','Pending Fees']},
  {label:'AI',icon:Sparkles,children:['AI Assistant']},
  {label:'Connectors',icon:Activity,children:['WhatsApp','SMS','OpenCV','GPS - Bus']},
- {label:'Settings',icon:Settings,children:['Common Settings','Notifications','QR Attendance Passwords','Role Users','Audit Log','School Design']},
+ {label:'Settings',icon:Settings,children:['School Profile','Common Setup','Users & Passwords','Roles & Permissions','Data & Storage','Current Plan & Subscription','Audit Log','Notifications','QR Attendance Passwords','School Design']},
 ]
 const DEFAULT_HIGHER_SECONDARY_GROUPS=['BIO-MAT','COMPUTER SCIENCE','COMMERCE','PURE SCIENCE','BUSINESS MATHS']
 type StandardRow={name:string;sections:string[];groups?:string[];groupSections?:Record<string,string[]>;sectionRooms?:Record<string,string>}
@@ -54,8 +55,7 @@ const rolePageDefaults:Record<string,string[]> = {
  'Teacher':['Timetable','Attendance','Attendance Reports','Marks Entry'],
 }
 const pageDisplayName=(page:string)=>({'Timetable':'Timetable','Exam Schedules':'Exam Schedule','Attendance Reports':'Attendance Reports','Performance':'Student Performance','Standards':'Standards'} as Record<string,string>)[page]||page
-const rolePageOptions = schoolNavigation.flatMap(group=>group.children
- .filter(child=>child!=='School Design'&&!(group.label==='Settings'&&(child==='Role Users'||child==='Audit Log')))
+const rolePageOptions = schoolNavigation.filter(group=>group.label!=='Settings').flatMap(group=>group.children
  .map(child=>({parent:group.label,child,label:pageDisplayName(child)})))
 const readNavigationFromUrl=()=>{const params=new URLSearchParams(window.location.search);const requestedParent=params.get('tab')||'Overview';const group=schoolNavigation.find(item=>item.label===requestedParent)||schoolNavigation[0];const requestedChild=params.get('page')||group.children[0];const requestedView=params.get('view')||'Academic';const views=['Academic','Finance','Transportation','Attendance report'];return {parent:group.label,child:group.children.includes(requestedChild)?requestedChild:group.children[0],view:views.includes(requestedView)?requestedView:'Academic'}}
 export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,teacherPersonId}:{onSignOut:()=>void;schoolName:string;schoolId:string;userRole:string;allowedPages:string[];teacherPersonId:string|null}) {
@@ -157,9 +157,18 @@ export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,t
   if(type==='Student'&&!hasMobile(data.mother_phone)&&!hasMobile(data.father_phone)&&!hasMobile(data.guardian_phone)){notify('Enter a mobile number for the mother, father or guardian.');return}
   if(type==='Student'&&data.guardian_name?.trim()&&data.guardian_name.trim()!=='-'&&!data.guardian_relationship?.trim()){notify('Enter the guardian relationship.');return}
   if((type==='Student'&&data.primary_contact==='Father'&&!hasMobile(data.father_phone))||(type==='Student'&&data.primary_contact==='Mother'&&!hasMobile(data.mother_phone))||(type==='Student'&&data.primary_contact==='Guardian'&&!hasMobile(data.guardian_phone))){notify('Enter the mobile number for the selected primary contact.');return}
-  const generated=type==='Student'&&studentManualAdmission?manualAdmissionNumber.trim():nextPersonId(type,data.work_role)
-  if(!generated){notify('Enter the manual admission number.');return}
-  if(peopleRecords.some(person=>person.id.toLowerCase()===generated.toLowerCase())){notify('This ID / admission number already exists.');return}
+  const manualId=type==='Student'&&studentManualAdmission
+  if(manualId&&!manualAdmissionNumber.trim()){notify('Enter the manual admission number.');return}
+  if(manualId&&peopleRecords.some(person=>person.id.toLowerCase()===manualAdmissionNumber.trim().toLowerCase())){notify('This ID / admission number already exists.');return}
+  // IDs come from the server-side per-category sequence (atomic, skips numbers already in use).
+  let generated=manualId?manualAdmissionNumber.trim():''
+  if(!manualId){
+   const {data:allocated,error:allocateError}=await supabase.rpc('allocate_school_person_id',{p_school_id:schoolId,p_category:type==='Student'?'student':type==='Teacher'?'teacher':type==='Staff'?'staff':'driver_cleaner'})
+   if(allocateError||typeof allocated!=='string'){
+    if(allocateError&&/does not exist|schema cache|Could not find the function/i.test(allocateError.message))generated=nextPersonId(type,data.work_role)
+    else{notify('Could not generate the ID: '+(allocateError?.message||'no ID returned'));return}
+   }else generated=allocated
+  }
   const details={...data}
   if(type==='Staff'){delete details.staff_password;delete details.staff_email;details.email=staffEmail}
   const attendancePassword=type==='Teacher'?String(details.attendance_password||''):''
@@ -219,10 +228,9 @@ export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,t
   }
 }
 const notify=(message:string)=>showToast(message,/could not|failed|error|invalid|not saved|cannot/i.test(message)?'danger':'success')
- const visibleNavigation=userRole==='Admin'?schoolNavigation:schoolNavigation.map(group=>({...group,children:group.children.filter(child=>child!=='School Design'&&allowedPages.includes(child))})).filter(group=>group.children.length>0)
+ const visibleNavigation=userRole==='Admin'?schoolNavigation:schoolNavigation.filter(group=>group.label!=='Settings').map(group=>({...group,children:group.children.filter(child=>allowedPages.includes(child))})).filter(group=>group.children.length>0)
  const currentParent=visibleNavigation.find(item=>item.label===activeParent)||visibleNavigation[0]||schoolNavigation[0]
  useEffect(()=>{if(userRole!=='Admin'&&!visibleNavigation.some(group=>group.label===activeParent&&group.children.includes(activeChild))){const first=visibleNavigation[0];if(first)navigateTo(first.label,first.children[0])}},[userRole,allowedPages.join('|'),activeParent,activeChild])
- useEffect(()=>{if(activeParent==='Settings'&&activeChild==='Role Users')void loadRoleUsers();if(activeParent==='Settings'&&activeChild==='Audit Log'){supabase.from('school_audit_logs').select('id,actor_email,action,entity_type,details,created_at').eq('school_id',schoolId).order('created_at',{ascending:false}).limit(100).then(({data,error})=>{if(error)notify('Could not load audit history: '+error.message);else setAuditLogs((data||[]) as typeof auditLogs)})}},[activeParent,activeChild,schoolId])
  const navigateTo=(parent:string,child:string)=>{const url=new URL(window.location.href);url.searchParams.set('tab',parent);url.searchParams.set('page',child);window.history.pushState({acadamixNavigation:true},'',url);setActiveParent(parent);setActiveChild(child);setMobileOpen(false)}
  const selectParent=(item:NavItem)=>navigateTo(item.label,item.children[0])
  const selectChild=(item:NavItem,child:string)=>navigateTo(item.label,child)
@@ -330,11 +338,12 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   if(activeParent==='Connectors'&&activeChild==='SMS')return <CommunicationConnectors channel='SMS'/>
   if(activeParent==='Connectors'&&activeChild==='GPS - Bus')return <BusGpsTracker schoolId={schoolId} schoolName={schoolName} notify={notify}/>
   if(activeParent==='Connectors')return <ModulePlaceholder title={activeChild} subtitle='OpenCV camera connector.' icon={<Activity/>} details={['OpenCV is not connected yet','Connector setup will be added here']}/>
-  if(activeParent==='Settings'&&activeChild==='QR Attendance Passwords')return <TeacherAttendancePasswords schoolId={schoolId} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name}))} notify={notify}/>
-  if(activeParent==='Settings'&&activeChild==='Role Users')return <section className="workspace-panel"><div className="workspace-heading"><div><span className="section-eyebrow">USER ACCESS MANAGEMENT</span><h2>Role Users</h2><p>Create school users and assign the pages they can access.</p></div></div><form className="role-user-form" onSubmit={createRoleUser}><div className="role-user-fields"><label>Select role<select value={roleUserRole} onChange={e=>changeRoleUserRole(e.target.value)}>{accessRoles.filter(item=>item!=='Admin').map(item=><option key={item} value={item}>{item}</option>)}</select></label><label>Email ID<input type="email" value={roleUserEmail} onChange={e=>setRoleUserEmail(e.target.value)} placeholder="user@school.com" required/></label>{(roleUserRole==='Teacher'||roleUserRole==='Staff')&&<label>{roleUserRole} profile<select value={roleUserPersonId} onChange={e=>setRoleUserPersonId(e.target.value)} required><option value="">Choose the {roleUserRole.toLowerCase()} profile</option>{peopleRecords.filter(person=>person.type===roleUserRole).map(person=><option key={person.id} value={person.id}>{person.name} · {person.id}</option>)}</select></label>}{(roleUserRole==='Teacher'||roleUserRole==='Staff')&&<label>Initial {roleUserRole.toLowerCase()} app password<input type="password" value={roleUserInitialPassword} onChange={e=>setRoleUserInitialPassword(e.target.value)} placeholder="Set a password (minimum 8 characters)" minLength={8} maxLength={72} autoComplete="new-password" required/><small>{roleUserRole==='Teacher'?'This is the RADX app login password. QR attendance uses the separate password entered during Teacher admission.':'The Admin creates this password directly. Share it privately with the staff member.'}</small></label>}<div className="role-hint">{roleUserRole==='Teacher'?'Teacher QR attendance password is set separately during admission. This password creates the RADX app login.':roleUserRole==='Staff'?'No invitation is sent. The Admin creates the password and shares the login details directly.':'Supabase sends a secure invitation email. The user sets their own password.'}</div></div><div className="permission-heading"><div><b>Page access</b><span>Default pages for the selected role are enabled. You can enable or disable other pages manually.</span></div><span>{roleUserPages.length} selected</span></div><div className="permission-grid">{rolePageOptions.map(option=>{const key=option.child;const checked=roleUserPages.includes(key);return <label className={'permission-option '+(checked?'permission-enabled':'')} key={option.parent+':'+option.child}><input type="checkbox" checked={checked} onChange={()=>toggleRoleUserPage(key)}/><span><b>{option.label}</b><small>{option.parent}</small></span><i>{checked?'Enabled':'Disabled'}</i></label>})}<div className="permission-option permission-locked"><span className="permission-lock"><ShieldCheck size={15}/></span><span><b>Audit Log</b><small>Admin only</small></span><i>Restricted</i></div></div><button className="primary-action" type="submit" disabled={roleUserSaving}>{roleUserSaving?'Creating account…':(roleUserRole==='Staff'||roleUserRole==='Teacher'?'+ Create role account':'+ Invite role user')}</button><p className="role-user-note">Invitation links are sent by Supabase Auth. Audit Log remains Admin-only.</p></form><div className="role-user-list"><div className="permission-heading"><div><b>School role accounts</b><span>{roleUsersLoading?'Loading saved accounts…':'Saved in Supabase.'}</span></div><span>{roleUsers.length} users</span></div>{roleUsers.map(user=><article className="role-user-row" key={user.id}><div className="role-user-avatar">{user.role.slice(0,1)}</div><div className="role-user-summary"><b>{user.email}</b><span>{user.role} · {user.pages.length} pages · {user.status}</span><small>{user.pages.join(' · ')||'No pages assigned'}</small>{(user.role==='Teacher'||user.role==='Staff')&&<select aria-label={'Link '+user.role.toLowerCase()+' profile for '+user.email} value={user.personId||''} onChange={e=>void updateRoleUserPerson(user,e.target.value)}><option value="">Link {user.role.toLowerCase()} profile…</option>{peopleRecords.filter(p=>p.type===user.role).map(p=><option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}</select>}</div><button type="button" onClick={()=>updateRoleUserStatus(user)}>{user.status==='active'?'Suspend':'Activate'}</button><button type="button" onClick={()=>removeRoleUser(user)}>Remove role</button></article>)}{!roleUsersLoading&&roleUsers.length===0&&<div className="empty-table">No role accounts created yet.</div>}</div></section>
-  if(activeParent==='Settings'&&activeChild==='Audit Log')return <section className="workspace-panel"><div className="workspace-heading"><div><span className="section-eyebrow">SECURITY & COMPLIANCE</span><h2>Audit Log</h2><p>Recent role-account changes for this school.</p></div></div>{auditLogs.length?auditLogs.map(log=><article className="role-user-row" key={log.id}><div className="role-user-avatar"><ShieldCheck size={16}/></div><div className="role-user-summary"><b>{log.action}</b><span>{log.actor_email||'System'} · {log.entity_type}</span><small>{String(log.details?.email||'')} · {new Date(log.created_at).toLocaleString('en-IN')}</small></div></article>):<div className="empty-table">No audit events are available yet.</div>}</section>
-  if(activeParent==='Settings'&&activeChild==='Notifications')return <NotificationCenter notify={notify}/>
-  if(activeParent==='Settings')return <><StorageStatusCard/><section className="workspace-panel"><div className="workspace-heading"><div><span className="section-eyebrow">SCHOOL CONFIGURATION</span><h2>Common settings</h2><section className="workspace-panel"><div className="workspace-heading"><div><span className="section-eyebrow">PEOPLE ID CONFIGURATION</span><h2>Admission & people ID settings</h2><p>Set the prefix and next number used to generate each person's ID.</p></div></div><div className="people-id-settings-grid">{[{key:'studentPrefix',label:'Student / Admission prefix',counter:'studentNext',counterLabel:'Next admission number'},{key:'teacherPrefix',label:'Teacher ID prefix',counter:'teacherNext',counterLabel:'Next teacher number'},{key:'staffPrefix',label:'Staff ID prefix',counter:'staffNext',counterLabel:'Next staff number'},{key:'driverPrefix',label:'Driver ID prefix',counter:'driverNext',counterLabel:'Next driver number'},{key:'cleanerPrefix',label:'Cleaner ID prefix',counter:'cleanerNext',counterLabel:'Next cleaner number'}].map(item=><div className="people-id-setting" key={item.key}><label>{item.label}<input value={peopleIdSettings[item.key as keyof PeopleIdSettings] as string} maxLength={8} onChange={e=>setPeopleIdSettings(current=>({...current,[item.key]:e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g,'')}))}/></label><label>{item.counterLabel}<input type="number" min="1" value={peopleIdSettings[item.counter as keyof PeopleIdSettings] as number} onChange={e=>setPeopleIdSettings(current=>({...current,[item.counter]:Math.max(1,Number(e.target.value)||1)}))}/></label><span>Preview: {peopleIdSettings[item.key as keyof PeopleIdSettings]}-{String(peopleIdSettings[item.counter as keyof PeopleIdSettings]).padStart(5,'0')}</span></div>)}</div><p className="people-form-note">ID prefixes and next numbers are saved to this school's workspace database and reused after you sign in again.</p></section><p>School profile and School ID.</p></div></div><div className="settings-info-grid"><div><span>School name</span><b>{schoolName||'Not available'}</b></div><div><span>School ID</span><b>{schoolId||'Not available'}</b></div><div><span>Account</span><b>School administrator</b></div></div></section><section className="workspace-panel"><div className="workspace-heading"><div><span className="section-eyebrow">DEVICE & SESSION CONTROL</span><h2>Login and logout settings</h2><p>Control how long accounts stay signed in on this device.</p></div></div><div className="session-setting-row"><div><b>Keep Admin signed in on this device</b><p>Admin stays signed in until manually signing out or reaching the auto-logout time.</p></div><label className="session-toggle"><input type="checkbox" checked={adminKeepSignedIn} onChange={e=>setAdminKeepSignedIn(e.target.checked)}/><span>{adminKeepSignedIn?'Enabled':'Disabled'}</span></label></div><div className="session-setting-row"><div><b>Admin automatic logout</b><p>Automatically sign out the Admin after the selected time.</p></div><select value={adminAutoLogout} onChange={e=>setAdminAutoLogout(e.target.value)}><option>15 minutes</option><option>30 minutes</option><option>1 hour</option><option>4 hours</option><option>8 hours</option><option>12 hours</option><option>24 hours</option></select></div><div className="session-setting-row"><div><b>Role users automatic logout</b><p>Automatically sign out other role accounts on this device after the selected time.</p></div><select value={roleAutoLogout} onChange={e=>setRoleAutoLogout(e.target.value)}><option>15 minutes</option><option>30 minutes</option><option>1 hour</option><option>4 hours</option><option>8 hours</option><option>12 hours</option><option>24 hours</option></select></div><div className="session-actions"><button className="primary-action" type="button" onClick={()=>notify('Session settings updated. Saving to the school database…')}>Save session settings</button><button className="session-force-button" type="button" onClick={()=>notify('Manual force logout for role users will be activated with backend session controls.')}>Force logout role users on this device</button></div><p className="session-footnote">Frontend preview only: automatic expiry and remote force logout require backend session management and will be connected after frontend completion.</p></section></>
+  if(activeParent==='Settings')return <AdminSettings schoolId={schoolId} schoolName={schoolName} section={activeChild} userRole={userRole}
+   onNavigate={section=>navigateTo('Settings',section)} onOpenSchoolDesign={()=>navigateTo('Settings','School Design')}
+   people={peopleRecords} pageOptions={rolePageOptions} roleDefaults={rolePageDefaults}
+   session={{adminKeepSignedIn,setAdminKeepSignedIn,adminAutoLogout,setAdminAutoLogout,roleAutoLogout,setRoleAutoLogout}}>
+   {activeChild==='Notifications'?<NotificationCenter notify={notify}/>:activeChild==='QR Attendance Passwords'?<TeacherAttendancePasswords schoolId={schoolId} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name}))} notify={notify}/>:null}
+  </AdminSettings>
   return <ModulePlaceholder title={activeChild} subtitle="School workspace module." icon={<FileText/>} details={['This section is ready for its implementation step']}/>
  }
  return <div className={'app-shell vertical-app-shell '+(sidebarResizing?'sidebar-is-resizing':'')} style={{'--sidebar-width':sidebarWidth+'px'} as React.CSSProperties}>{mobileOpen&&<button className="mobile-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close navigation"/>}
@@ -347,6 +356,32 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
 }
 
 type NoticeTone='success'|'info'|'warning'|'danger'
+// Role accounts given a temporary / Admin-set password must choose their own before using the app.
+function PasswordChangeGate({schoolId,role,children}:{schoolId:string;role:string;children:React.ReactNode}){
+ const [state,setState]=useState<'checking'|'required'|'ok'>(role==='Admin'?'ok':'checking')
+ const [password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[error,setError]=useState(''),[saving,setSaving]=useState(false)
+ useEffect(()=>{if(role==='Admin'){setState('ok');return}let cancelled=false;supabase.auth.getUser().then(({data})=>{if(!cancelled)setState(data.user?.app_metadata?.must_change_password===true?'required':'ok')});return()=>{cancelled=true}},[role,schoolId])
+ if(state==='ok')return <>{children}</>
+ if(state==='checking')return <div className="splash-screen"><div className="splash-loader"><i/></div></div>
+ const submit=async(event:FormEvent)=>{event.preventDefault();setError('')
+  if(password.length<8||password.length>72||!/[A-Za-z]/.test(password)||!/\d/.test(password)){setError('Use 8-72 characters with letters and numbers.');return}
+  if(password!==confirm){setError('Passwords do not match.');return}
+  setSaving(true)
+  const {error:updateError}=await supabase.auth.updateUser({password})
+  if(updateError){setSaving(false);setError(updateError.message);return}
+  const {error:markError}=await supabase.rpc('mark_my_password_changed',{p_school_id:schoolId})
+  setSaving(false)
+  if(markError){setError('Password changed, but the reset flag could not be cleared: '+markError.message);return}
+  setPassword('');setConfirm('');setState('ok')}
+ return <div className="auth-page"><form className="auth-card" onSubmit={submit} style={{maxWidth:420,margin:'10vh auto',padding:28,display:'flex',flexDirection:'column',gap:12}}>
+  <LockKeyhole size={28}/><h2 style={{margin:0}}>Set your new password</h2><p style={{margin:0,color:'var(--ax-muted)'}}>Your administrator issued a temporary password. Choose your own password to continue.</p>
+  <label style={{display:'flex',flexDirection:'column',gap:4}}>New password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="new-password" required/></label>
+  <label style={{display:'flex',flexDirection:'column',gap:4}}>Confirm password<input type="password" value={confirm} onChange={e=>setConfirm(e.target.value)} autoComplete="new-password" required/></label>
+  {error&&<p style={{color:'var(--ax-danger)',margin:0}}>{error}</p>}
+  <button className="auth-submit" type="submit" disabled={saving}>{saving?'Saving…':'Save password and continue'}</button>
+  <button type="button" className="plan-back-button" onClick={async()=>{await supabase.auth.signOut();window.location.reload()}}>Sign out</button>
+ </form></div>
+}
 function NotificationCenter({notify}:{notify:(message:string)=>void}) {
  const [live,setLive]=useState(true)
  const [showSuccess,setShowSuccess]=useState(true)
@@ -863,7 +898,7 @@ function AuthScreen() {
   if(authLoading)return <div className="splash-screen"><div className="splash-mark"><GraduationCap size={42}/></div><div className="splash-title">AI <span>ACADAMIX</span></div><div className="splash-powered">RESTORING SECURE SESSION</div><div className="splash-loader"><i/></div></div>
 
   if (authenticated) {
-    return <Dashboard schoolName={schoolName} schoolId={schoolId} userRole={sessionRole} allowedPages={sessionPages} teacherPersonId={sessionTeacherPersonId} onSignOut={async () => {
+    return <PasswordChangeGate schoolId={schoolId} role={sessionRole}><Dashboard schoolName={schoolName} schoolId={schoolId} userRole={sessionRole} allowedPages={sessionPages} teacherPersonId={sessionTeacherPersonId} onSignOut={async () => {
       await supabase.auth.signOut()
       window.localStorage.removeItem(ACTIVE_SCHOOL_STORAGE_KEY)
       setAuthenticated(false)
@@ -871,7 +906,7 @@ function AuthScreen() {
       setPassword('')
       setSchoolStatus('idle')
       setNotice('You have been signed out.')
-    }} />
+    }} /></PasswordChangeGate>
   }
 
   return <main className="auth-page">
