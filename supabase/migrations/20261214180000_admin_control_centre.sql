@@ -197,13 +197,13 @@ begin
   school_started_year=p_school_started_year,
   registration_number=coalesce(registration_number,nullif(btrim(coalesce(p_registration_number,'')),''))
  where school_id=p_school_id returning * into v_new;
- if v_new.school_name is distinct from v_old.school_name then v_changed:=v_changed||'school_name'; end if;
- if v_new.address_line_1 is distinct from v_old.address_line_1 or v_new.address_line_2 is distinct from v_old.address_line_2 then v_changed:=v_changed||'address'; end if;
- if v_new.pincode is distinct from v_old.pincode then v_changed:=v_changed||'pincode'; end if;
- if v_new.city_town is distinct from v_old.city_town then v_changed:=v_changed||'city'; end if;
- if v_new.state is distinct from v_old.state then v_changed:=v_changed||'state'; end if;
- if v_new.school_started_year is distinct from v_old.school_started_year then v_changed:=v_changed||'school_started_year'; end if;
- if v_new.registration_number is distinct from v_old.registration_number then v_changed:=v_changed||'registration_number_recorded'; end if;
+ if v_new.school_name is distinct from v_old.school_name then v_changed:=array_append(v_changed,'school_name'); end if;
+ if v_new.address_line_1 is distinct from v_old.address_line_1 or v_new.address_line_2 is distinct from v_old.address_line_2 then v_changed:=array_append(v_changed,'address'); end if;
+ if v_new.pincode is distinct from v_old.pincode then v_changed:=array_append(v_changed,'pincode'); end if;
+ if v_new.city_town is distinct from v_old.city_town then v_changed:=array_append(v_changed,'city'); end if;
+ if v_new.state is distinct from v_old.state then v_changed:=array_append(v_changed,'state'); end if;
+ if v_new.school_started_year is distinct from v_old.school_started_year then v_changed:=array_append(v_changed,'school_started_year'); end if;
+ if v_new.registration_number is distinct from v_old.registration_number then v_changed:=array_append(v_changed,'registration_number_recorded'); end if;
  if array_length(v_changed,1) > 0 then
   perform private.write_audit(p_school_id,'school_profile.updated','School Profile','school_profile',p_school_id,jsonb_build_object('fields',to_jsonb(v_changed)));
  end if;
