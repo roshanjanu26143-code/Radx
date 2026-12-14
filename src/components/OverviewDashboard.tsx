@@ -28,7 +28,7 @@ function Donut({ parts, center, caption }: { parts: { label: string; value: numb
     const start = cursor
     cursor += (part.value / total) * 100
     return `${part.color} ${start}% ${cursor}%`
-  }).join(', ') : '#edf1ed 0% 100%'
+  }).join(', ') : 'var(--ax-secondary) 0% 100%'
   return <div className="overview-donut-layout">
     <div className="overview-donut" style={{ background: `conic-gradient(${stops})` }}>
       <div className="overview-donut-hole"><strong>{center}</strong><span>{caption}</span></div>
@@ -161,24 +161,24 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
       <section className="overview-module-card">
         <header><span className="overview-module-icon academic"><BookOpen size={17}/></span><div><h3>Academic</h3><p>Learning structure & assessments</p></div><button onClick={() => onNavigate('Academic','Standard')}>Details <ArrowRight size={13}/></button></header>
         <div className="overview-module-kpis"><div><strong>{count(sectionCount)}</strong><span>Sections</span></div><div><strong>{count(subjectCount)}</strong><span>Subjects</span></div><div><strong>{count(timetableCount)}</strong><span>Periods</span></div><div><strong>{count(upcomingExams)}</strong><span>Upcoming exams</span></div></div>
-        <Donut center={count(exams.length)} caption="exams" parts={[{label:'Published',value:publishedExams,color:'#26845d'},{label:'Draft',value:Math.max(exams.length-publishedExams,0),color:'#e6b66b'}]}/>
+        <Donut center={count(exams.length)} caption="exams" parts={[{label:'Published',value:publishedExams,color:'var(--ax-primary)'},{label:'Draft',value:Math.max(exams.length-publishedExams,0),color:'var(--ax-muted)'}]}/>
       </section>
       <section className="overview-module-card">
         <header><span className="overview-module-icon attendance"><ClipboardCheck size={17}/></span><div><h3>Attendance</h3><p>Today's student & teacher check-ins</p></div><button onClick={() => onNavigate('Academic','Attendance Reports')}>Details <ArrowRight size={13}/></button></header>
         <div className="overview-module-kpis"><div><strong>{count(present)}</strong><span>Present</span></div><div><strong>{count(absent)}</strong><span>Absent</span></div><div><strong>{count(attendanceSubmissions)}</strong><span>Class sessions</span></div><div><strong>{count(teacherPresent)}</strong><span>Teachers in</span></div></div>
-        <Donut center={attendanceTotal ? attendanceRate+'%' : '—'} caption="present" parts={[{label:'Present',value:present,color:'#26845d'},{label:'Absent',value:absent,color:'#e58d79'}]}/>
+        <Donut center={attendanceTotal ? attendanceRate+'%' : '—'} caption="present" parts={[{label:'Present',value:present,color:'var(--ax-primary)'},{label:'Absent',value:absent,color:'var(--ax-danger)'}]}/>
         {!attendanceTotal && <p className="overview-card-note">No student attendance has been submitted today.</p>}
       </section>
       <section className="overview-module-card">
         <header><span className="overview-module-icon finance"><CreditCard size={17}/></span><div><h3>Finance</h3><p>Fee collection & outstanding estimate</p></div><button onClick={() => onNavigate('Finance','Fees')}>Details <ArrowRight size={13}/></button></header>
         <div className="overview-module-kpis"><div><strong>{currencyCollected}</strong><span>Collected</span></div><div><strong>{money(outstanding)}</strong><span>Outstanding*</span></div><div><strong>{count(activeStructures.length)}</strong><span>Fee heads</span></div><div><strong>{count(payments.length)}</strong><span>Payments</span></div></div>
-        <Donut center={expected ? Math.round(Math.min(collected/expected,1)*100)+'%' : '—'} caption="collected" parts={[{label:'Collected',value:Math.min(collected,expected || collected),color:'#26845d'},{label:'Outstanding*',value:outstanding,color:'#e6b66b'}]}/>
+        <Donut center={expected ? Math.round(Math.min(collected/expected,1)*100)+'%' : '—'} caption="collected" parts={[{label:'Collected',value:Math.min(collected,expected || collected),color:'var(--ax-primary)'},{label:'Outstanding*',value:outstanding,color:'var(--ax-muted)'}]}/>
         <p className="overview-card-note">*Outstanding is an estimate from active fee structures and matched student standards.</p>
       </section>
       <section className="overview-module-card">
         <header><span className="overview-module-icon transport"><Bus size={17}/></span><div><h3>Transport</h3><p>Fleet, routes & student allotments</p></div><button onClick={() => onNavigate('Transport','Live tracking')}>Details <ArrowRight size={13}/></button></header>
         <div className="overview-module-kpis"><div><strong>{count(buses.length)}</strong><span>Total buses</span></div><div><strong>{count(activeBuses)}</strong><span>Active</span></div><div><strong>{count(routeCount)}</strong><span>Routes</span></div><div><strong>{count(allotmentCount)}</strong><span>Students</span></div></div>
-        <Donut center={count(buses.length)} caption="buses" parts={[{label:'Active',value:activeBuses,color:'#26845d'},{label:'Inactive',value:inactiveBuses,color:'#e58d79'}]}/>
+        <Donut center={count(buses.length)} caption="buses" parts={[{label:'Active',value:activeBuses,color:'var(--ax-primary)'},{label:'Inactive',value:inactiveBuses,color:'var(--ax-danger)'}]}/>
         {buses.length===0 && <p className="overview-card-note">No buses registered yet. Live GPS status appears after device setup.</p>}
       </section>
     </div>
