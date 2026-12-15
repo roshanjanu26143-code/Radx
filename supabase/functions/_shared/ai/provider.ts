@@ -4,16 +4,21 @@
 // costs come from public.ai_platform_models (managed by RADX), never from the
 // frontend. Adding another provider = another class implementing LlmProvider and
 // a new `provider` value in ai_platform_models.
+//
+// Providers: "anthropic" (Claude, secret ANTHROPIC_API_KEY) and "google" (Gemini,
+// secret GEMINI_API_KEY; the free option). Only models whose provider has a key
+// are routed to, so RADX can keep both rows enabled and just add the key it has.
 import Anthropic from "npm:@anthropic-ai/sdk@1.20.0";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { AiError } from "./http.ts";
+import { GeminiProvider, geminiToAiError, isGeminiFailover } from "./gemini.ts";
 
 export type MessageParam = Anthropic.Beta.BetaMessageParam;
 export type ContentBlock = Anthropic.Beta.BetaContentBlock;
 export type ToolDefinition = Anthropic.Beta.BetaTool;
 
 export type ChatModel = {
-  provider: "anthropic";
+  provider: "anthropic" | "google";
   model_id: string;
   display_name: string;
   input_cost_per_mtok: number;
@@ -48,7 +53,7 @@ export interface LlmProvider {
 }
 
 export const PDF_PAGE_MARKER = /^<<<PAGE (\d{1,4})>>>\s*$/;
-const TRANSCRIBE_SYSTEM = `You transcribe scanned school documents (policies, circulars, handbooks) into plain text for a search index.
+export const TRANSCRIBE_SYSTEM = `You transcribe scanned school documents (policies, circulars, handbooks) into plain text for a search index.
 Rules:
 - Transcribe the visible text of every page faithfully, in reading order. Do not summarise, translate, correct or add anything.
 - Start each page with a line of the form <<<PAGE n>>> (n = page number, starting at 1).
@@ -57,6 +62,7 @@ Rules:
 
 /** Errors that should move to the next model in the routing list. */
 export function isFailoverError(error: unknown): boolean {
+  if (isGeminiFailover(error)) return true;
   if (error instanceof Anthropic.APIConnectionError) return true;
   if (error instanceof Anthropic.APIError) return error.status === undefined || error.status >= 500 || error.status === 429 || error.status === 404;
   return false;
@@ -64,6 +70,10 @@ export function isFailoverError(error: unknown): boolean {
 
 export function toAiError(error: unknown): AiError {
   if (error instanceof AiError) return error;
+  if (!(error instanceof Anthropic.APIError)) {
+    const mapped = geminiToAiError(error);
+    if (mapped.code !== "internal") return mapped;
+  }
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
     return new AiError("provider_auth_failed", "The central AI provider rejected the RADX credentials. RADX has been notified; try again later.", 503);
   }
@@ -73,6 +83,18 @@ export function toAiError(error: unknown): AiError {
   if (error instanceof Anthropic.BadRequestError) return new AiError("invalid_request", "The AI model could not process this request. Start a new conversation and try again.", 400, true);
   if (error instanceof Anthropic.APIError) return new AiError("service_unavailable", "The AI model is temporarily unavailable. Try again.", 503, true);
   return new AiError("internal", "The AI service hit an unexpected error. Try again.", 500, true);
+}
+
+/** Drops fields other providers keep on stored blocks (e.g. Gemini thought signatures). */
+export function forAnthropic(messages: MessageParam[]): MessageParam[] {
+  return messages.map((m) => !Array.isArray(m.content) ? m : ({
+    ...m,
+    content: (m.content as unknown as Record<string, unknown>[]).map((b) => {
+      if (!("_gemini_sig" in b)) return b;
+      const { _gemini_sig: _, ...rest } = b;
+      return rest;
+    }),
+  } as unknown as MessageParam));
 }
 
 const SERVER_FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-opus-5"]);
@@ -108,7 +130,7 @@ export class AnthropicProvider implements LlmProvider {
       system: p.system,
       tools: p.tools,
       tool_choice: { type: "auto" },
-      messages: p.messages,
+      messages: forAnthropic(p.messages),
     }, { signal: p.signal });
     stream.on("text", (delta) => p.onText(delta));
     const message = await stream.finalMessage();
@@ -177,19 +199,27 @@ export class AnthropicProvider implements LlmProvider {
 
 const providers: Record<string, LlmProvider> = {};
 export function providerFor(name: string): LlmProvider {
-  if (name !== "anthropic") throw new AiError("provider_not_configured", `Model provider "${name}" is not supported by this AI service version.`, 503);
-  return (providers[name] ??= new AnthropicProvider());
+  if (name === "anthropic") return (providers[name] ??= new AnthropicProvider());
+  if (name === "google") return (providers[name] ??= new GeminiProvider());
+  throw new AiError("provider_not_configured", `Model provider "${name}" is not supported by this AI service version.`, 503);
 }
 
-/** Enabled chat models in routing order (primary first, then fallbacks). */
-export async function chatModels(db: SupabaseClient): Promise<ChatModel[]> {
+/**
+ * Enabled chat models in routing order (primary first, then fallbacks).
+ * By default only models whose provider key is set are returned; the platform
+ * health check passes `includeUnconfigured` to list every enabled model.
+ */
+export async function chatModels(db: SupabaseClient, opts: { includeUnconfigured?: boolean } = {}): Promise<ChatModel[]> {
   const { data, error } = await db.from("ai_platform_models")
     .select("provider,model_id,display_name,input_cost_per_mtok,output_cost_per_mtok")
     .eq("purpose", "chat").eq("is_enabled", true).order("priority", { ascending: true });
   if (error) throw new AiError("service_unavailable", "Could not load the AI model configuration.", 503, true);
   const models = (data || []).map((m) => ({ ...m, input_cost_per_mtok: Number(m.input_cost_per_mtok), output_cost_per_mtok: Number(m.output_cost_per_mtok) })) as ChatModel[];
   if (!models.length) throw new AiError("service_unavailable", "No AI model is enabled on the central platform.", 503);
-  return models;
+  if (opts.includeUnconfigured) return models;
+  const ready = models.filter((m) => { try { return providerFor(m.provider).configured(); } catch { return false; } });
+  if (!ready.length) throw new AiError("provider_not_configured", "The central AI model provider has not been configured by RADX yet.", 503);
+  return ready;
 }
 
 /**

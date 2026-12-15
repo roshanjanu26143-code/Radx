@@ -63,7 +63,12 @@ export async function handleVerify(req: Request, body: Record<string, unknown>) 
       await setHealth(caller, "llm", ok ? (ping.ok ? "operational" : "degraded") : "down", ping.latencyMs, detail);
     }
   } catch (error) {
-    checks.push({ key: "model", label: "AI model", ok: false, detail: error instanceof AiError ? error.message : "Model check failed", required: true });
+    if (error instanceof AiError && error.code === "provider_not_configured") {
+      checks.push({ key: "model", label: "AI model", ok: false, detail: "RADX has not configured the central model provider credential yet.", required: true });
+      await setHealth(caller, "llm", "not_configured", null, "Provider credential missing");
+    } else {
+      checks.push({ key: "model", label: "AI model", ok: false, detail: error instanceof AiError ? error.message : "Model check failed", required: true });
+    }
   }
 
   // Embeddings (needed only for documents)
@@ -235,13 +240,17 @@ const SCAN_MAX_OUTPUT_TOKENS = 32000;
 export async function readScannedPdf(caller: Caller, bytes: Uint8Array): Promise<Page[]> {
   const pageCount = await pdfPageCount(bytes);
   if (pageCount > MAX_SCANNED_PAGES) throw new AiError("document_invalid", `This scanned PDF has ${pageCount} pages. Scanned PDFs can have at most ${MAX_SCANNED_PAGES} pages; split it into smaller files.`);
-  const models = await chatModels(caller.serviceDb);
+  const notConfigured = () => new AiError("provider_not_configured", "This looks like a scanned PDF. Reading scanned PDFs needs the central AI model, which RADX has not configured yet.");
+  let models;
+  try { models = await chatModels(caller.serviceDb); } catch (error) {
+    throw error instanceof AiError && error.code === "provider_not_configured" ? notConfigured() : error;
+  }
   const started = Date.now();
   const data = toBase64(bytes);
   let lastError: unknown;
   for (const model of models) {
     const provider = providerFor(model.provider);
-    if (!provider.configured()) { lastError = new AiError("provider_not_configured", "This looks like a scanned PDF. Reading scanned PDFs needs the central AI model, which RADX has not configured yet."); break; }
+    if (!provider.configured()) { lastError = notConfigured(); break; }
     try {
       const { text, usage } = await provider.transcribePdf(model, data, SCAN_MAX_OUTPUT_TOKENS);
       await logUsage(caller, { request_kind: "document", provider: model.provider, model: model.model_id, input_tokens: usage.input, output_tokens: usage.output,
@@ -290,7 +299,7 @@ export async function handlePlatformHealth(req: Request, body: Record<string, un
   const caller = await resolveCaller(req, body.school_id);
   const { data: isAdmin } = await caller.userDb.rpc("ai_platform_is_admin");
   if (!isAdmin) throw new AiError("permission_denied", "Only RADX platform administrators can run this check.", 403);
-  const models = await chatModels(caller.serviceDb);
+  const models = await chatModels(caller.serviceDb, { includeUnconfigured: true });
   const results = [];
   for (const m of models) {
     const p = providerFor(m.provider);
