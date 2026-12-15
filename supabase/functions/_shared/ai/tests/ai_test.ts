@@ -1,7 +1,9 @@
 // Run: DENO_NO_PACKAGE_JSON=1 deno test --no-config -A supabase/functions/_shared/ai/tests/
 import { assert, assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import { zipSync, strToU8 } from "npm:fflate@0.8.2";
-import { chunkPages, extractText, validateFile } from "../documents.ts";
+import { chunkPages, extractText, parseTranscript, pdfPageCount, validateFile } from "../documents.ts";
+import { readScannedPdf } from "../admin.ts";
+import { PDF_PAGE_MARKER } from "../provider.ts";
 import { runTool, toolsFor, type ToolContext } from "../tools.ts";
 import type { Access, Capability, Caller } from "../context.ts";
 import { AiError } from "../http.ts";
@@ -23,6 +25,7 @@ class FakeQuery {
       op === "eq" ? r[c] === v : op === "in" ? (v as unknown[]).includes(r[c]) : op === "gte" ? String(r[c]) >= String(v) : String(r[c]) <= String(v)));
     return Promise.resolve({ data: data.slice(from, to + 1), error: null });
   }
+  then<T>(resolve: (v: { data: Row[]; error: null }) => T, reject?: (e: unknown) => T) { return this.range(0, 1e9).then(resolve, reject); }
 }
 class FakeDb {
   log: { table: string; filters: [string, string, unknown][] }[] = [];
@@ -173,4 +176,40 @@ Deno.test("data errors become a clear tool error, not an exception", async () =>
   const r = await runTool(ctxFor(["student_analytics"], failing), "search_students", {});
   assert(r.isError && r.content.includes("data_retrieval_failed"));
   await assertRejects(() => Promise.reject(new AiError("internal", "x")));
+});
+
+// ---------- scanned PDFs ----------
+function blankPdf(pages: number): Uint8Array {
+  const kids = Array.from({ length: pages }, (_, i) => `${3 + i} 0 R`).join(" ");
+  const objs = [`1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj`, `2 0 obj<</Type/Pages/Kids[${kids}]/Count ${pages}>>endobj`,
+    ...Array.from({ length: pages }, (_, i) => `${3 + i} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj`)];
+  let body = "%PDF-1.4\n"; const offsets: number[] = [];
+  for (const o of objs) { offsets.push(body.length); body += o + "\n"; }
+  const xref = body.length;
+  body += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("") +
+    `trailer<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
+  return strToU8(body);
+}
+
+Deno.test("scanned PDF: no text layer is detected and pages are counted", async () => {
+  const pdf = blankPdf(3);
+  assertEquals(validateFile("scan.pdf", pdf, 1e6), "application/pdf");
+  assertEquals(await extractText("scan.pdf", pdf), []);
+  assertEquals(await pdfPageCount(pdf), 3);
+});
+
+Deno.test("scanned PDF transcript is split into pages; illegible pages are dropped", () => {
+  const pages = parseTranscript("<<<PAGE 1>>>\nFee Policy\nLate fee: Rs 100\n<<<PAGE 2>>>\n[illegible]\n<<<PAGE 3>>>\n| Term | Due |\n|---|---|\n| 1 | June |", PDF_PAGE_MARKER);
+  assertEquals(pages.map((p) => p.page), [1, 3]);
+  assert(pages[0].text.includes("Late fee: Rs 100"));
+  assert(pages[1].text.includes("| 1 | June |"));
+  assertEquals(parseTranscript("No markers here", PDF_PAGE_MARKER), [{ page: 1, text: "No markers here" }]);
+});
+
+Deno.test("scanned PDF reading fails clearly without a model credential and enforces the page limit", async () => {
+  Deno.env.delete("ANTHROPIC_API_KEY");
+  const serviceDb = new FakeDb({ ai_platform_models: [{ provider: "anthropic", model_id: "claude-opus-5-5", display_name: "Claude Opus 5.5", input_cost_per_mtok: 4, output_cost_per_mtok: 20, purpose: "chat", is_enabled: true }] });
+  const caller = { userId: "u1", schoolId: "SCHA", serviceDb } as unknown as Caller;
+  await assertRejects(() => readScannedPdf(caller, blankPdf(2)), AiError, "has not configured");
+  await assertRejects(() => readScannedPdf(caller, blankPdf(101)), AiError, "at most 100 pages");
 });

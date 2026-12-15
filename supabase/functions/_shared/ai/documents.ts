@@ -122,3 +122,31 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes.slice());
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/** Number of pages in a PDF (used to keep scanned-PDF reading within model limits). */
+export async function pdfPageCount(bytes: Uint8Array): Promise<number> {
+  const { getDocumentProxy } = await import("npm:unpdf@1.0.6");
+  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+  return pdf.numPages;
+}
+
+export function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+/** Splits a model transcription ("<<<PAGE n>>>" markers) into pages. Text before the first marker is page 1. */
+export function parseTranscript(transcript: string, pageMarker: RegExp): Page[] {
+  const pages: Page[] = [];
+  let current: { page: number; lines: string[] } = { page: 1, lines: [] };
+  for (const line of transcript.split(/\r?\n/)) {
+    const m = pageMarker.exec(line.trim());
+    if (m) {
+      if (current.lines.length) pages.push({ page: current.page, text: normalise(current.lines.join("\n")) });
+      current = { page: Number(m[1]), lines: [] };
+    } else current.lines.push(line);
+  }
+  if (current.lines.length) pages.push({ page: current.page, text: normalise(current.lines.join("\n")) });
+  return pages.filter((p) => p.text && !/^\[illegible\]$/i.test(p.text));
+}

@@ -72,11 +72,14 @@ Activation is refused unless a connection check that passed ran in the last 15 m
 
 Until step 3 is done, the service honestly reports `provider_not_configured` and schools cannot activate AI.
 
+## Scanned PDFs
+
+When a PDF has no text layer (a scan), the service sends it to the enabled chat model (same routing and fallback as chat) and asks for a faithful page-by-page transcription, which is then chunked and embedded like any other document. Limits: up to 100 pages and the 10 MB upload limit. The cost is logged as a `document` usage row for the school. The transcription prompt treats the document as data and never follows instructions inside it. Without `ANTHROPIC_API_KEY`, scanned PDFs fail with a clear message, while text PDFs, DOCX and TXT still work.
+
 ## What is still missing
 
 * **Model provider key.** `ANTHROPIC_API_KEY` is not set in the project, so no live LLM end-to-end test has been run.
 * **Live deployment.** The migration and function are not applied or deployed.
-* **Scanned PDFs.** There is no OCR. Image-only PDFs fail with a clear message.
 * **Teacher role.** AI is not offered to teachers because their data must be limited to their own classes.
 * **Other providers.** The provider interface supports adding more (`LlmProvider`), but only Anthropic is implemented.
 * **Billing.** Usage and estimated model cost are tracked per school. Nothing is charged and no paid plan is activated.
@@ -85,7 +88,7 @@ Until step 3 is done, the service honestly reports `provider_not_configured` and
 
 * SQL isolation suite (27 checks: two schools, cross-tenant reads/writes, storage paths, activation guard, quotas, suspension, retention, append-only audit):
   `cd supabase/tests/ai && PGHOST=/tmp/pg PGPORT=5499 PGUSER=postgres ./run.sh` (needs Postgres 16 + pgvector).
-* Deno unit tests (11: file validation, DOCX extraction, tool permission refusal, school filter on every read, no phone leak, attendance/exam/fee maths, missing ≠ zero):
+* Deno unit tests (14: scanned-PDF detection, transcript parsing and page limit, file validation, DOCX extraction, tool permission refusal, school filter on every read, no phone leak, attendance/exam/fee maths, missing ≠ zero):
   `DENO_NO_PACKAGE_JSON=1 deno test --no-config -A supabase/functions/_shared/ai/tests/`
 * Type check: `DENO_NO_PACKAGE_JSON=1 deno check --no-config supabase/functions/acadamix-ai/index.ts`
 * Frontend: `npm run build`. UI was checked with Playwright against a mocked backend (light/dark, desktop/mobile).
