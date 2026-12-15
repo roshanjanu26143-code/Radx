@@ -2,13 +2,13 @@ import {useMemo, useState} from 'react'
 import {Canvas} from '@react-three/fiber'
 import {OrbitControls} from '@react-three/drei'
 import {Matrix4} from 'three'
-import {Armchair, Building2, Bus, DoorOpen, Flower2, Footprints, LayoutGrid, Search, Shapes, Sparkles, SquareDashed, TreePine} from 'lucide-react'
+import {Armchair, Boxes, Building2, Bus, DoorOpen, Flower2, Footprints, LayoutGrid, Search, Shapes, Sparkles, SquareDashed, TreePine} from 'lucide-react'
 import {CATEGORIES, assetOf, searchAssets, type AssetDef, type Category} from '../assets'
 import {useDesign} from '../store'
 import {geometryOf, material, partMatrix} from '../scene/materials'
 
 const ICONS: Record<Category, typeof Building2> = {
-  Campus: LayoutGrid, Buildings: Building2, Structure: Shapes, Rooms: SquareDashed, 'Doors & Windows': DoorOpen,
+  Blocks: Boxes, Campus: LayoutGrid, Buildings: Building2, Structure: Shapes, Rooms: SquareDashed, 'Doors & Windows': DoorOpen,
   Stairs: Footprints, Furniture: Armchair, Vehicles: Bus, Landscape: TreePine, Decorations: Flower2,
 }
 

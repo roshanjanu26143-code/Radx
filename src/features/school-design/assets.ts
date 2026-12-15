@@ -20,8 +20,8 @@ export interface Part {
   f?: Finish
   r?: [number, number, number]
 }
-export type Category = 'Campus' | 'Buildings' | 'Structure' | 'Rooms' | 'Doors & Windows' | 'Stairs' | 'Furniture' | 'Vehicles' | 'Landscape' | 'Decorations'
-export const CATEGORIES: Category[] = ['Campus', 'Buildings', 'Structure', 'Rooms', 'Doors & Windows', 'Stairs', 'Furniture', 'Vehicles', 'Landscape', 'Decorations']
+export type Category = 'Blocks' | 'Campus' | 'Buildings' | 'Structure' | 'Rooms' | 'Doors & Windows' | 'Stairs' | 'Furniture' | 'Vehicles' | 'Landscape' | 'Decorations'
+export const CATEGORIES: Category[] = ['Blocks', 'Campus', 'Buildings', 'Structure', 'Rooms', 'Doors & Windows', 'Stairs', 'Furniture', 'Vehicles', 'Landscape', 'Decorations']
 
 export interface AssetDef {
   key: string
@@ -44,6 +44,8 @@ export interface AssetDef {
   /** fit height to the floor height when placed (walls, stairs, pillars) */
   fullHeight?: boolean
   gltf?: string
+  /** texture put on the main parts when placed (building blocks) */
+  texture?: import('./textures').TextureKind
 }
 
 const box = (p: Part['p'], s: Part['s'], c = 'main', f?: Finish, r?: Part['r']): Part => ({shape: 'box', p, s, c, f, r})
@@ -65,7 +67,25 @@ const stairsParts = (): Part[] => {
   return parts
 }
 
+/** Brick, plaster and roof textures are light patterns tinted by the colour; the others carry their own colour. */
+export const tintedTexture = (t?: string) => t === 'brick' || t === 'plaster' || t === 'roof'
+
 export const ASSETS: AssetDef[] = [
+  // ---- Building blocks: 1 m cubes that snap to a 1 m grid and stack on any face ----
+  ...([
+    ['block_brick', 'Brick block', '#B5654A', 'brick', 'matte', 'red brick wall'],
+    ['block_concrete', 'Concrete block', '#B8B4AC', 'concrete', 'matte', 'cement grey'],
+    ['block_plaster', 'Painted wall block', '#F1ECE1', 'plaster', 'matte', 'white paint wall'],
+    ['block_wood', 'Wood plank block', '#B98A5A', 'wood', 'wood', 'timber plank'],
+    ['block_tiles', 'Floor tile block', '#ECE4D4', 'tiles', 'matte', 'floor tile'],
+    ['block_stone', 'Paving stone block', '#A8A196', 'paving', 'matte', 'stone path'],
+    ['block_grass', 'Grass block', '#7FAF5C', 'grass', 'fabric', 'lawn earth'],
+    ['block_roof', 'Roof block', '#9C5B45', 'roof', 'matte', 'roof tile'],
+  ] as const).map(([key, label, color, tex, f, kw]): AssetDef => ({key, label, category: 'Blocks', w: 1, d: 1, h: 1, color, texture: tex, keywords: 'block cube ' + kw, parts: [box([0, 0, 0], [1, 1, 1], 'main', f)]})),
+  {key: 'block_glass', label: 'Glass block', category: 'Blocks', w: 1, d: 1, h: 1, color: '#BFE3EF', keywords: 'block cube window glass', parts: [box([0, 0, 0], [1, 1, 1], 'main', 'glass'), box([0, 0, 0], [1, 0.04, 1], '#E8EEF0', 'metal'), box([0, 0.96, 0], [1, 0.04, 1], '#E8EEF0', 'metal')]},
+  {key: 'block_slab', label: 'Half slab', category: 'Blocks', w: 1, d: 1, h: 0.5, color: '#C9C2B4', texture: 'concrete', keywords: 'block half step slab', parts: [box([0, 0, 0], [1, 1, 1])]},
+  {key: 'block_light', label: 'Light block', category: 'Blocks', w: 1, d: 1, h: 1, color: '#FFE9A8', keywords: 'block lamp glow light', parts: [box([0, 0, 0], [1, 1, 1], 'main', 'emissive')]},
+
   // ---- Campus ----
   surface('road', 'Internal road', 20, 6, '#4F575B', 'asphalt', 'street driveway'),
   surface('walkway', 'Walkway', 12, 2, '#C9C2B2', 'paving', 'path footpath'),

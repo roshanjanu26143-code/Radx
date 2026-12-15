@@ -1,4 +1,4 @@
-import {assetOf} from './assets'
+import {assetOf, tintedTexture} from './assets'
 import {benchGrid, furnishClassroom, makeBuilding, makeObject, makeRoom} from './defaults'
 import {containsPoint, elevationAtLevel, floorAtLevel, floorName, locate, nextBuildingCode, nextRoomNumber, objectFootprint, snapTo, uid} from './geometry'
 import type {Building, DesignObject, RoomTemplate, SchoolDesign, Selection} from './types'
@@ -43,7 +43,7 @@ export function placeAsset(d: SchoolDesign, key: string, x: number, z: number, l
   const where = locate(d, x, z, lvl)
   const b = d.buildings.find(bb => bb.id === where.buildingId)
   const floor = b?.floors.find(f => f.id === where.floorId)
-  const o = makeObject(key, x, z, {...where, height: a.fullHeight && floor ? floor.height : a.h})
+  const o = makeObject(key, x, z, {...where, height: a.fullHeight && floor ? floor.height : a.h, ...(a.texture ? {texture: a.texture as DesignObject['texture'], ...(tintedTexture(a.texture) ? {} : {color: '#FFFFFF'})} : {})})
   d.objects.push(o)
   markRoomCustomized(d, o.roomId)
   return {kind: 'object', id: o.id}

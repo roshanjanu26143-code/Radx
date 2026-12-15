@@ -202,7 +202,7 @@ function RoomInspector({r, standards, strengths}: {r: Room; standards: StandardO
 }
 
 const FINISHES = [{value: 'matte', label: 'Matte paint'}, {value: 'wood', label: 'Wood'}, {value: 'metal', label: 'Metal'}, {value: 'plastic', label: 'Plastic'}, {value: 'glass', label: 'Glass'}, {value: 'fabric', label: 'Fabric'}]
-const TEXTURES = [{value: 'wood', label: 'Wood grain'}, {value: 'concrete', label: 'Concrete'}, {value: 'brick', label: 'Brick'}, {value: 'tiles', label: 'Tiles'}, {value: 'plaster', label: 'Plaster'}]
+const TEXTURES = [{value: 'wood', label: 'Wood grain'}, {value: 'concrete', label: 'Concrete'}, {value: 'brick', label: 'Brick'}, {value: 'tiles', label: 'Tiles'}, {value: 'plaster', label: 'Plaster'}, {value: 'paving', label: 'Paving stone'}, {value: 'grass', label: 'Grass'}, {value: 'roof', label: 'Roof tiles'}]
 
 function ObjectInspector({o}: {o: DesignObject}) {
   const design = useDesign(s => s.design)

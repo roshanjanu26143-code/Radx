@@ -11,7 +11,7 @@ import PlanSubscription from './PlanSubscription'
 import AuditLog from './AuditLog'
 import './AdminSettings.css'
 
-export const SETTINGS_SECTIONS = ['School Profile', 'Common Setup', 'Users & Passwords', 'Roles & Permissions', 'Data & Storage', 'Current Plan & Subscription', 'Audit Log', 'Notifications', 'QR Attendance Passwords', 'School Design'] as const
+export const SETTINGS_SECTIONS = ['School Profile', 'Common Setup', 'Users & Passwords', 'Roles & Permissions', 'Data & Storage', 'Current Plan & Subscription', 'Audit Log', 'Notifications', 'QR Attendance Passwords', 'School Design', 'Simulation Mode'] as const
 export type SettingsSection = typeof SETTINGS_SECTIONS[number]
 
 export type NoticeTone = 'success' | 'warning' | 'error' | 'info'
@@ -29,6 +29,7 @@ const SECTION_INTRO: Record<string, { eyebrow: string; text: string }> = {
   'Notifications': { eyebrow: 'NOTIFICATIONS', text: 'Notification preferences for this school.' },
   'QR Attendance Passwords': { eyebrow: 'ATTENDANCE SECURITY', text: 'Teacher QR attendance passwords.' },
   'School Design': { eyebrow: 'SCHOOL DESIGN', text: 'Campus, buildings, rooms and exam halls.' },
+  'Simulation Mode': { eyebrow: 'SIMULATION MODE', text: 'Walk and build inside your school in first person.' },
 }
 
 const ICONS = { success: CheckCircle2, warning: AlertTriangle, error: XCircle, info: Info }
@@ -105,7 +106,8 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
   else if (section === 'Audit Log') body = <AuditLog {...shared} />
   else if (section === 'School Design') body = <div className="ax-card ax-design-link">
     <div><h3>School Design workspace</h3><p>Design the campus, buildings, floors, rooms and exam halls in 3D. Room IDs and bench layouts feed Seat Allotment. Only the Admin can change school-wide design settings.</p></div>
-    <button type="button" className="primary-action" onClick={onOpenSchoolDesign}>Open School Design</button>
+    <div className="ax-design-actions"><button type="button" className="primary-action" onClick={onOpenSchoolDesign}>Open School Design</button>
+      <button type="button" className="secondary-action" onClick={() => onNavigate('Simulation Mode')}>Open Simulation Mode</button></div>
   </div>
   else body = children
 
