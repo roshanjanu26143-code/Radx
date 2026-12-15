@@ -28,6 +28,7 @@ const AcademicPlanning = lazy(() => import('./components/AcademicPlanning'))
 const TransportManagement = lazy(() => import('./components/TransportManagement'))
 const AnnouncementManagement = lazy(() => import('./components/AnnouncementManagement'))
 const CommunicationConnectors = lazy(() => import('./components/CommunicationConnectors'))
+const SmsConnector = lazy(() => import('./features/sms/SmsConnector'))
 const SchoolAIAssistant = lazy(() => import('./components/SchoolAIAssistant'))
 const AdminSettings = lazy(() => import('./features/admin-settings/AdminSettings'))
 
@@ -339,7 +340,7 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   if(activeParent==='Peoples')return <PeopleDirectory records={peopleRecords.filter(record=>activeChild==='Students'?record.type==='Student':activeChild==='Teachers'?record.type==='Teacher':activeChild==='Staff'?record.type==='Staff':record.type==='Driver & Cleaner')}/>
   if(activeParent==='Transport')return <TransportManagement schoolId={schoolId} peopleRecords={peopleRecords} page={activeChild} notify={notify}/>;
   if(activeParent==='Connectors'&&activeChild==='WhatsApp')return <CommunicationConnectors channel='WhatsApp'/>
-  if(activeParent==='Connectors'&&activeChild==='SMS')return <CommunicationConnectors channel='SMS'/>
+  if(activeParent==='Connectors'&&activeChild==='SMS')return <SmsConnector schoolId={schoolId} schoolName={schoolName} userRole={userRole} standards={standards}/>
   if(activeParent==='Connectors'&&activeChild==='GPS - Bus')return <BusGpsTracker schoolId={schoolId} schoolName={schoolName} notify={notify}/>
   if(activeParent==='Connectors')return <ModulePlaceholder title={activeChild} subtitle='OpenCV camera connector.' icon={<Activity/>} details={['OpenCV is not connected yet','Connector setup will be added here']}/>
   if(activeParent==='Settings')return <AdminSettings schoolId={schoolId} schoolName={schoolName} section={activeChild} userRole={userRole}

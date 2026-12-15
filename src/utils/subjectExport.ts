@@ -30,7 +30,7 @@ const crc32 = (bytes: Uint8Array) => {
   for (let i = 0; i < bytes.length; i++) crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8)
   return (crc ^ 0xffffffff) >>> 0
 }
-const zip = (files: { name: string; content: string }[]) => {
+export const zip = (files: { name: string; content: string }[]) => {
   const parts: Uint8Array[] = []
   const central: Uint8Array[] = []
   let offset = 0
@@ -71,7 +71,7 @@ const zip = (files: { name: string; content: string }[]) => {
   return new Blob([...parts, ...central, new Uint8Array(end.buffer)] as BlobPart[])
 }
 
-const xml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+export const xml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /** Rows grouped by "Standard" or "Standard · Group", in the order they arrive. */
 export const groupRows = (rows: ExportSubjectRow[]) => {
