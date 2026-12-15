@@ -3,6 +3,7 @@ import { BadgeCheck, GraduationCap, Bus, Briefcase, Users, X } from 'lucide-reac
 import { supabase } from '../../lib/supabase'
 import { formatPeopleId, readableError, type IdSequence, type PeopleCategory, type Tenant } from './api'
 import type { PushNotice } from './AdminSettings'
+import ConnectorsHub from '../connectors/ConnectorsHub'
 
 type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Promise<Tenant | null>; pushNotice: PushNotice }
 export type SessionSettingsProps = {
@@ -23,7 +24,7 @@ const LOGOUT_OPTIONS = ['15 minutes', '30 minutes', '1 hour', '4 hours', '8 hour
 
 type Draft = Record<PeopleCategory, { prefix: string; next: number }>
 
-export default function CommonSetup({ schoolId, tenant, reloadTenant, pushNotice, session }: Shared & { session: SessionSettingsProps }) {
+export default function CommonSetup({ schoolId, tenant, reloadTenant, pushNotice, session, onOpenConnector }: Shared & { session: SessionSettingsProps; onOpenConnector?: (navChild: string) => void }) {
   const [saved, setSaved] = useState<Draft | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [shortName, setShortName] = useState('')
@@ -112,6 +113,8 @@ export default function CommonSetup({ schoolId, tenant, reloadTenant, pushNotice
       <div className="ax-setting-row"><div><b>Role users automatic logout</b><small>Sign other role accounts out after this time.</small></div><select value={session.roleAutoLogout} onChange={event => session.setRoleAutoLogout(event.target.value)}>{LOGOUT_OPTIONS.map(o => <option key={o}>{o}</option>)}</select></div>
       <small className="ax-muted">These preferences are saved with the school workspace. Automatic expiry and remote force logout are not enforced yet.</small>
     </section>
+
+    <ConnectorsHub schoolId={schoolId} onOpen={onOpenConnector} />
 
     {confirming && draft && <div className="ax-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ax-id-confirm">
       <div className="ax-modal">

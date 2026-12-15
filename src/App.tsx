@@ -28,6 +28,7 @@ const AcademicPlanning = lazy(() => import('./components/AcademicPlanning'))
 const TransportManagement = lazy(() => import('./components/TransportManagement'))
 const AnnouncementManagement = lazy(() => import('./components/AnnouncementManagement'))
 const CommunicationConnectors = lazy(() => import('./components/CommunicationConnectors'))
+const WhatsAppBusiness = lazy(() => import('./features/whatsapp/WhatsAppBusiness'))
 const SchoolAIAssistant = lazy(() => import('./components/SchoolAIAssistant'))
 const AdminSettings = lazy(() => import('./features/admin-settings/AdminSettings'))
 
@@ -338,12 +339,12 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   if(activeParent==='Peoples'&&activeChild==='Parent Book')return <ParentsBook records={peopleRecords} notify={notify}/>
   if(activeParent==='Peoples')return <PeopleDirectory records={peopleRecords.filter(record=>activeChild==='Students'?record.type==='Student':activeChild==='Teachers'?record.type==='Teacher':activeChild==='Staff'?record.type==='Staff':record.type==='Driver & Cleaner')}/>
   if(activeParent==='Transport')return <TransportManagement schoolId={schoolId} peopleRecords={peopleRecords} page={activeChild} notify={notify}/>;
-  if(activeParent==='Connectors'&&activeChild==='WhatsApp')return <CommunicationConnectors channel='WhatsApp'/>
+  if(activeParent==='Connectors'&&activeChild==='WhatsApp')return <WhatsAppBusiness schoolId={schoolId} schoolName={schoolName} isAdmin={userRole==='Admin'}/>
   if(activeParent==='Connectors'&&activeChild==='SMS')return <CommunicationConnectors channel='SMS'/>
   if(activeParent==='Connectors'&&activeChild==='GPS - Bus')return <BusGpsTracker schoolId={schoolId} schoolName={schoolName} notify={notify}/>
   if(activeParent==='Connectors')return <ModulePlaceholder title={activeChild} subtitle='OpenCV camera connector.' icon={<Activity/>} details={['OpenCV is not connected yet','Connector setup will be added here']}/>
   if(activeParent==='Settings')return <AdminSettings schoolId={schoolId} schoolName={schoolName} section={activeChild} userRole={userRole}
-   onNavigate={section=>navigateTo('Settings',section)}
+   onNavigate={section=>navigateTo('Settings',section)} onOpenConnector={child=>navigateTo('Connectors',child)}
    people={peopleRecords} pageOptions={rolePageOptions} roleDefaults={rolePageDefaults}
    session={{adminKeepSignedIn,setAdminKeepSignedIn,adminAutoLogout,setAdminAutoLogout,roleAutoLogout,setRoleAutoLogout}}>
    {activeChild==='Notifications'?<NotificationCenter notify={notify}/>:activeChild==='QR Attendance Passwords'?<TeacherAttendancePasswords schoolId={schoolId} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name}))} notify={notify}/>:null}

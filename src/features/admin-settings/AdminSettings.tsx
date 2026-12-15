@@ -20,7 +20,7 @@ export type PushNotice = (notice: Omit<Notice, 'id'>) => void
 
 const SECTION_INTRO: Record<string, { eyebrow: string; text: string }> = {
   'School Profile': { eyebrow: 'SCHOOL IDENTITY', text: 'Official school details, logo and protected identifiers.' },
-  'Common Setup': { eyebrow: 'PEOPLE ID CONFIGURATION', text: 'Automatic ID format for students, teachers, staff, drivers and cleaners.' },
+  'Common Setup': { eyebrow: 'COMMON SETUP', text: 'People ID format, sign-in preferences and connectors (WhatsApp Business, SMS).' },
   'Users & Passwords': { eyebrow: 'USER ACCESS', text: 'Teacher and staff logins, app access and secure password resets.' },
   'Roles & Permissions': { eyebrow: 'ROLES & PERMISSIONS', text: 'Choose which app pages each role can open.' },
   'Data & Storage': { eyebrow: 'DATA & STORAGE', text: 'Actual file storage used by this school and available upgrades.' },
@@ -32,12 +32,13 @@ const SECTION_INTRO: Record<string, { eyebrow: string; text: string }> = {
 
 const ICONS = { success: CheckCircle2, warning: AlertTriangle, error: XCircle, info: Info }
 
-export default function AdminSettings({ schoolId, schoolName, section, userRole, onNavigate, people, session, pageOptions, roleDefaults, children }: {
+export default function AdminSettings({ schoolId, schoolName, section, userRole, onNavigate, onOpenConnector, people, session, pageOptions, roleDefaults, children }: {
   schoolId: string
   schoolName: string
   section: string
   userRole: string
   onNavigate: (section: SettingsSection) => void
+  onOpenConnector?: (navChild: string) => void
   people: PersonOption[]
   session: SessionSettingsProps
   pageOptions: PageOption[]
@@ -95,7 +96,7 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
   let body: ReactNode
   if (tenantError && section !== 'Notifications' && section !== 'QR Attendance Passwords') body = <div className="ax-empty-state ax-error-state"><XCircle size={20} /><div><b>Settings could not load</b><p>{tenantError}</p></div></div>
   else if (section === 'School Profile') body = <SchoolProfile {...shared} />
-  else if (section === 'Common Setup') body = <CommonSetup {...shared} session={session} />
+  else if (section === 'Common Setup') body = <CommonSetup {...shared} session={session} onOpenConnector={onOpenConnector} />
   else if (section === 'Users & Passwords') body = <UsersPasswords {...shared} people={people} pageOptions={pageOptions} roleDefaults={effectiveDefaults} />
   else if (section === 'Roles & Permissions') body = <RolesPermissions {...shared} pageOptions={pageOptions} roleDefaults={roleDefaults} />
   else if (section === 'Data & Storage') body = <DataStorage {...shared} onNavigate={onNavigate} />
