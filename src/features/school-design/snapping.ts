@@ -18,7 +18,7 @@ export function isSolid(o: DesignObject): boolean {
   if (a.surface || isOpening(o.asset) || o.hidden) return false
   if (o.asset === 'wall' || o.asset === 'boundary_wall' || o.asset === 'corridor' || o.asset === 'floor_slab' || o.asset === 'ceiling_panel' || o.asset === 'roof_slab') return false
   if (o.y >= 2) return false
-  return a.category === 'Furniture' || a.category === 'Vehicles' || a.category === 'Landscape' || a.category === 'Decorations' || a.category === 'Stairs' || a.category === 'Campus'
+  return a.category === 'Blocks' || a.category === 'Furniture' || a.category === 'Vehicles' || a.category === 'Landscape' || a.category === 'Decorations' || a.category === 'Stairs' || a.category === 'Campus'
 }
 
 /** Half extents of an object's footprint on the ground, after rotation. */

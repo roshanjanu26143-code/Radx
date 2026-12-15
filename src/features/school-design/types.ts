@@ -107,7 +107,7 @@ export interface DesignObject {
   /** overrides the asset's surface finish for its main parts */
   finish?: 'matte' | 'wood' | 'metal' | 'glass' | 'fabric' | 'plastic'
   /** optional texture on the main parts */
-  texture?: 'wood' | 'concrete' | 'brick' | 'tiles' | 'plaster'
+  texture?: 'wood' | 'concrete' | 'brick' | 'tiles' | 'plaster' | 'paving' | 'grass' | 'roof'
 }
 
 export type TemplateObject = Omit<DesignObject, 'id' | 'buildingId' | 'floorId' | 'roomId' | 'benchNumber' | 'x' | 'z'> & {

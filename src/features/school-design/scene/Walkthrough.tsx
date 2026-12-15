@@ -21,6 +21,9 @@ import {wallSolids, type Hole} from './BuildingLayer'
  */
 
 export const HOTBAR_DEFAULT = ['building', 'room_classroom', 'wall', 'floor_slab', 'stairs', 'door', 'window', 'bench2', 'desk_single', 'blackboard']
+/** Simulation Mode starts with building blocks first, then classroom basics (9 slots). */
+export const HOTBAR_SIMULATION = ['block_brick', 'block_plaster', 'block_wood', 'block_glass', 'block_stone', 'door', 'bench2', 'blackboard', 'potted_plant']
+export const isBlock = (key: string) => key.startsWith('block_')
 
 export type PlayMode = 'explore' | 'build'
 interface PlayState {
@@ -39,11 +42,20 @@ interface PlayState {
   target: string
   valid: boolean
   message: string
+  /** fly (no gravity), inventory screen open, HUD hidden (F1), coordinates shown (F3) */
+  fly: boolean
+  inventory: boolean
+  hideHud: boolean
+  debug: boolean
+  /** bumped on every hotbar change so the HUD can show the item name */
+  pickNonce: number
+  /** feet position text for the F3 readout */
+  coords: string
   set: (p: Partial<PlayState>) => void
 }
 export const usePlay = create<PlayState>(set => ({
   mode: 'explore', paused: true, hotbar: HOTBAR_DEFAULT, slot: 2, rot: 0, scale: 1, speed: 1, sensitivity: 1,
-  level: 0, where: '', target: '', valid: true, message: '',
+  level: 0, where: '', target: '', valid: true, message: '', fly: false, inventory: false, hideHud: false, debug: false, pickNonce: 0, coords: '',
   set: p => set(p),
 }))
 
@@ -53,7 +65,7 @@ export const unlockPointer = () => { try { lockApi?.unlock() } catch { /* ignore
 
 type Seg = [number, number, number, number]
 const SIDES: Side[] = ['north', 'south', 'east', 'west']
-const EYE = 1.62, RADIUS = 0.28, STEP = 0.55, GRAVITY = 22, JUMP = 6.4, REACH = 9
+const EYE = 1.62, RADIUS = 0.28, STEP = 0.55, GRAVITY = 22, JUMP = 7.0, REACH = 9, FLY = 6
 
 function sideSegments(r: {x: number; z: number; width: number; depth: number}, side: Side, holes: Hole[], height: number): Seg[] {
   const length = side === 'north' || side === 'south' ? r.width : r.depth
@@ -166,7 +178,7 @@ function rayBox(ray: Ray, it: Body): {t: number; normal: Vector3} | null {
   return {t: t0, normal: new Vector3(nx * c + nz * sn, ny, -nx * sn + nz * c)}
 }
 
-interface Aim { target: Body | null; point: {x: number; z: number; y: number} | null; level: number }
+interface Aim { target: Body | null; point: {x: number; z: number; y: number} | null; level: number; normal?: Vector3; hit?: Vector3 }
 
 export function Walkthrough({start}: {start: {x: number; z: number; level: number}}) {
   const {camera} = useThree()
@@ -217,11 +229,22 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
       const p = usePlay.getState()
       const k = e.key.toLowerCase()
       keys.current.add(k === ' ' ? 'space' : k)
+      // E opens / closes the inventory (also from the pause menu); Esc closes it
+      if (k === 'e' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement)) {
+        e.preventDefault()
+        if (p.inventory) { p.set({inventory: false}); lockPointer() }
+        else { p.set({inventory: true, mode: 'build'}); unlockPointer() }
+        return
+      }
+      if (k === 'escape' && p.inventory) { p.set({inventory: false}); lockPointer(); return }
       if (p.paused) return
+      if (k === 'f1') { e.preventDefault(); p.set({hideHud: !p.hideHud}); return }
+      if (k === 'f3') { e.preventDefault(); p.set({debug: !p.debug}); return }
+      if (k === 'f' && !e.ctrlKey && !e.metaKey) { p.set({fly: !p.fly, message: p.fly ? 'Flying off' : 'Flying on · Space up · C down'}); vel.current.y = 0; return }
       if (k === ' ' || k.startsWith('arrow')) e.preventDefault()
       if (k === 'tab') { e.preventDefault(); p.set({mode: p.mode === 'build' ? 'explore' : 'build', message: ''}) }
       if (p.mode !== 'build') return
-      if (/^[0-9]$/.test(k)) { const i = k === '0' ? 9 : Number(k) - 1; if (i < p.hotbar.length) p.set({slot: i}) }
+      if (/^[0-9]$/.test(k)) { const i = k === '0' ? 9 : Number(k) - 1; if (i < p.hotbar.length) p.set({slot: i, pickNonce: p.pickNonce + 1}) }
       if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) useDesign.getState().redo(); else useDesign.getState().undo(); return }
       if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); useDesign.getState().redo(); return }
       const t = aim.current.target
@@ -254,13 +277,13 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
         return
       }
       if (e.button === 0) breakTarget(a)
-      if (e.button === 1 && a.target) { const i = p.hotbar.indexOf(a.target.o.asset); const hb = [...p.hotbar]; if (i >= 0) p.set({slot: i}); else { hb[p.slot] = a.target.o.asset; p.set({hotbar: hb}) } }
+      if (e.button === 1 && a.target) { const i = p.hotbar.indexOf(a.target.o.asset); const hb = [...p.hotbar]; if (i >= 0) p.set({slot: i, pickNonce: p.pickNonce + 1}); else { hb[p.slot] = a.target.o.asset; p.set({hotbar: hb, pickNonce: p.pickNonce + 1}) } }
       if (e.button === 2) placeItem(a, e.ctrlKey || e.metaKey)
     }
     const onWheel = (e: WheelEvent) => {
       const p = usePlay.getState()
       if (p.paused) return
-      if (p.mode === 'build') p.set({slot: (p.slot + (e.deltaY > 0 ? 1 : -1) + p.hotbar.length) % p.hotbar.length})
+      if (p.mode === 'build') p.set({slot: (p.slot + (e.deltaY > 0 ? 1 : -1) + p.hotbar.length) % p.hotbar.length, pickNonce: p.pickNonce + 1})
       else p.set({speed: Math.min(3, Math.max(0.4, Math.round((p.speed + (e.deltaY > 0 ? -0.1 : 0.1)) * 10) / 10)), message: ''})
     }
     const menu = (e: MouseEvent) => { if (!usePlay.getState().paused) e.preventDefault() }
@@ -309,15 +332,24 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
       nx = Math.max(-half, Math.min(half, nx)); nz = Math.max(-half, Math.min(half, nz))
       // gravity, jumping, ground and steps
       const ground = groundAt(d, list, nx, nz, pos.y)
+      let ny: number
+      if (p.fly) {
+        // fly: no gravity, Space rises, C / Ctrl sinks, never below the ground
+        const up = (k.has('space') ? 1 : 0) - (k.has('c') || k.has('control') ? 1 : 0)
+        ny = Math.min(pos.y + up * FLY * p.speed * dt, 80)
+        vel.current.y = 0
+        if (ny <= ground) { ny = Math.max(ny, ground); vel.current.grounded = true } else vel.current.grounded = false
+      } else {
       if (k.has('space') && vel.current.grounded) { vel.current.y = JUMP; vel.current.grounded = false }
       vel.current.y -= GRAVITY * dt
-      let ny = pos.y + vel.current.y * dt
-      if (ny <= ground) {
+      ny = pos.y + vel.current.y * dt
+      }
+      if (!p.fly && ny <= ground) {
         // step up smoothly onto stairs or low objects, land on floors
         ny = ground - pos.y > 0.02 && vel.current.grounded ? pos.y + Math.min(ground - pos.y, dt * 6) : ground
         if (ny >= ground - 0.001) ny = Math.max(ny, ground)
         vel.current.y = 0; vel.current.grounded = true
-      } else if (ny - ground > 0.05) vel.current.grounded = false
+      } else if (!p.fly && ny - ground > 0.05) vel.current.grounded = false
       pos.set(nx, ny, nz)
       camera.position.set(nx, ny + EYE, nz)
     }
@@ -353,7 +385,7 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
       else if (wallT < REACH) { const w = ray.at(wallT - 0.05, new Vector3()); point = {x: w.x, z: w.z, y: 0} }
     }
     const target = best && best.t < wallT ? best.it : null
-    aim.current = {target, point, level}
+    aim.current = {target, point, level, normal: best && best.t < wallT ? best.normal : undefined, hit: best && best.t < wallT ? ray.at(best.t, new Vector3()) : undefined}
     // preview of the hotbar item
     let valid = true
     const mesh = preview.current
@@ -364,30 +396,38 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
         const snap = useDesign.getState().snap, grid = useDesign.getState().grid
         let x = snapTo(point.x, grid, snap), z = snapTo(point.z, grid, snap), rot = p.rot
         const w = a.w * p.scale, dep = a.d * p.scale, h = Math.max(0.05, a.h * p.scale)
-        if (!a.special) {
+        if (isBlock(key)) {
+          // blocks sit in a 1 m grid and stack on the face you aim at
+          const cell = blockCell(aim.current, floorE, h)
+          x = cell.x; z = cell.z; rot = 0; point.y = cell.y
+          valid = cell.y >= -0.001 && !occupied(list, x, z, floorE + cell.y, h)
+          const fy = floorE + cell.y
+          if (Math.abs(pos.x - x) < 0.5 + RADIUS && Math.abs(pos.z - z) < 0.5 + RADIUS && fy < pos.y + 1.75 && fy + h > pos.y + 0.01) valid = false
+        } else if (!a.special) {
           const probe: DesignObject = {id: '__probe', asset: key, x, z, y: point.y, rotation: rot, width: w, depth: dep, height: h, name: a.label}
           const r = smartPlace(d, probe, x, z, level, {smart: true, collisions: true})
           x = r.x; z = r.z; if (r.rotation !== undefined) rot = r.rotation
           valid = !r.blocked
         }
         // never build on top of the player
-        if (!isOpening(key) && !a.special && point.y < 1.7 && inside(pos.x, pos.z, {x, z, width: w, depth: dep, rotation: rot} as DesignObject, RADIUS)) valid = false
+        if (!isBlock(key) && !isOpening(key) && !a.special && point.y < 1.7 && inside(pos.x, pos.z, {x, z, width: w, depth: dep, rotation: rot} as DesignObject, RADIUS)) valid = false
         mesh.visible = true
         mesh.position.set(x, floorE + (a.special ? 0 : point.y + (a.y ?? 0)) + h / 2, z)
         mesh.rotation.set(0, rot * Math.PI / 180, 0)
-        mesh.scale.set(a.special ? a.w : w, a.special ? 0.2 : h, a.special ? a.d : dep)
+        mesh.scale.set((a.special ? a.w : w) + (isBlock(key) ? 0.02 : 0), a.special ? 0.2 : h + (isBlock(key) ? 0.02 : 0), (a.special ? a.d : dep) + (isBlock(key) ? 0.02 : 0))
         const mat = mesh.material as import('three').MeshBasicMaterial
         mat.color.set(valid ? '#22C55E' : '#EF4444')
         placement = {key, x, z, y: point.y, rot, w, dep, h, level, valid, floorE}
       } else { mesh.visible = false; placement = null }
     }
     const tName = target ? target.o.name + (target.o.locked ? ' (locked)' : '') : ''
-    if (p.level !== level || p.where !== where || p.target !== tName || p.valid !== valid) p.set({level, where, target: tName, valid})
+    const coords = p.debug ? 'X ' + pos.x.toFixed(1) + '  Y ' + pos.y.toFixed(1) + '  Z ' + pos.z.toFixed(1) + (aim.current.target ? '  · ' + aim.current.target.o.asset : '') : ''
+    if (p.level !== level || p.where !== where || p.target !== tName || p.valid !== valid || p.coords !== coords) p.set({level, where, target: tName, valid, coords})
   })
 
   return <>
     <PointerLockControls ref={(c: unknown) => { lockApi = c as typeof lockApi }} makeDefault selector="#sd-play-resume" pointerSpeed={sensitivity}
-      onLock={() => usePlay.getState().set({paused: false, message: ''})}
+      onLock={() => usePlay.getState().set({paused: false, inventory: false, message: ''})}
       onUnlock={() => usePlay.getState().set({paused: true})}/>
     <mesh ref={preview} visible={false} raycast={() => null} renderOrder={20}>
       <boxGeometry args={[1, 1, 1]}/>
@@ -463,8 +503,42 @@ function placeItem(a: Aim, replace: boolean) {
     res = placeAsset(d, pl.key, pl.x, pl.z, pl.level)
     if (typeof res !== 'string' && res.kind === 'object') {
       const o = d.objects.find(x => x.id === (res as {id: string}).id)
-      if (o) { o.rotation = pl.rot; o.width = pl.w; o.depth = pl.dep; if (!assetOf(pl.key).fullHeight) o.height = pl.h; o.y = pl.y + (assetOf(pl.key).y ?? 0) }
+      if (o) { o.rotation = pl.rot; o.width = pl.w; o.depth = pl.dep; if (!assetOf(pl.key).fullHeight) o.height = pl.h; o.y = pl.y + (assetOf(pl.key).y ?? 0); if (isBlock(pl.key)) { o.x = pl.x; o.z = pl.z } }
     }
   })
   p.set({message: typeof res === 'string' ? res : 'Placed ' + assetOf(pl.key).label})
+}
+
+const cellOf = (v: number) => Math.floor(v) + 0.5
+
+/** Grid cell (centre x/z, bottom y above the storey floor) for a new block. */
+function blockCell(a: Aim, floorE: number, h: number): {x: number; z: number; y: number} {
+  const t = a.target, n = a.normal
+  if (t && n && isBlock(t.o.asset)) {
+    // next to the aimed block, on the face the crosshair is on
+    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z)
+    const bottom = t.base + t.o.y - floorE
+    if (ay >= ax && ay >= az) return {x: t.o.x, z: t.o.z, y: n.y > 0 ? bottom + t.o.height : bottom - h}
+    if (ax >= az) return {x: t.o.x + Math.sign(n.x) * (t.o.width + 1) / 2, z: t.o.z, y: bottom}
+    return {x: t.o.x, z: t.o.z + Math.sign(n.z) * (t.o.depth + 1) / 2, y: bottom}
+  }
+  if (t && n && a.hit) {
+    // on top of / beside anything else
+    if (n.y > 0.5) return {x: cellOf(a.hit.x), z: cellOf(a.hit.z), y: a.hit.y - floorE}
+    return {x: cellOf(a.hit.x + n.x * 0.5), z: cellOf(a.hit.z + n.z * 0.5), y: Math.max(0, Math.floor(a.hit.y - floorE))}
+  }
+  const p = a.point
+  return p ? {x: cellOf(p.x), z: cellOf(p.z), y: p.y} : {x: 0, z: 0, y: -1}
+}
+
+/** Is there already a solid block or object filling this cell? */
+function occupied(list: Body[], x: number, z: number, y: number, h: number): boolean {
+  for (const it of list) {
+    const o = it.o
+    if (passable(o) && !isBlock(o.asset)) continue
+    const bottom = it.base + o.y, top = bottom + o.height
+    if (top <= y + 0.02 || bottom >= y + h - 0.02) continue
+    if (inside(x, z, o, -0.05)) return true
+  }
+  return false
 }

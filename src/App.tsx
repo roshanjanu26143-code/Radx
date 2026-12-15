@@ -41,7 +41,7 @@ const schoolNavigation: NavItem[] = [
  {label:'Finance',icon:Wallet,children:['Finance','Fees','Fees Structure','Pending Fees']},
  {label:'AI',icon:Sparkles,children:['AI Assistant']},
  {label:'Connectors',icon:Activity,children:['WhatsApp','SMS','OpenCV','GPS - Bus']},
- {label:'Settings',icon:Settings,children:['School Profile','Common Setup','Users & Passwords','Roles & Permissions','Data & Storage','Current Plan & Subscription','Audit Log','Notifications','QR Attendance Passwords','School Design']},
+ {label:'Settings',icon:Settings,children:['School Profile','Common Setup','Users & Passwords','Roles & Permissions','Data & Storage','Current Plan & Subscription','Audit Log','Notifications','QR Attendance Passwords','School Design','Simulation Mode']},
 ]
 const DEFAULT_HIGHER_SECONDARY_GROUPS=['BIO-MAT','COMPUTER SCIENCE','COMMERCE','PURE SCIENCE','BUSINESS MATHS']
 type StandardRow={name:string;sections:string[];groups?:string[];groupSections?:Record<string,string[]>;sectionRooms?:Record<string,string>}
@@ -318,6 +318,7 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   </section>
   if(activeParent==='Peoples'&&activeChild==='Teacher Allotment')return <TeacherClassAllotment schoolId={schoolId} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name,range:p.details.teaching_range||''}))} standards={standards}/>
   if(activeParent==='Settings'&&activeChild==='School Design')return userRole==='Admin'?<SchoolDesign schoolId={schoolId} schoolName={schoolName} standards={standards.map(row=>({name:row.name,sections:row.sections||[]}))}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can design the school.</p></section>
+  if(activeParent==='Settings'&&activeChild==='Simulation Mode')return userRole==='Admin'?<SchoolDesign simulationPage schoolId={schoolId} schoolName={schoolName} onOpenEditor={()=>navigateTo('Settings','School Design')}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can use Simulation Mode.</p></section>
   if(activeParent==='Academic'&&['Subjects','Timetable'].includes(activeChild))return <AcademicPlanning schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} standards={standards} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name,range:p.details.teaching_range||'',subject:p.details.experience_subject||''}))} page={activeChild} userRole={userRole} allowedPages={allowedPages} notify={notify}/>
   if(activeParent==='Peoples'&&activeChild==='Attendance')return <MobileQRAttendance schoolId={schoolId} standards={standards} people={peopleRecords} notify={notify} userRole={userRole} teacherPersonId={teacherPersonId}/>
    if(activeParent==='Academic'&&activeChild==='Attendance Reports')return <AttendanceReports schoolId={schoolId} userRole={userRole}/>

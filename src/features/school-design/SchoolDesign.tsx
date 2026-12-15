@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {Box, Camera, Gamepad2, ChevronDown, ClipboardList, Download, Expand, FileJson, Footprints, History, Home, Loader2, Minimize, ZoomIn, ZoomOut, Move3d, MousePointer2, PencilRuler, Redo2, RotateCw, Save, Scaling, Settings2, Square, SquareDashed, Undo2, Upload} from 'lucide-react'
+import {Box, Boxes, Camera, Gamepad2, Hammer, Pencil, ChevronDown, ClipboardList, Download, Expand, FileJson, Footprints, History, Home, Loader2, Minimize, ZoomIn, ZoomOut, Move3d, MousePointer2, PencilRuler, Redo2, RotateCw, Save, Scaling, Settings2, Square, SquareDashed, Undo2, Upload} from 'lucide-react'
 import {duplicateObjects, moveEntity, placeAsset} from './actions'
 import {exportJson, exportPlanPng, exportPlanSvg, download} from './exportPlan'
 import {loadSectionStrengths, syncExamRooms} from './examSync'
@@ -21,7 +21,7 @@ import {ContextMenu, Onboarding, VersionsDialog} from './ui/Overlays'
 import {SimulationDetails, SimulationSidebar} from './ui/SimulationPanel'
 import {useSim} from './simulation'
 import {PlayHud} from './ui/PlayHud'
-import {unlockPointer, usePlay} from './scene/Walkthrough'
+import {HOTBAR_DEFAULT, HOTBAR_SIMULATION, unlockPointer, usePlay} from './scene/Walkthrough'
 import './SchoolDesign.css'
 
 const timeLabel = (iso: string | null) => iso ? new Date(iso).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : ''
@@ -42,7 +42,12 @@ function Dropdown({label, icon, children, title}: {label: string; icon: React.Re
   </div>
 }
 
-export default function SchoolDesign({schoolId, schoolName = '', standards = []}: {schoolId: string; schoolName?: string; standards?: StandardOption[]}) {
+/**
+ * School Design editor. With `simulationPage` the same design opens as the Simulation Mode page:
+ * no editor panels, a start screen over the 3D campus, and Start goes full screen into the
+ * first-person block-building game.
+ */
+export default function SchoolDesign({schoolId, schoolName = '', standards = [], simulationPage = false, onOpenEditor}: {schoolId: string; schoolName?: string; standards?: StandardOption[]; simulationPage?: boolean; onOpenEditor?: () => void}) {
   const s = useDesign()
   const [loading, setLoading] = useState(true)
   const [strengths, setStrengths] = useState<Map<string, number>>(new Map())
@@ -62,7 +67,7 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
     loadDesign(schoolId, schoolName).then(res => {
       if (cancelled) return
       useDesign.getState().load(res.design)
-      useDesign.getState().set({saveState: res.cloud ? 'saved' : 'local', lastSavedAt: res.source === 'cloud' || res.source === 'device' ? res.design.updatedAt : null, level: -1, mode: 'design', walk: false, tool: 'select', placing: null})
+      useDesign.getState().set({saveState: res.cloud ? 'saved' : 'local', lastSavedAt: res.source === 'cloud' || res.source === 'device' ? res.design.updatedAt : null, level: -1, mode: 'design', walk: false, tool: 'select', placing: null, ...(simulationPage ? {view: '3d' as const, preset: 'perspective' as const, presetNonce: Date.now(), selection: []} : {})})
       if (res.message) useDesign.getState().notify(res.message)
       setLoading(false)
     }).catch(e => { if (!cancelled) { useDesign.getState().notify('Could not load the design: ' + (e instanceof Error ? e.message : 'unknown error')); setLoading(false) } })
@@ -130,7 +135,7 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = useDesign.getState()
-      if (typing(e) || st.walk) return
+      if (typing(e) || st.walk || simulationPage) return
       const mod = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return }
@@ -206,9 +211,12 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
     canvas.toBlob(b => { if (b) download('school-design-view.png', b) }, 'image/png')
   }
 
-  const enterPlay = () => {
-    s.set({walk: true, view: '3d', menu: null})
-    usePlay.getState().set({paused: true, message: ''})
+  const enterPlay = (mode?: 'explore' | 'build') => {
+    s.set({walk: true, view: '3d', menu: null, selection: [], tool: 'select', placing: null})
+    const p = usePlay.getState()
+    // each page keeps its own starting hotbar until the player changes it
+    const hotbar = simulationPage ? (p.hotbar === HOTBAR_DEFAULT ? HOTBAR_SIMULATION : p.hotbar) : (p.hotbar === HOTBAR_SIMULATION ? HOTBAR_DEFAULT : p.hotbar)
+    p.set({paused: true, message: '', inventory: false, hotbar, slot: Math.min(p.slot, hotbar.length - 1), ...(mode ? {mode} : {})})
     // full screen needs the click that started play
     if (!document.fullscreenElement) void rootRef.current?.requestFullscreen?.().catch(() => {})
   }
@@ -222,7 +230,7 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
   const saveText = s.saveState === 'saving' ? 'Saving…' : s.saveState === 'error' ? 'Save failed' : s.lastSavedAt ? (s.saveState === 'local' ? 'Saved on device ' : 'Saved ') + timeLabel(s.lastSavedAt) : 'Not saved yet'
   const setPreset = (p: ViewPreset) => s.set({preset: p, presetNonce: Date.now(), view: p === 'top' ? s.view : '3d'})
 
-  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + (s.walk ? ' is-playing' : '')} ref={rootRef}>
+  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + (s.walk ? ' is-playing' : '') + (simulationPage ? ' is-sim-page' : '')} ref={rootRef}>
     <header className="sd-toolbar" role="toolbar" aria-label="School Design toolbar">
       <div className="sd-tb-group sd-project">
         <span className="sd-logo"><Box size={16}/></span>
@@ -249,10 +257,10 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
           <button type="button" className={s.view === '2d' ? 'is-active' : ''} onClick={() => s.set({view: '2d', walk: false, presetNonce: Date.now()})}>2D</button>
           <button type="button" className={s.view === '3d' ? 'is-active' : ''} onClick={() => s.set({view: '3d', presetNonce: Date.now(), preset: 'perspective'})}>3D</button>
         </div>
-        <button type="button" className="sd-tb-btn sd-play-btn" onClick={enterPlay} title="Walk and build inside your school in first person"><Gamepad2 size={14}/><span>Play</span></button>
+        <button type="button" className="sd-tb-btn sd-play-btn" onClick={() => enterPlay()} title="Walk and build inside your school in first person"><Gamepad2 size={14}/><span>Play</span></button>
         <Dropdown label="" title="Camera views and walkthrough" icon={<Camera size={14}/>}>
           {(['perspective', 'top', 'front', 'back', 'left', 'right'] as ViewPreset[]).map(p => <button key={p} type="button" onClick={() => setPreset(p)}>{p === 'perspective' ? '3D perspective' : p[0].toUpperCase() + p.slice(1)} view</button>)}
-          <button type="button" onClick={enterPlay}><Footprints size={13}/> First-person play (explore / build)</button>
+          <button type="button" onClick={() => enterPlay()}><Footprints size={13}/> First-person play (explore / build)</button>
         </Dropdown>
         <IconButton icon={<ZoomIn size={15}/>} label="Zoom in" shortcut="Mouse wheel" onClick={() => cameraApi.zoom(0.8)}/>
         <IconButton icon={<ZoomOut size={15}/>} label="Zoom out" shortcut="Mouse wheel" onClick={() => cameraApi.zoom(1.25)}/>
@@ -303,7 +311,8 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
             {s.tool === 'select' && !sim && s.selection.length === 1 && s.gizmo === 'translate' && <span className="is-hint">Drag an arrow to move along one axis</span>}
             {s.selection.length === 1 && s.selection[0].kind !== 'building' && s.level < 0 && !sim && <span className="is-hint">Pick a floor to edit inside buildings</span>}
           </div>
-          {s.walk && <PlayHud schoolName={s.design.name || schoolName} fullscreen={fullscreen} onExit={exitPlay}
+          {simulationPage && !s.walk && !loading && <SimulationStart schoolName={s.design.name || schoolName} onStart={enterPlay} onOpenEditor={onOpenEditor}/>}
+          {s.walk && <PlayHud simulation={simulationPage} schoolName={s.design.name || schoolName} fullscreen={fullscreen} onExit={exitPlay}
             toggleFullscreen={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void rootRef.current?.requestFullscreen?.().catch(() => {}) }}/>}
           {!loading && !s.walk && <NavControls/>}
           {!loading && !sim && !s.walk && <Onboarding onSave={() => void save()}/>}
@@ -323,3 +332,29 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = []}
   </div>
 }
 
+
+/** Start screen of the Simulation Mode page, shown over the live 3D campus. */
+function SimulationStart({schoolName, onStart, onOpenEditor}: {schoolName: string; onStart: (mode: 'explore' | 'build') => void; onOpenEditor?: () => void}) {
+  const d = useDesign(st => st.design)
+  const blocks = d.objects.filter(o => o.asset.startsWith('block_')).length
+  return <div className="sd-sim-start" role="dialog" aria-label="Simulation Mode">
+    <div className="sd-sim-card">
+      <span className="sd-sim-badge"><Boxes size={14}/> Simulation Mode</span>
+      <h1>{schoolName || 'Your school'}</h1>
+      <p>Walk around your campus in first person and build with blocks, furniture, decor and outdoor items. Everything you place is saved to the same school design.</p>
+      <div className="sd-sim-stats">
+        <span><b>{d.buildings.length}</b> buildings</span><span><b>{d.rooms.length}</b> rooms</span><span><b>{d.objects.length - blocks}</b> items</span><span><b>{blocks}</b> blocks</span>
+      </div>
+      <div className="sd-sim-actions">
+        <button type="button" className="is-primary" onClick={() => onStart('build')}><Hammer size={17}/> Start simulation</button>
+        <button type="button" onClick={() => onStart('explore')}><Footprints size={16}/> Explore only</button>
+      </div>
+      <div className="sd-sim-keys">
+        <span><kbd>W A S D</kbd> walk</span><span><kbd>Mouse</kbd> look</span><span><kbd>Space</kbd> jump</span><span><kbd>F</kbd> fly</span>
+        <span><kbd>Right click</kbd> place</span><span><kbd>Left click</kbd> remove</span><span><kbd>E</kbd> inventory</span><span><kbd>1–9</kbd> hotbar</span>
+        <span><kbd>Middle click</kbd> pick item</span><span><kbd>R</kbd> rotate</span><span><kbd>Tab</kbd> explore / build</span><span><kbd>Esc</kbd> menu</span>
+      </div>
+      {onOpenEditor && <button type="button" className="sd-sim-link" onClick={onOpenEditor}><Pencil size={13}/> Open the School Design editor instead</button>}
+    </div>
+  </div>
+}
