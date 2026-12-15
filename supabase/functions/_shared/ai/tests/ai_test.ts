@@ -213,3 +213,115 @@ Deno.test("scanned PDF reading fails clearly without a model credential and enfo
   await assertRejects(() => readScannedPdf(caller, blankPdf(2)), AiError, "has not configured");
   await assertRejects(() => readScannedPdf(caller, blankPdf(101)), AiError, "at most 100 pages");
 });
+
+// ---------- Gemini (free provider) ----------
+import { fromGeminiParts, GeminiHttpError, GeminiProvider, toGeminiContents, toGeminiTools } from "../gemini.ts";
+import { chatModels, forAnthropic, isFailoverError, toAiError, type MessageParam } from "../provider.ts";
+
+Deno.test("Gemini: response parts become text/tool_use blocks and keep the thought signature", () => {
+  const blocks = fromGeminiParts([
+    { text: "secret reasoning", thought: true },
+    { text: "Checking " }, { text: "attendance." },
+    { functionCall: { name: "get_attendance_summary", args: { standard: "5" } }, thoughtSignature: "SIG-A" },
+    { functionCall: { name: "get_fee_summary", args: {} } },
+  ]) as unknown as Record<string, unknown>[];
+  assertEquals(blocks.length, 3);
+  assertEquals(blocks[0], { type: "text", text: "Checking attendance." });
+  assertEquals(blocks[1].type, "tool_use");
+  assertEquals(blocks[1].name, "get_attendance_summary");
+  assertEquals(blocks[1]._gemini_sig, "SIG-A");
+  assertEquals(blocks[2]._gemini_sig, undefined);
+  assert(String(blocks[1].id) !== String(blocks[2].id));
+});
+
+Deno.test("Gemini: history is translated with function names, signatures and merged roles", () => {
+  const history = [
+    { role: "user", content: [{ type: "text", text: "How is attendance?" }, { type: "text", text: "[Context]" }] },
+    { role: "assistant", content: [
+      { type: "thinking", thinking: "", signature: "x" },
+      { type: "tool_use", id: "t1", name: "get_attendance_summary", input: { standard: "5" }, _gemini_sig: "SIG-A" },
+      { type: "tool_use", id: "t2", name: "get_fee_summary", input: {} },
+    ] },
+    { role: "user", content: [
+      { type: "tool_result", tool_use_id: "t1", content: '{"rate":92.5}' },
+      { type: "tool_result", tool_use_id: "t2", content: '{"error":"permission_denied"}', is_error: true },
+    ] },
+    { role: "assistant", content: [{ type: "tool_use", id: "t3", name: "get_school_overview", input: {} }] },
+  ] as unknown as MessageParam[];
+  const contents = toGeminiContents(history);
+  assertEquals(contents.map((c) => c.role), ["user", "model", "user", "model"]);
+  assertEquals(contents[0].parts.length, 2);
+  assertEquals(contents[1].parts, [
+    { functionCall: { name: "get_attendance_summary", args: { standard: "5" } }, thoughtSignature: "SIG-A" },
+    { functionCall: { name: "get_fee_summary", args: {} } },
+  ]);
+  assertEquals(contents[2].parts[0], { functionResponse: { name: "get_attendance_summary", response: { output: { rate: 92.5 } } } });
+  assertEquals(contents[2].parts[1].functionResponse?.response, { error: { error: "permission_denied" } });
+  // A call written by another model gets the documented skip value.
+  assertEquals(contents[3].parts[0].thoughtSignature, "skip_thought_signature_validator");
+});
+
+Deno.test("Gemini: tools use full JSON schema; Anthropic never sees Gemini-only fields", () => {
+  const tools = toGeminiTools(toolsFor(["school_info", "reports"] as Capability[]));
+  const decl = tools![0].functionDeclarations;
+  assert(decl.some((d) => d.name === "show_chart"));
+  const chart = decl.find((d) => d.name === "show_chart")!;
+  assertEquals((chart.parametersJsonSchema as { type: string }).type, "object");
+  assert(!("eager_input_streaming" in chart));
+  const cleaned = forAnthropic([{ role: "assistant", content: [{ type: "tool_use", id: "t1", name: "x", input: {}, _gemini_sig: "S" }] }] as unknown as MessageParam[]);
+  assertEquals((cleaned[0].content as unknown as Record<string, unknown>[])[0], { type: "tool_use", id: "t1", name: "x", input: {} });
+});
+
+Deno.test("Gemini: one streamTurn round trip against a mocked API", async () => {
+  Deno.env.set("GEMINI_API_KEY", "test-key");
+  const realFetch = globalThis.fetch;
+  let sent: { url: string; key: string | null; body: Record<string, unknown> } | null = null;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    sent = { url, key: new Headers(init.headers).get("x-goog-api-key"), body: JSON.parse(String(init.body)) };
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "Attendance is 92.5%." , thoughtSignature: "SIG-T" }] }, finishReason: "STOP" }],
+      usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 40, thoughtsTokenCount: 60 },
+      modelVersion: "gemini-3.8-flash",
+    }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    let streamed = "";
+    const result = await new GeminiProvider().streamTurn(
+      { provider: "google", model_id: "gemini-3.8-flash", display_name: "Gemini", input_cost_per_mtok: 0, output_cost_per_mtok: 0 },
+      { system: "SYS", messages: [{ role: "user", content: "hi" }], tools: [], maxTokens: 800, effort: "low", signal: new AbortController().signal, onText: (t) => { streamed += t; } },
+    );
+    assert(sent!.url.endsWith("/models/gemini-3.8-flash:generateContent"));
+    assertEquals(sent!.key, "test-key");
+    assertEquals((sent!.body.systemInstruction as { parts: { text: string }[] }).parts[0].text, "SYS");
+    assertEquals(streamed, "Attendance is 92.5%.");
+    assertEquals(result.stopReason, "end_turn");
+    assertEquals(result.usage, { input: 1200, output: 100, cacheRead: 0, cacheWrite: 0 });
+  } finally {
+    globalThis.fetch = realFetch;
+    Deno.env.delete("GEMINI_API_KEY");
+  }
+});
+
+Deno.test("Gemini: quota and auth errors map to clear messages; 429 fails over", () => {
+  assert(isFailoverError(new GeminiHttpError(429, "quota")));
+  assert(!isFailoverError(new GeminiHttpError(400, "bad")));
+  assert(toAiError(new GeminiHttpError(429, "quota")).message.includes("free AI model"));
+  assertEquals(toAiError(new GeminiHttpError(403, "denied")).code, "provider_auth_failed");
+  assertEquals(toAiError(new GeminiHttpError(400, "API key not valid")).code, "provider_auth_failed");
+});
+
+Deno.test("routing only uses models whose provider key is set", async () => {
+  Deno.env.delete("ANTHROPIC_API_KEY");
+  Deno.env.set("GEMINI_API_KEY", "k");
+  try {
+    const db = new FakeDb({ ai_platform_models: [
+      { provider: "anthropic", model_id: "claude-opus-5-5", display_name: "Claude", input_cost_per_mtok: 4, output_cost_per_mtok: 20, purpose: "chat", is_enabled: true, priority: 10 },
+      { provider: "google", model_id: "gemini-3.8-flash", display_name: "Gemini", input_cost_per_mtok: 0, output_cost_per_mtok: 0, purpose: "chat", is_enabled: true, priority: 30 },
+    ] }) as unknown as Parameters<typeof chatModels>[0];
+    const ready = await chatModels(db);
+    assertEquals(ready.map((m) => m.model_id), ["gemini-3.8-flash"]);
+    assertEquals((await chatModels(db, { includeUnconfigured: true })).length, 2);
+  } finally {
+    Deno.env.delete("GEMINI_API_KEY");
+  }
+});

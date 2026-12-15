@@ -6,4 +6,5 @@ cd "$(dirname "$0")"
 dropdb --if-exists ai_test && createdb ai_test
 psql -q -v ON_ERROR_STOP=1 -d ai_test -f 00_supabase_stubs.sql
 psql -q -v ON_ERROR_STOP=1 -d ai_test -f ../../migrations/20261215130000_acadamix_ai_platform.sql
+psql -q -v ON_ERROR_STOP=1 -d ai_test -f ../../migrations/20261215180000_acadamix_ai_gemini_free.sql
 psql -v ON_ERROR_STOP=1 -d ai_test -f 01_multi_school_isolation.test.sql 2>&1 | grep -E "PASS|FAIL|ERROR|ALL TESTS PASSED"
