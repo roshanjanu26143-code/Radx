@@ -14,7 +14,7 @@ import {
   ChevronRight, CircleHelp, ClipboardCheck, CreditCard, FileText, GraduationCap,
   LayoutDashboard, Library, LogOut, Menu, MessageSquareText, Search, Settings, Sun, Moon,
   ShieldCheck, Sparkles, Users, Wallet, X, Mail, LockKeyhole, Building2,
-  Eye, EyeOff, BadgeCheck, CircleAlert,
+  Eye, EyeOff, BadgeCheck, CircleAlert, Gamepad2,
 } from 'lucide-react'
 
 const MobileQRAttendance = lazy(() => import('./components/MobileQRAttendance'))
@@ -41,7 +41,8 @@ const schoolNavigation: NavItem[] = [
  {label:'Finance',icon:Wallet,children:['Finance','Fees','Fees Structure','Pending Fees']},
  {label:'AI',icon:Sparkles,children:['AI Assistant']},
  {label:'Connectors',icon:Activity,children:['WhatsApp','SMS','OpenCV','GPS - Bus']},
- {label:'Settings',icon:Settings,children:['School Profile','Common Setup','Users & Passwords','Roles & Permissions','Data & Storage','Current Plan & Subscription','Audit Log','Notifications','QR Attendance Passwords','School Design','Simulation Mode']},
+ {label:'Settings',icon:Settings,children:['School Profile','Common Setup','Users & Passwords','Roles & Permissions','Data & Storage','Current Plan & Subscription','Audit Log','Notifications','QR Attendance Passwords']},
+ {label:'Simulation Mode',icon:Gamepad2,children:['Simulation Mode','School Design']},
 ]
 const DEFAULT_HIGHER_SECONDARY_GROUPS=['BIO-MAT','COMPUTER SCIENCE','COMMERCE','PURE SCIENCE','BUSINESS MATHS']
 type StandardRow={name:string;sections:string[];groups?:string[];groupSections?:Record<string,string[]>;sectionRooms?:Record<string,string>}
@@ -55,7 +56,9 @@ const rolePageDefaults:Record<string,string[]> = {
  'Teacher':['Timetable','Attendance','Attendance Reports','Marks Entry'],
 }
 const pageDisplayName=(page:string)=>({'Timetable':'Timetable','Exam Schedules':'Exam Schedule','Attendance Reports':'Attendance Reports','Performance':'Student Performance','Standards':'Standards'} as Record<string,string>)[page]||page
-const rolePageOptions = schoolNavigation.filter(group=>group.label!=='Settings').flatMap(group=>group.children
+/** Groups only the school Admin sees; they are never offered as role pages. */
+const ADMIN_ONLY_GROUPS=['Settings','Simulation Mode']
+const rolePageOptions = schoolNavigation.filter(group=>!ADMIN_ONLY_GROUPS.includes(group.label)).flatMap(group=>group.children
  .map(child=>({parent:group.label,child,label:pageDisplayName(child)})))
 const readNavigationFromUrl=()=>{const params=new URLSearchParams(window.location.search);const requestedParent=params.get('tab')||'Overview';const group=schoolNavigation.find(item=>item.label===requestedParent)||schoolNavigation[0];const requestedChild=params.get('page')||group.children[0];const requestedView=params.get('view')||'Academic';const views=['Academic','Finance','Transportation','Attendance report'];return {parent:group.label,child:group.children.includes(requestedChild)?requestedChild:group.children[0],view:views.includes(requestedView)?requestedView:'Academic'}}
 export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,teacherPersonId}:{onSignOut:()=>void;schoolName:string;schoolId:string;userRole:string;allowedPages:string[];teacherPersonId:string|null}) {
@@ -228,7 +231,7 @@ export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,t
   }
 }
 const notify=(message:string)=>showToast(message,/could not|failed|error|invalid|not saved|cannot/i.test(message)?'danger':'success')
- const visibleNavigation=userRole==='Admin'?schoolNavigation:schoolNavigation.filter(group=>group.label!=='Settings').map(group=>({...group,children:group.children.filter(child=>allowedPages.includes(child))})).filter(group=>group.children.length>0)
+ const visibleNavigation=userRole==='Admin'?schoolNavigation:schoolNavigation.filter(group=>!ADMIN_ONLY_GROUPS.includes(group.label)).map(group=>({...group,children:group.children.filter(child=>allowedPages.includes(child))})).filter(group=>group.children.length>0)
  const currentParent=visibleNavigation.find(item=>item.label===activeParent)||visibleNavigation[0]||schoolNavigation[0]
  useEffect(()=>{if(userRole!=='Admin'&&!visibleNavigation.some(group=>group.label===activeParent&&group.children.includes(activeChild))){const first=visibleNavigation[0];if(first)navigateTo(first.label,first.children[0])}},[userRole,allowedPages.join('|'),activeParent,activeChild])
  const navigateTo=(parent:string,child:string)=>{const url=new URL(window.location.href);url.searchParams.set('tab',parent);url.searchParams.set('page',child);window.history.pushState({acadamixNavigation:true},'',url);setActiveParent(parent);setActiveChild(child);setMobileOpen(false)}
@@ -317,8 +320,8 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
    </StandardsRegister>
   </section>
   if(activeParent==='Peoples'&&activeChild==='Teacher Allotment')return <TeacherClassAllotment schoolId={schoolId} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name,range:p.details.teaching_range||''}))} standards={standards}/>
-  if(activeParent==='Settings'&&activeChild==='School Design')return userRole==='Admin'?<SchoolDesign schoolId={schoolId} schoolName={schoolName} standards={standards.map(row=>({name:row.name,sections:row.sections||[]}))}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can design the school.</p></section>
-  if(activeParent==='Settings'&&activeChild==='Simulation Mode')return userRole==='Admin'?<SchoolDesign simulationPage schoolId={schoolId} schoolName={schoolName} onOpenEditor={()=>navigateTo('Settings','School Design')}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can use Simulation Mode.</p></section>
+  if(activeParent==='Simulation Mode'&&activeChild==='School Design')return userRole==='Admin'?<SchoolDesign key="editor" schoolId={schoolId} schoolName={schoolName} standards={standards.map(row=>({name:row.name,sections:row.sections||[]}))}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can design the school.</p></section>
+  if(activeParent==='Simulation Mode'&&activeChild==='Simulation Mode')return userRole==='Admin'?<SchoolDesign key="simulation" simulationPage schoolId={schoolId} schoolName={schoolName} onOpenEditor={()=>navigateTo('Simulation Mode','School Design')}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can use Simulation Mode.</p></section>
   if(activeParent==='Academic'&&['Subjects','Timetable'].includes(activeChild))return <AcademicPlanning schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} standards={standards} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name,range:p.details.teaching_range||'',subject:p.details.experience_subject||''}))} page={activeChild} userRole={userRole} allowedPages={allowedPages} notify={notify}/>
   if(activeParent==='Peoples'&&activeChild==='Attendance')return <MobileQRAttendance schoolId={schoolId} standards={standards} people={peopleRecords} notify={notify} userRole={userRole} teacherPersonId={teacherPersonId}/>
    if(activeParent==='Academic'&&activeChild==='Attendance Reports')return <AttendanceReports schoolId={schoolId} userRole={userRole}/>
@@ -340,7 +343,7 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   if(activeParent==='Connectors'&&activeChild==='GPS - Bus')return <BusGpsTracker schoolId={schoolId} schoolName={schoolName} notify={notify}/>
   if(activeParent==='Connectors')return <ModulePlaceholder title={activeChild} subtitle='OpenCV camera connector.' icon={<Activity/>} details={['OpenCV is not connected yet','Connector setup will be added here']}/>
   if(activeParent==='Settings')return <AdminSettings schoolId={schoolId} schoolName={schoolName} section={activeChild} userRole={userRole}
-   onNavigate={section=>navigateTo('Settings',section)} onOpenSchoolDesign={()=>navigateTo('Settings','School Design')}
+   onNavigate={section=>navigateTo('Settings',section)}
    people={peopleRecords} pageOptions={rolePageOptions} roleDefaults={rolePageDefaults}
    session={{adminKeepSignedIn,setAdminKeepSignedIn,adminAutoLogout,setAdminAutoLogout,roleAutoLogout,setRoleAutoLogout}}>
    {activeChild==='Notifications'?<NotificationCenter notify={notify}/>:activeChild==='QR Attendance Passwords'?<TeacherAttendancePasswords schoolId={schoolId} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name}))} notify={notify}/>:null}

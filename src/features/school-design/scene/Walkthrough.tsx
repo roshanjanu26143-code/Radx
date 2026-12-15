@@ -3,7 +3,7 @@ import {useFrame, useThree} from '@react-three/fiber'
 import {PointerLockControls} from '@react-three/drei'
 import {Plane, Ray, Vector3} from 'three'
 import {create} from 'zustand'
-import {deleteEntities, placeAsset} from '../actions'
+import {deleteEntities, duplicateObjects, placeAsset} from '../actions'
 import {assetOf} from '../assets'
 import {buildingHeight, containsPoint, floorElevation, roomCode, rotateXZ, snapTo, sortedFloors, wallPoint} from '../geometry'
 import {isOpening, smartPlace} from '../snapping'
@@ -237,13 +237,19 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
         return
       }
       if (k === 'escape' && p.inventory) { p.set({inventory: false}); lockPointer(); return }
+      if (k === 'tab' && p.paused) { e.preventDefault(); lockPointer(); return }
       if (p.paused) return
       if (k === 'f1') { e.preventDefault(); p.set({hideHud: !p.hideHud}); return }
       if (k === 'f3') { e.preventDefault(); p.set({debug: !p.debug}); return }
       if (k === 'f' && !e.ctrlKey && !e.metaKey) { p.set({fly: !p.fly, message: p.fly ? 'Flying off' : 'Flying on · Space up · C down'}); vel.current.y = 0; return }
       if (k === ' ' || k.startsWith('arrow')) e.preventDefault()
-      if (k === 'tab') { e.preventDefault(); p.set({mode: p.mode === 'build' ? 'explore' : 'build', message: ''}) }
+      // B switches build / explore, Tab opens the menu
+      if (k === 'b' && !e.ctrlKey && !e.metaKey) { p.set({mode: p.mode === 'build' ? 'explore' : 'build', message: p.mode === 'build' ? 'Explore mode' : 'Build mode'}); return }
+      if (k === 'tab') { e.preventDefault(); unlockPointer(); return }
       if (p.mode !== 'build') return
+      // Z undo (also Ctrl+Z), Shift+Z / Ctrl+Y redo
+      if (k === 'z' && !e.ctrlKey && !e.metaKey && !e.altKey) { if (e.shiftKey) useDesign.getState().redo(); else useDesign.getState().undo(); p.set({message: e.shiftKey ? 'Redo' : 'Undo'}); return }
+      if ((e.ctrlKey || e.metaKey) && k === 'd') { e.preventDefault(); keys.current.delete('d'); duplicateTarget(aim.current, list); return }
       if (/^[0-9]$/.test(k)) { const i = k === '0' ? 9 : Number(k) - 1; if (i < p.hotbar.length) p.set({slot: i, pickNonce: p.pickNonce + 1}) }
       if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) useDesign.getState().redo(); else useDesign.getState().undo(); return }
       if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); useDesign.getState().redo(); return }
@@ -541,4 +547,27 @@ function occupied(list: Body[], x: number, z: number, y: number, h: number): boo
     if (inside(x, z, o, -0.05)) return true
   }
   return false
+}
+
+/** Ctrl+D: copy the aimed object right next to it, on the face the crosshair is on. */
+function duplicateTarget(a: Aim, list: Body[]) {
+  const p = usePlay.getState()
+  const t = a.target, n = a.normal
+  if (!t || !n) { p.set({message: 'Aim at something to duplicate it.'}); return }
+  const o = t.o
+  const turned = Math.round(o.rotation / 90) % 2 !== 0
+  const ex = turned ? o.depth : o.width, ez = turned ? o.width : o.depth
+  let dx = 0, dz = 0, dy = 0
+  if (n.y > 0.5 && Math.abs(n.y) >= Math.abs(n.x) && Math.abs(n.y) >= Math.abs(n.z)) dy = o.height
+  else if (Math.abs(n.x) >= Math.abs(n.z)) dx = Math.sign(n.x) * ex
+  else dz = Math.sign(n.z) * ez
+  if (isBlock(o.asset) && occupied(list, o.x + dx, o.z + dz, t.base + o.y + dy, o.height)) { p.set({message: 'That spot is already filled.'}); return }
+  const level = a.level
+  useDesign.getState().change(d => {
+    const src = d.objects.find(x => x.id === o.id); if (!src) return
+    const [sel] = duplicateObjects(d, [src], dx, dz, level)
+    const copy = d.objects.find(x => x.id === sel.id)
+    if (copy) { copy.y = src.y + dy; copy.locked = false; if (isBlock(src.asset)) { copy.x = src.x + dx; copy.z = src.z + dz } }
+  })
+  p.set({message: 'Duplicated ' + o.name + ' · Z to undo'})
 }

@@ -37,8 +37,8 @@ export function PlayHud({schoolName, onExit, fullscreen, toggleFullscreen, simul
       <small>{p.rot}° · {Math.round(p.scale * 100)}%{p.valid ? '' : ' · blocked'}</small>
     </div>}
     {hud && (hints || build) && !p.paused && <div className="sd-play-bl">
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Mouse</kbd> look · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>F</kbd> fly{p.fly ? <> (<kbd>Space</kbd> up, <kbd>C</kbd> down)</> : null} · <kbd>E</kbd> inventory · <kbd>Tab</kbd> {build ? 'explore' : 'build'} · <kbd>F1</kbd> hide HUD · <kbd>Esc</kbd> menu</span>
-      {build ? <span><kbd>Right</kbd> place · <kbd>Left</kbd> remove · <kbd>Ctrl</kbd>+<kbd>Right</kbd> replace · <kbd>1–{p.hotbar.length >= 10 ? 0 : p.hotbar.length}</kbd> <kbd>Wheel</kbd> item · <kbd>R</kbd> rotate · <kbd>[</kbd><kbd>]</kbd> size · <kbd>Alt</kbd> edits aimed object · <kbd>Ctrl+Z</kbd> undo</span>
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Mouse</kbd> look · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>F</kbd> fly{p.fly ? <> (<kbd>Space</kbd> up, <kbd>C</kbd> down)</> : null} · <kbd>E</kbd> inventory · <kbd>B</kbd> {build ? 'explore' : 'build'} · <kbd>F1</kbd> hide HUD · <kbd>Tab</kbd> menu</span>
+      {build ? <span><kbd>Right</kbd> place · <kbd>Left</kbd> remove · <kbd>Ctrl</kbd>+<kbd>Right</kbd> replace · <kbd>1–{p.hotbar.length >= 10 ? 0 : p.hotbar.length}</kbd> <kbd>Wheel</kbd> item · <kbd>R</kbd> rotate · <kbd>[</kbd><kbd>]</kbd> size · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate · <kbd>Alt</kbd> edits aimed object · <kbd>Z</kbd> undo</span>
         : <span><kbd>Wheel</kbd> walking speed ({p.speed.toFixed(1)}×) · <kbd>Left-click</kbd> shows what you are looking at</span>}
     </div>}
     {hud && <div className="sd-play-br"><button type="button" onClick={() => { p.set({inventory: true, mode: 'build'}); unlockPointer() }} title="Inventory (E)" aria-label="Inventory"><Backpack size={14}/></button><span className={'sd-play-save is-' + saveState}>{saveText}</span>

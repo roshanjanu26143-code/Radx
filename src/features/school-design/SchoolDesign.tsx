@@ -352,7 +352,8 @@ function SimulationStart({schoolName, onStart, onOpenEditor}: {schoolName: strin
       <div className="sd-sim-keys">
         <span><kbd>W A S D</kbd> walk</span><span><kbd>Mouse</kbd> look</span><span><kbd>Space</kbd> jump</span><span><kbd>F</kbd> fly</span>
         <span><kbd>Right click</kbd> place</span><span><kbd>Left click</kbd> remove</span><span><kbd>E</kbd> inventory</span><span><kbd>1–9</kbd> hotbar</span>
-        <span><kbd>Middle click</kbd> pick item</span><span><kbd>R</kbd> rotate</span><span><kbd>Tab</kbd> explore / build</span><span><kbd>Esc</kbd> menu</span>
+        <span><kbd>Shift</kbd> run fast</span><span><kbd>B</kbd> build / explore</span><span><kbd>Ctrl+D</kbd> duplicate</span><span><kbd>Z</kbd> undo</span>
+        <span><kbd>Middle click</kbd> pick item</span><span><kbd>R</kbd> rotate</span><span><kbd>Tab</kbd> menu</span><span><kbd>Esc</kbd> menu</span>
       </div>
       {onOpenEditor && <button type="button" className="sd-sim-link" onClick={onOpenEditor}><Pencil size={13}/> Open the School Design editor instead</button>}
     </div>
