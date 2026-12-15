@@ -114,9 +114,9 @@ function roomHoles(room: Room, side: Side, length: number): Hole[] {
   return holes
 }
 
-interface FloorViewProps { b: Building; floor: Floor; elevation: number; mode: 'full' | 'ghost' | 'edit'; cutaway: number | null; rooms: Room[]; design: SchoolDesign; showLabels: boolean; selectedRoomIds: Set<string>; onRoom: (r: Room, e: ThreeEvent<MouseEvent>) => void; onRoomMenu: (r: Room, e: ThreeEvent<MouseEvent>) => void; onBuilding: (e: ThreeEvent<MouseEvent>) => void; onBuildingMenu: (e: ThreeEvent<MouseEvent>) => void; selected: boolean; showRooms: boolean }
+interface FloorViewProps { b: Building; floor: Floor; elevation: number; mode: 'full' | 'ghost' | 'edit'; cutaway: number | null; rooms: Room[]; design: SchoolDesign; showLabels: boolean; selectedRoomIds: Set<string>; onRoom: (r: Room, e: ThreeEvent<MouseEvent>) => void; onRoomMenu: (r: Room, e: ThreeEvent<MouseEvent>) => void; onBuilding: (e: ThreeEvent<MouseEvent>) => void; onBuildingMenu: (e: ThreeEvent<MouseEvent>) => void; selected: boolean; showRooms: boolean; ceiling?: boolean }
 
-const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, rooms, design, showLabels, selectedRoomIds, onRoom, onRoomMenu, onBuilding, onBuildingMenu, selected, showRooms}: FloorViewProps) {
+const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, rooms, design, showLabels, selectedRoomIds, onRoom, onRoomMenu, onBuilding, onBuildingMenu, selected, showRooms, ceiling = false}: FloorViewProps) {
   const ghost = mode === 'ghost'
   const wallH = cutaway ?? floor.height
   const exterior = useMemo(() => SIDES.map(side => {
@@ -125,6 +125,11 @@ const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, r
   }), [b, floor])
   const slabMap = ghost ? undefined : repeated('concrete', b.width, b.depth, 3)
   return <group>
+    {/* first person: a painted ceiling under the slab above (no light leaks, no bare concrete) */}
+    {ceiling && <mesh position={[b.x, elevation + floor.height - 0.21, b.z]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+      <planeGeometry args={[b.width - 0.05, b.depth - 0.05]}/>
+      <meshStandardMaterial color="#F6F3EC" roughness={0.95} emissive="#3B3833" emissiveIntensity={0.35}/>
+    </mesh>}
     <mesh position={[b.x, elevation - 0.1, b.z]} receiveShadow={!ghost} castShadow={!ghost} onPointerDown={ghost ? undefined : onBuilding} onContextMenu={ghost ? undefined : onBuildingMenu} raycast={ghost ? () => null : undefined}>
       <boxGeometry args={[b.width, 0.2, b.depth]}/>
       {ghost ? <primitive object={material(b.color, 'matte', {opacity: 0.12})} attach="material"/> : <meshStandardMaterial map={slabMap} color={selected ? '#F6D9A8' : '#E4E0D6'} roughness={0.9}/>}
@@ -225,7 +230,7 @@ export function BuildingLayer({walk}: {walk: boolean}) {
       const cut = fmode === 'edit' && cutawayOn && !walk && view === '3d' ? 1.3 : fmode === 'edit' && view === '2d' ? 1.3 : null
       return <FloorView key={f.id} b={b} floor={f} elevation={elevation} mode={fmode === 'edit' ? 'edit' : fmode} cutaway={cut} design={design}
         rooms={design.rooms.filter(r => r.floorId === f.id)} showLabels={labels && fmode === 'edit' && !walk} selectedRoomIds={selectedRoomIds}
-        onRoom={onRoom} onRoomMenu={onRoomMenu} onBuilding={onBuilding} onBuildingMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)} showRooms={showRooms}/>
+        onRoom={onRoom} onRoomMenu={onRoomMenu} onBuilding={onBuilding} onBuildingMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)} showRooms={showRooms} ceiling={walk}/>
     })
     const showRoof = (level < 0 || walk) && mode !== 'simulation'
     return <group key={b.id}>

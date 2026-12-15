@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef} from 'react'
-import {Canvas, useThree} from '@react-three/fiber'
+import {Canvas, useFrame, useThree} from '@react-three/fiber'
 import {Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, PerspectiveCamera, Sky} from '@react-three/drei'
 import {MOUSE, Spherical, Vector3} from 'three'
 import type {OrbitControls as OrbitControlsImpl} from 'three-stdlib'
@@ -100,12 +100,22 @@ function CameraRig() {
   </>
 }
 
+/** Soft ceiling-height light that follows the player, so classrooms are evenly lit without dozens of lights. */
+function PlayerLamp() {
+  const ref = useRef<import('three').PointLight>(null)
+  useFrame(({camera}) => { ref.current?.position.set(camera.position.x, camera.position.y + 1.3, camera.position.z) })
+  return <pointLight ref={ref} intensity={14} distance={14} decay={1.6} color="#FFF3E0"/>
+}
+
 function Lights() {
   const campus = useDesign(s => s.design.campus)
   const half = Math.max(campus.width, campus.depth) * 0.6
+  const walk = useDesign(s => s.walk)
   return <>
-    <hemisphereLight args={['#EAF4FF', '#8C7B5E', 0.55]}/>
-    <ambientLight intensity={0.15}/>
+    {/* first person spends most time indoors under a roof: brighter, warm fill stands in for the room's ceiling lights */}
+    <hemisphereLight args={walk ? ['#FFF8EE', '#B9AE9C', 1.05] : ['#EAF4FF', '#8C7B5E', 0.55]}/>
+    <ambientLight intensity={walk ? 0.38 : 0.15}/>
+    {walk && <PlayerLamp/>}
     <directionalLight position={[half * 0.6, half * 0.9, half * 0.45]} intensity={2.4} color="#FFF4E0" castShadow
       shadow-mapSize-width={4096} shadow-mapSize-height={4096} shadow-bias={-0.0003} shadow-normalBias={0.03} shadow-radius={3}
       shadow-camera-left={-half} shadow-camera-right={half} shadow-camera-top={half} shadow-camera-bottom={-half} shadow-camera-far={half * 4}/>

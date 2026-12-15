@@ -10,7 +10,7 @@ import type {RoomType} from './types'
  * The scene loads it lazily and falls back to the procedural parts while it loads or if it fails.
  */
 export type Shape = 'box' | 'cyl' | 'sphere' | 'cone'
-export type Finish = 'matte' | 'wood' | 'metal' | 'glass' | 'emissive' | 'fabric'
+export type Finish = 'plastic' | 'matte' | 'wood' | 'metal' | 'glass' | 'emissive' | 'fabric'
 export interface Part {
   shape: Shape
   p: [number, number, number]
@@ -21,7 +21,7 @@ export interface Part {
   r?: [number, number, number]
 }
 export type Category = 'Blocks' | 'Campus' | 'Buildings' | 'Structure' | 'Rooms' | 'Doors & Windows' | 'Stairs' | 'Furniture' | 'Vehicles' | 'Landscape' | 'Decorations'
-export const CATEGORIES: Category[] = ['Blocks', 'Campus', 'Buildings', 'Structure', 'Rooms', 'Doors & Windows', 'Stairs', 'Furniture', 'Vehicles', 'Landscape', 'Decorations']
+export const CATEGORIES: Category[] = ['Campus', 'Buildings', 'Structure', 'Rooms', 'Doors & Windows', 'Stairs', 'Furniture', 'Vehicles', 'Landscape', 'Decorations']
 
 export interface AssetDef {
   key: string
@@ -55,6 +55,8 @@ const cone = (p: Part['p'], s: Part['s'], c = 'main', f?: Finish): Part => ({sha
 const legs = (y: number, h: number, c: string, size = 0.06, inset = 0.42): Part[] =>
   [[-inset, -inset], [inset, -inset], [-inset, inset], [inset, inset]].map(([x, z]) => box([x, y, z], [size, h, size], c, 'metal'))
 
+/** Round steel tube legs at the four corners, from the floor up to height y (fractions of the object). */
+const tubeLegs = (y: number, ix: number, iz: number): Part[] => [[-ix, -iz], [ix, -iz], [-ix, iz], [ix, iz]].map(([x, z]) => ({shape: 'cyl', p: [x, 0, z], s: [0.05, y, 0.06], c: '#59626B', f: 'metal'}))
 const STEEL = '#59626B', WOOD_DARK = '#6B4A2F', GLASS = '#9CCFE3', TYRE = '#22272B', LEAF = '#4F8A45', TRUNK = '#6E4B31', WHITE = '#F2F1EA'
 
 const surface = (key: string, label: string, w: number, d: number, color: string, surfaceKind: AssetDef['surface'], keywords = ''): AssetDef =>
@@ -162,15 +164,45 @@ export const ASSETS: AssetDef[] = [
 
   // ---- Furniture ----
   {key: 'desk_single', label: 'Single student desk', category: 'Furniture', w: 0.7, d: 0.55, h: 0.76, color: '#B98552', seats: 1, keywords: 'desk student exam',
-    parts: [box([0, 0.94, 0], [1, 0.06, 1], 'main', 'wood'), ...legs(0, 0.94, STEEL, 0.05, 0.44), box([0, 0.3, 0.75], [0.7, 0.05, 0.6], 'main', 'wood')]},
-  {key: 'bench2', label: 'Two-seat bench', category: 'Furniture', w: 1.2, d: 0.75, h: 0.76, color: '#B07A47', seats: 2, keywords: 'bench desk student 2',
-    parts: [box([0, 0.94, -0.2], [1, 0.06, 0.55], 'main', 'wood'), box([0, 0.55, 0.3], [1, 0.06, 0.35], 'main', 'wood'),
-      box([0, 0.5, -0.2], [0.96, 0.04, 0.5], WOOD_DARK, 'wood'), ...legs(0, 0.94, STEEL, 0.04, 0.46)]},
-  {key: 'bench3', label: 'Three-seat bench', category: 'Furniture', w: 1.65, d: 0.75, h: 0.76, color: '#A87444', seats: 3, keywords: 'bench desk student 3',
-    parts: [box([0, 0.94, -0.2], [1, 0.06, 0.55], 'main', 'wood'), box([0, 0.55, 0.3], [1, 0.06, 0.35], 'main', 'wood'),
-      box([0, 0.5, -0.2], [0.96, 0.04, 0.5], WOOD_DARK, 'wood'), ...legs(0, 0.94, STEEL, 0.03, 0.47), box([0, 0, 0], [0.03, 0.94, 0.06], STEEL, 'metal')]},
-  {key: 'chair', label: 'Student chair', category: 'Furniture', w: 0.45, d: 0.45, h: 0.85, color: '#3E6E8E', seats: 1, keywords: 'seat',
-    parts: [box([0, 0.5, 0], [1, 0.07, 1], 'main', 'fabric'), box([0, 0.57, -0.46], [1, 0.43, 0.08], 'main', 'fabric'), ...legs(0, 0.5, STEEL, 0.07, 0.42)]},
+    parts: [box([0, 0.92, 0], [1, 0.08, 1], 'main', 'wood'), box([0, 0.9, 0.44], [0.98, 0.02, 0.1], WOOD_DARK, 'wood'),
+      box([0, 0.5, -0.47], [0.96, 0.4, 0.03], 'main', 'wood'), box([0, 0.66, 0], [0.94, 0.03, 0.9], WOOD_DARK, 'wood'),
+      ...tubeLegs(0.92, 0.45, 0.44), box([0, 0.12, -0.44], [0.9, 0.04, 0.05], STEEL, 'metal'), box([0, 0.12, 0.44], [0.9, 0.04, 0.05], STEEL, 'metal')]},
+  {key: 'bench2', label: 'Two-seat bench', category: 'Furniture', w: 1.2, d: 0.75, h: 0.76, color: '#B07A47', seats: 2, keywords: 'bench desk student exam 2',
+    parts: [
+      // inclined desk top with a pencil groove, book shelf and a front modesty panel
+      box([0, 0.92, -0.22], [1, 0.08, 0.52], 'main', 'wood', [0.06, 0, 0]), box([0, 0.985, -0.46], [0.99, 0.02, 0.06], WOOD_DARK, 'wood'),
+      box([0, 0.66, -0.22], [0.97, 0.03, 0.46], WOOD_DARK, 'wood'), box([0, 0.4, -0.47], [0.98, 0.5, 0.03], 'main', 'wood'),
+      // seat and backrest
+      box([0, 0.55, 0.28], [1, 0.07, 0.36], 'main', 'wood'), box([0, 0.7, 0.47], [1, 0.2, 0.04], 'main', 'wood', [-0.12, 0, 0]),
+      // tubular steel frame
+      ...[-0.47, 0.47].flatMap(x => [cyl([x, 0, -0.42], [0.03, 0.92, 0.04], STEEL, 'metal'), cyl([x, 0, 0.45], [0.03, 0.72, 0.04], STEEL, 'metal'),
+        box([x, 0, 0.02], [0.035, 0.04, 0.92], STEEL, 'metal'), box([x, 0.5, 0.02], [0.03, 0.04, 0.9], STEEL, 'metal')])]},
+  {key: 'bench3', label: 'Three-seat bench', category: 'Furniture', w: 1.65, d: 0.75, h: 0.76, color: '#A87444', seats: 3, keywords: 'bench desk student exam 3',
+    parts: [
+      // inclined desk top with a pencil groove, book shelf and a front modesty panel
+      box([0, 0.92, -0.22], [1, 0.08, 0.52], 'main', 'wood', [0.06, 0, 0]), box([0, 0.985, -0.46], [0.99, 0.02, 0.06], WOOD_DARK, 'wood'),
+      box([0, 0.66, -0.22], [0.97, 0.03, 0.46], WOOD_DARK, 'wood'), box([0, 0.4, -0.47], [0.98, 0.5, 0.03], 'main', 'wood'),
+      // seat and backrest
+      box([0, 0.55, 0.28], [1, 0.07, 0.36], 'main', 'wood'), box([0, 0.7, 0.47], [1, 0.2, 0.04], 'main', 'wood', [-0.12, 0, 0]),
+      // tubular steel frame
+      ...[-0.47, 0.47].flatMap(x => [cyl([x, 0, -0.42], [0.03, 0.92, 0.04], STEEL, 'metal'), cyl([x, 0, 0.45], [0.03, 0.72, 0.04], STEEL, 'metal'),
+        box([x, 0, 0.02], [0.035, 0.04, 0.92], STEEL, 'metal'), box([x, 0.5, 0.02], [0.03, 0.04, 0.9], STEEL, 'metal')]),
+      cyl([0, 0, 0.45], [0.022, 0.55, 0.04], STEEL, 'metal'), cyl([0, 0, -0.42], [0.022, 0.92, 0.04], STEEL, 'metal')]},
+  {key: 'chair', label: 'Student chair', category: 'Furniture', w: 0.45, d: 0.45, h: 0.85, color: '#3E6E8E', seats: 1, keywords: 'seat plastic',
+    parts: [box([0, 0.52, 0.02], [0.96, 0.06, 0.92], 'main', 'plastic'), box([0, 0.6, -0.44], [0.94, 0.4, 0.07], 'main', 'plastic', [-0.14, 0, 0]),
+      ...tubeLegs(0.52, 0.42, 0.42), box([0, 0.3, -0.42], [0.85, 0.03, 0.04], STEEL, 'metal')]},
+  {key: 'exam_chair_desk', label: 'Exam chair with writing pad', category: 'Furniture', w: 0.62, d: 0.7, h: 0.9, color: '#3D5A6C', seats: 1, keywords: 'exam desk chair tablet arm seat student',
+    parts: [box([-0.08, 0.48, 0.05], [0.72, 0.06, 0.62], 'main', 'plastic'), box([-0.08, 0.56, 0.42], [0.7, 0.4, 0.06], 'main', 'plastic', [0.14, 0, 0]),
+      box([0.22, 0.8, -0.2], [0.55, 0.04, 0.55], '#C9A27A', 'wood'), cyl([0.38, 0.5, 0.05], [0.03, 0.3, 0.03], STEEL, 'metal'), box([0.38, 0.5, -0.08], [0.03, 0.03, 0.3], STEEL, 'metal'),
+      ...[[-0.4, -0.22], [0.24, -0.22], [-0.4, 0.32], [0.24, 0.32]].map(([x, z]) => cyl([x, 0, z], [0.035, 0.48, 0.03], STEEL, 'metal'))]},
+  {key: 'auditorium_seat', label: 'Auditorium seat', category: 'Furniture', w: 0.56, d: 0.62, h: 1.0, color: '#7A2E35', keywords: 'theatre hall chair seating upholstered',
+    parts: [box([0, 0.42, 0.04], [0.8, 0.1, 0.72], 'main', 'fabric'), box([0, 0.48, -0.38], [0.8, 0.52, 0.12], 'main', 'fabric', [-0.12, 0, 0]),
+      ...[-0.45, 0.45].flatMap(x => [box([x, 0, -0.05], [0.08, 0.62, 0.8], '#2E3338', 'metal'), box([x, 0.62, 0.02], [0.1, 0.04, 0.7], '#5A3E2B', 'wood')])]},
+  {key: 'podium', label: 'Podium / lectern', category: 'Furniture', w: 0.7, d: 0.5, h: 1.15, color: '#7B5234', keywords: 'lectern stage speech',
+    parts: [box([0, 0, 0.02], [0.9, 0.92, 0.9], 'main', 'wood'), box([0, 0.9, 0], [1, 0.08, 1], WOOD_DARK, 'wood', [0.22, 0, 0]),
+      box([0, 0, 0], [1, 0.04, 1], WOOD_DARK, 'wood'), box([0, 0.45, 0.47], [0.5, 0.18, 0.02], '#D6B56B', 'metal')]},
+  {key: 'stage', label: 'Stage platform', category: 'Structure', w: 6, d: 3, h: 0.6, color: '#8A5E3B', keywords: 'auditorium dais platform',
+    parts: [box([0, 0, 0], [1, 0.92, 1], '#4A4F55', 'matte'), box([0, 0.92, 0], [1.005, 0.08, 1.01], 'main', 'wood'), box([0, 0, 0.5], [0.3, 0.45, 0.2], '#4A4F55', 'matte')]},
   {key: 'teacher_table', label: 'Teacher table', category: 'Furniture', w: 1.4, d: 0.75, h: 0.78, color: '#8B5E3A', keywords: 'desk staff',
     parts: [box([0, 0.94, 0], [1, 0.06, 1], 'main', 'wood'), box([-0.36, 0, 0], [0.26, 0.94, 0.95], 'main', 'wood'), box([0.46, 0, 0], [0.06, 0.94, 0.95], 'main', 'wood'),
       box([-0.36, 0.6, 0.48], [0.22, 0.02, 0.02], '#D6B56B', 'metal')]},
@@ -265,8 +297,8 @@ export const ASSETS: AssetDef[] = [
 
 export const ASSET_MAP: Record<string, AssetDef> = Object.fromEntries(ASSETS.map(a => [a.key, a]))
 export const assetOf = (key: string): AssetDef => ASSET_MAP[key] ?? ASSET_MAP.wall
-export const isBench = (key: string) => key === 'bench2' || key === 'bench3' || key === 'desk_single' || key === 'chair' || key === 'lab_table' || key === 'computer_desk'
-export const isSeatingBench = (key: string) => key === 'bench2' || key === 'bench3' || key === 'desk_single'
+export const isBench = (key: string) => key === 'bench2' || key === 'bench3' || key === 'desk_single' || key === 'exam_chair_desk' || key === 'chair' || key === 'lab_table' || key === 'computer_desk'
+export const isSeatingBench = (key: string) => key === 'bench2' || key === 'bench3' || key === 'desk_single' || key === 'exam_chair_desk'
 
 export function searchAssets(query: string, category: Category | 'All') {
   const q = query.trim().toLowerCase()

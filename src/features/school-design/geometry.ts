@@ -21,7 +21,7 @@ export const ROOM_TYPES: {value: RoomType; label: string; exam: boolean; color: 
   {value: 'principal_room', label: 'Principal Room', exam: false, color: '#F7DDC4'},
   {value: 'office', label: 'Office', exam: false, color: '#E6E6DD'},
   {value: 'exam_hall', label: 'Examination Hall', exam: true, color: '#F8E6B8'},
-  {value: 'auditorium', label: 'Auditorium', exam: false, color: '#E9DCCF'},
+  {value: 'auditorium', label: 'Auditorium', exam: true, color: '#E9DCCF'},
   {value: 'storage', label: 'Storage Room', exam: false, color: '#DCDCD6'},
 ]
 export const roomTypeLabel = (t: RoomType) => ROOM_TYPES.find(r => r.value === t)?.label ?? t
