@@ -215,7 +215,7 @@ export function BuildingLayer({walk}: {walk: boolean}) {
       const elevation = y
       y += f.height
       let fmode: 'full' | 'ghost' | 'edit' | 'hidden'
-      if (level < 0) fmode = 'full'
+      if (level < 0 || walk) fmode = 'full'
       else if (!hasLevel) fmode = ghostOn ? 'ghost' : f.level === 0 ? 'full' : 'hidden'
       else if (f.level === level) fmode = 'edit'
       else if (f.level < level) fmode = ghostOn ? 'ghost' : 'hidden'
@@ -227,7 +227,7 @@ export function BuildingLayer({walk}: {walk: boolean}) {
         rooms={design.rooms.filter(r => r.floorId === f.id)} showLabels={labels && fmode === 'edit' && !walk} selectedRoomIds={selectedRoomIds}
         onRoom={onRoom} onRoomMenu={onRoomMenu} onBuilding={onBuilding} onBuildingMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)} showRooms={showRooms}/>
     })
-    const showRoof = level < 0 && !walk && mode !== 'simulation'
+    const showRoof = (level < 0 || walk) && mode !== 'simulation'
     return <group key={b.id}>
       {parts}
       {showRoof && <Roof b={b} elevation={buildingHeight(b)} onClick={onBuilding} onMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)}/>}
