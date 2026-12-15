@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, Info, X, XCircle, ShieldCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { planState, readableError, type Tenant } from './api'
@@ -11,7 +11,9 @@ import PlanSubscription from './PlanSubscription'
 import AuditLog from './AuditLog'
 import './AdminSettings.css'
 
-export const SETTINGS_SECTIONS = ['School Profile', 'Common Setup', 'Users & Passwords', 'Roles & Permissions', 'Data & Storage', 'Current Plan & Subscription', 'Audit Log', 'Notifications', 'QR Attendance Passwords'] as const
+const AiSettings = lazy(() => import('../ai-assistant/AiSettings'))
+
+export const SETTINGS_SECTIONS = ['School Profile', 'Common Setup', 'Users & Passwords', 'Roles & Permissions', 'Data & Storage', 'Current Plan & Subscription', 'Audit Log', 'Notifications', 'QR Attendance Passwords', 'AI Assistant Settings'] as const
 export type SettingsSection = typeof SETTINGS_SECTIONS[number]
 
 export type NoticeTone = 'success' | 'warning' | 'error' | 'info'
@@ -28,17 +30,19 @@ const SECTION_INTRO: Record<string, { eyebrow: string; text: string }> = {
   'Audit Log': { eyebrow: 'SECURITY & COMPLIANCE', text: 'Append-only record of administrative activity.' },
   'Notifications': { eyebrow: 'NOTIFICATIONS', text: 'Notification preferences for this school.' },
   'QR Attendance Passwords': { eyebrow: 'ATTENDANCE SECURITY', text: 'Teacher QR attendance passwords.' },
+  'AI Assistant Settings': { eyebrow: 'AI ASSISTANT', text: 'Set up Acadamix AI for this school: access, capabilities, documents, usage and health.' },
 }
 
 const ICONS = { success: CheckCircle2, warning: AlertTriangle, error: XCircle, info: Info }
 
-export default function AdminSettings({ schoolId, schoolName, section, userRole, onNavigate, onOpenConnector, people, session, pageOptions, roleDefaults, children }: {
+export default function AdminSettings({ schoolId, schoolName, section, userRole, onNavigate, onOpenConnector, onOpenAssistant, people, session, pageOptions, roleDefaults, children }: {
   schoolId: string
   schoolName: string
   section: string
   userRole: string
   onNavigate: (section: SettingsSection) => void
   onOpenConnector?: (navChild: string) => void
+  onOpenAssistant?: () => void
   people: PersonOption[]
   session: SessionSettingsProps
   pageOptions: PageOption[]
@@ -102,6 +106,7 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
   else if (section === 'Data & Storage') body = <DataStorage {...shared} onNavigate={onNavigate} />
   else if (section === 'Current Plan & Subscription') body = <PlanSubscription {...shared} />
   else if (section === 'Audit Log') body = <AuditLog {...shared} />
+  else if (section === 'AI Assistant Settings') body = <Suspense fallback={<div className="ax-card ax-skeleton">Loading AI settings…</div>}><AiSettings schoolId={schoolId} schoolName={tenant?.school_name || schoolName} pushNotice={pushNotice} onOpenAssistant={() => onOpenAssistant?.()} /></Suspense>
   else body = children
 
   return <div className="ax-settings">

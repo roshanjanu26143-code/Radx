@@ -1,0 +1,31 @@
+-- Minimal Supabase + Acadamix objects needed to run the AI platform migration on a scratch Postgres 16.
+do $$ begin if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; end if; end $$;
+create extension pgcrypto;
+create schema extensions; create schema auth; create schema private; create schema cron; create schema storage;
+grant usage on schema public, auth, extensions to anon, authenticated, service_role;
+grant usage on schema private to authenticated, service_role;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
+grant execute on function auth.uid() to anon, authenticated, service_role;
+create table cron.job(jobid serial, jobname text, schedule text, command text);
+create function cron.schedule(n text, s text, c text) returns int language sql as $$ insert into cron.job(jobname,schedule,command) values(n,s,c) returning jobid $$;
+create function cron.unschedule(n text) returns bool language sql as $$ delete from cron.job where jobname=n returning true $$;
+create table storage.buckets(id text primary key, name text, public bool, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1] $$;
+alter table storage.objects enable row level security;
+grant usage on schema storage to authenticated; grant select, insert on storage.objects to authenticated;
+
+create table public.school_tenants(id uuid default gen_random_uuid(), admin_user_id uuid, school_id text primary key, school_name text);
+create table public.school_user_roles(id uuid primary key default gen_random_uuid(), school_id text references public.school_tenants, user_id uuid, email text, role text, allowed_pages text[] default '{}', status text default 'active', person_id text);
+create table public.school_role_access_templates(school_id text, role text, allowed_pages text[], primary key(school_id, role));
+create table public.school_people(id uuid primary key default gen_random_uuid(), school_id text references public.school_tenants, person_id text, record_type text, full_name text, details jsonb default '{}');
+create table public.school_audit_logs(id bigserial, school_id text, actor_user_id uuid, action text, module text, entity_type text, entity_id text, details jsonb, result text, request_token text, created_at timestamptz default now());
+create table private.company_admin_members(user_id uuid primary key, status text, role text);
+create function private.is_school_admin(p_school_id text) returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from public.school_tenants t where t.school_id=p_school_id and t.admin_user_id=(select auth.uid())) $$;
+create function private.is_company_admin() returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from private.company_admin_members m where m.user_id=(select auth.uid()) and m.status='active' and m.role in ('owner','admin','operator')) $$;
+create function private.write_audit(p_school_id text, p_action text, p_module text, p_entity_type text, p_entity_id text, p_details jsonb, p_result text default 'success', p_request_token text default null) returns void language sql security definer set search_path='' as $$ insert into public.school_audit_logs(school_id,actor_user_id,action,module,entity_type,entity_id,details,result,request_token) values(p_school_id,(select auth.uid()),p_action,p_module,p_entity_type,p_entity_id,coalesce(p_details,'{}'),coalesce(p_result,'success'),p_request_token) $$;
+grant execute on all functions in schema private to authenticated, service_role;
+alter table public.school_people enable row level security;
+create policy admin_people on public.school_people for select to authenticated using (private.is_school_admin(school_id));
+grant select on all tables in schema public to authenticated;
+grant all on all tables in schema public to service_role;
