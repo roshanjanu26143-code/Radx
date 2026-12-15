@@ -1,12 +1,13 @@
 import {useEffect, useMemo, useRef} from 'react'
 import {useFrame, useThree} from '@react-three/fiber'
 import {PointerLockControls} from '@react-three/drei'
-import {Plane, Ray, Vector3} from 'three'
+import {BoxGeometry, EdgesGeometry, Plane, Ray, Vector3} from 'three'
 import {create} from 'zustand'
-import {deleteEntities, duplicateObjects, placeAsset} from '../actions'
+import {deleteEntities, duplicateObjects, moveEntity, placeAsset} from '../actions'
 import {assetOf} from '../assets'
 import {buildingHeight, containsPoint, floorElevation, roomCode, rotateXZ, snapTo, sortedFloors, wallPoint} from '../geometry'
 import {isOpening, smartPlace} from '../snapping'
+import {roomCapacity, roomBenchesOf} from '../examSync'
 import {useDesign} from '../store'
 import type {Building, DesignObject, SchoolDesign, Side} from '../types'
 import {wallSolids, type Hole} from './BuildingLayer'
@@ -21,8 +22,8 @@ import {wallSolids, type Hole} from './BuildingLayer'
  */
 
 export const HOTBAR_DEFAULT = ['building', 'room_classroom', 'wall', 'floor_slab', 'stairs', 'door', 'window', 'bench2', 'desk_single', 'blackboard']
-/** Simulation Mode starts with building blocks first, then classroom basics (9 slots). */
-export const HOTBAR_SIMULATION = ['block_brick', 'block_plaster', 'block_wood', 'block_glass', 'block_stone', 'door', 'bench2', 'blackboard', 'potted_plant']
+/** Simulation Mode starts with exam rooms and seating (9 slots). */
+export const HOTBAR_SIMULATION = ['room_exam_hall', 'exam_chair_desk', 'bench2', 'desk_single', 'chair', 'teacher_table', 'blackboard', 'door', 'window']
 export const isBlock = (key: string) => key.startsWith('block_')
 
 export type PlayMode = 'explore' | 'build'
@@ -51,13 +52,19 @@ interface PlayState {
   pickNonce: number
   /** feet position text for the F3 readout */
   coords: string
+  /** object picked with a left click in build mode (moved, rotated, resized, duplicated or deleted) */
+  selectedId: string | null
   set: (p: Partial<PlayState>) => void
 }
 export const usePlay = create<PlayState>(set => ({
   mode: 'explore', paused: true, hotbar: HOTBAR_DEFAULT, slot: 2, rot: 0, scale: 1, speed: 1, sensitivity: 1,
-  level: 0, where: '', target: '', valid: true, message: '', fly: false, inventory: false, hideHud: false, debug: false, pickNonce: 0, coords: '',
+  level: 0, where: '', target: '', valid: true, message: '', fly: false, inventory: false, hideHud: false, debug: false, pickNonce: 0, coords: '', selectedId: null,
   set: p => set(p),
 }))
+
+/** set by the page: saves the design and updates Seat Allotment */
+let saveHandler: (() => void) | null = null
+export const setPlaySaveHandler = (fn: (() => void) | null) => { saveHandler = fn }
 
 let lockApi: {lock: () => void; unlock: () => void} | null = null
 export const lockPointer = () => { try { lockApi?.lock() } catch { /* browser refused; stays paused */ } }
@@ -236,6 +243,7 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
         else { p.set({inventory: true, mode: 'build'}); unlockPointer() }
         return
       }
+      if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); saveHandler?.(); return }
       if (k === 'escape' && p.inventory) { p.set({inventory: false}); lockPointer(); return }
       if (k === 'tab' && p.paused) { e.preventDefault(); lockPointer(); return }
       if (p.paused) return
@@ -250,18 +258,20 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
       // Z undo (also Ctrl+Z), Shift+Z / Ctrl+Y redo
       if (k === 'z' && !e.ctrlKey && !e.metaKey && !e.altKey) { if (e.shiftKey) useDesign.getState().redo(); else useDesign.getState().undo(); p.set({message: e.shiftKey ? 'Redo' : 'Undo'}); return }
       if ((e.ctrlKey || e.metaKey) && k === 'd') { e.preventDefault(); keys.current.delete('d'); duplicateTarget(aim.current, list); return }
+      if (k === 'delete' || k === 'backspace' || k === 'x') { e.preventDefault(); removeSelectedOrAimed(aim.current); return }
       if (/^[0-9]$/.test(k)) { const i = k === '0' ? 9 : Number(k) - 1; if (i < p.hotbar.length) p.set({slot: i, pickNonce: p.pickNonce + 1}) }
       if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) useDesign.getState().redo(); else useDesign.getState().undo(); return }
       if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); useDesign.getState().redo(); return }
-      const t = aim.current.target
+      const sel = selectedBody(list)
+      const t = sel ?? (e.altKey ? aim.current.target : null)
       if (k === 'r') {
         const step = e.shiftKey ? -15 : 90
-        if (t && !t.o.locked && e.altKey) useDesign.getState().change(d => { const o = d.objects.find(x => x.id === t.o.id); if (o) o.rotation = ((o.rotation + step) % 360 + 360) % 360 })
+        if (t && !t.o.locked) useDesign.getState().change(d => { const o = d.objects.find(x => x.id === t.o.id); if (o) o.rotation = ((o.rotation + step) % 360 + 360) % 360 })
         else p.set({rot: ((p.rot + step) % 360 + 360) % 360})
       }
       if (k === '=' || k === '+' || k === ']' || k === '-' || k === '[') {
         const f = k === '=' || k === '+' || k === ']' ? 1.1 : 1 / 1.1
-        if (t && !t.o.locked && e.altKey) useDesign.getState().change(d => { const o = d.objects.find(x => x.id === t.o.id); if (o) { o.width *= f; o.depth *= f; o.height *= f } })
+        if (t && !t.o.locked) useDesign.getState().change(d => { const o = d.objects.find(x => x.id === t.o.id); if (o) { o.width *= f; o.depth *= f; if (!assetOf(o.asset).fullHeight) o.height *= f } })
         else p.set({scale: Math.min(4, Math.max(0.25, p.scale * f))})
       }
     }
@@ -282,7 +292,7 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
         if (e.button === 0) p.set({message: a.target ? a.target.o.name + (a.target.o.roomId ? ' · ' + roomLabel(a.target.o.roomId) : '') : ''})
         return
       }
-      if (e.button === 0) breakTarget(a)
+      if (e.button === 0) startSelect(a, camera)
       if (e.button === 1 && a.target) { const i = p.hotbar.indexOf(a.target.o.asset); const hb = [...p.hotbar]; if (i >= 0) p.set({slot: i, pickNonce: p.pickNonce + 1}); else { hb[p.slot] = a.target.o.asset; p.set({hotbar: hb, pickNonce: p.pickNonce + 1}) } }
       if (e.button === 2) placeItem(a, e.ctrlKey || e.metaKey)
     }
@@ -293,8 +303,10 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
       else p.set({speed: Math.min(3, Math.max(0.4, Math.round((p.speed + (e.deltaY > 0 ? -0.1 : 0.1)) * 10) / 10)), message: ''})
     }
     const menu = (e: MouseEvent) => { if (!usePlay.getState().paused) e.preventDefault() }
+    const onUp = (e: MouseEvent) => { if (e.button === 0) endDrag() }
+    window.addEventListener('mouseup', onUp)
     window.addEventListener('mousedown', onDown); window.addEventListener('wheel', onWheel, {passive: true}); window.addEventListener('contextmenu', menu)
-    return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('wheel', onWheel); window.removeEventListener('contextmenu', menu) }
+    return () => { window.removeEventListener('mouseup', onUp); window.removeEventListener('mousedown', onDown); window.removeEventListener('wheel', onWheel); window.removeEventListener('contextmenu', menu) }
   }, [])
 
   useFrame((_, delta) => {
@@ -363,7 +375,8 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
     const level = levelAt(d, pos.x, pos.z, pos.y)
     const room = d.rooms.find(r => containsPoint(r, pos.x, pos.z) && d.buildings.find(b => b.id === r.buildingId)?.floors.find(f => f.id === r.floorId)?.level === level)
     const bld = d.buildings.find(b => containsPoint(b, pos.x, pos.z))
-    const where = room ? roomCode(d, room) + ' · ' + room.name : bld ? bld.name : 'Campus grounds'
+    const seats = room ? roomCapacity(d, room) : 0
+    const where = room ? roomCode(d, room) + ' · ' + room.name + (seats ? ' · ' + seats + ' exam seats on ' + roomBenchesOf(d, room.id).length + ' benches' : '') : bld ? bld.name : 'Campus grounds'
     // aim
     const ray = new Ray(camera.position.clone(), camera.getWorldDirection(new Vector3()))
     let best: {t: number; normal: Vector3; it: Body} | null = null
@@ -391,6 +404,7 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
       else if (wallT < REACH) { const w = ray.at(wallT - 0.05, new Vector3()); point = {x: w.x, z: w.z, y: 0} }
     }
     const target = best && best.t < wallT ? best.it : null
+    if (drag) updateDrag(camera, d, level)
     aim.current = {target, point, level, normal: best && best.t < wallT ? best.normal : undefined, hit: best && best.t < wallT ? ray.at(best.t, new Vector3()) : undefined}
     // preview of the hotbar item
     let valid = true
@@ -398,7 +412,7 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
     if (mesh) {
       const key = p.hotbar[p.slot]
       const a = key ? assetOf(key) : null
-      if (p.mode === 'build' && !p.paused && a && point) {
+      if (p.mode === 'build' && !p.paused && !drag && a && point && !(p.selectedId && target?.o.id === p.selectedId)) {
         const snap = useDesign.getState().snap, grid = useDesign.getState().grid
         let x = snapTo(point.x, grid, snap), z = snapTo(point.z, grid, snap), rot = p.rot
         const w = a.w * p.scale, dep = a.d * p.scale, h = Math.max(0.05, a.h * p.scale)
@@ -422,7 +436,7 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
         mesh.rotation.set(0, rot * Math.PI / 180, 0)
         mesh.scale.set((a.special ? a.w : w) + (isBlock(key) ? 0.02 : 0), a.special ? 0.2 : h + (isBlock(key) ? 0.02 : 0), (a.special ? a.d : dep) + (isBlock(key) ? 0.02 : 0))
         const mat = mesh.material as import('three').MeshBasicMaterial
-        mat.color.set(valid ? '#22C55E' : '#EF4444')
+        mat.color.set(valid ? '#22C55E' : '#EF4444'); mat.opacity = valid ? 0.22 : 0.1
         placement = {key, x, z, y: point.y, rot, w, dep, h, level, valid, floorE}
       } else { mesh.visible = false; placement = null }
     }
@@ -437,15 +451,16 @@ export function Walkthrough({start}: {start: {x: number; z: number; level: numbe
       onUnlock={() => usePlay.getState().set({paused: true})}/>
     <mesh ref={preview} visible={false} raycast={() => null} renderOrder={20}>
       <boxGeometry args={[1, 1, 1]}/>
-      <meshBasicMaterial color="#22C55E" transparent opacity={0.32} depthWrite={false}/>
+      <meshBasicMaterial color="#22C55E" transparent opacity={0.2} depthWrite={false}/>
     </mesh>
     {mode === 'build' && !paused && <AimOutline aim={aim}/>}
+    {mode === 'build' && <SelectedOutline list={list}/>}
   </>
 }
 
 /** Thin outline on the object the crosshair is on (build mode). */
 function AimOutline({aim}: {aim: React.RefObject<Aim>}) {
-  const ref = useRef<import('three').Mesh>(null)
+  const ref = useRef<import('three').LineSegments>(null)
   useFrame(() => {
     const m = ref.current; if (!m) return
     const t = aim.current?.target
@@ -455,10 +470,10 @@ function AimOutline({aim}: {aim: React.RefObject<Aim>}) {
     m.rotation.set(0, t.o.rotation * Math.PI / 180, 0)
     m.scale.set(t.o.width + 0.04, Math.max(0.05, t.o.height) + 0.04, t.o.depth + 0.04)
   })
-  return <mesh ref={ref} raycast={() => null} renderOrder={19}>
-    <boxGeometry args={[1, 1, 1]}/>
-    <meshBasicMaterial color="#FFFFFF" wireframe transparent opacity={0.8} depthTest={false}/>
-  </mesh>
+  const edges = useMemo(() => new EdgesGeometry(new BoxGeometry(1, 1, 1)), [])
+  return <lineSegments ref={ref} geometry={edges} raycast={() => null} renderOrder={19}>
+    <lineBasicMaterial color="#FFFFFF" transparent opacity={0.85} depthTest={false}/>
+  </lineSegments>
 }
 
 function raySeg(ray: Ray, [x1, z1, x2, z2]: Seg): number | null {
@@ -479,14 +494,6 @@ function roomLabel(roomId: string) {
 
 let placement: {key: string; x: number; z: number; y: number; rot: number; w: number; dep: number; h: number; level: number; valid: boolean; floorE: number} | null = null
 
-function breakTarget(a: Aim) {
-  const p = usePlay.getState()
-  const t = a.target
-  if (!t) return
-  if (t.o.locked) { p.set({message: t.o.name + ' is locked.'}); return }
-  useDesign.getState().change(d => { deleteEntities(d, [{kind: 'object', id: t.o.id}]) })
-  p.set({message: 'Removed ' + t.o.name + ' · Ctrl+Z to undo'})
-}
 
 function placeItem(a: Aim, replace: boolean) {
   const p = usePlay.getState()
@@ -552,7 +559,8 @@ function occupied(list: Body[], x: number, z: number, y: number, h: number): boo
 /** Ctrl+D: copy the aimed object right next to it, on the face the crosshair is on. */
 function duplicateTarget(a: Aim, list: Body[]) {
   const p = usePlay.getState()
-  const t = a.target, n = a.normal
+  const sel = selectedBody(list)
+  const t = sel ?? a.target, n = sel && sel !== a.target ? new Vector3(1, 0, 0).applyAxisAngle(new Vector3(0, 1, 0), -sel.o.rotation * Math.PI / 180) : a.normal
   if (!t || !n) { p.set({message: 'Aim at something to duplicate it.'}); return }
   const o = t.o
   const turned = Math.round(o.rotation / 90) % 2 !== 0
@@ -569,5 +577,82 @@ function duplicateTarget(a: Aim, list: Body[]) {
     const copy = d.objects.find(x => x.id === sel.id)
     if (copy) { copy.y = src.y + dy; copy.locked = false; if (isBlock(src.asset)) { copy.x = src.x + dx; copy.z = src.z + dz } }
   })
-  p.set({message: 'Duplicated ' + o.name + ' · Z to undo'})
+  const all = useDesign.getState().design.objects, newest = all[all.length - 1]
+  p.set({message: 'Duplicated ' + o.name + ' · Z to undo', selectedId: newest && newest.asset === o.asset ? newest.id : p.selectedId})
+}
+
+// ---- select, drag to move, delete (build mode) ----
+let drag: {id: string; dx: number; dz: number; base: number; startX: number; startZ: number; started: boolean} | null = null
+const floorHit = (camera: import('three').Camera, y: number) => {
+  const ray = new Ray(camera.position.clone(), camera.getWorldDirection(new Vector3()))
+  const hp = new Vector3()
+  return ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -y), hp) && hp.distanceTo(ray.origin) < REACH * 1.6 ? hp : null
+}
+function selectedBody(list: Body[]): Body | null {
+  const id = usePlay.getState().selectedId
+  return id ? list.find(b => b.o.id === id) ?? null : null
+}
+
+/** Left click: select the aimed object and start dragging it along the floor; on empty space, clear the selection. */
+function startSelect(a: Aim, camera: import('three').Camera) {
+  const p = usePlay.getState()
+  const t = a.target
+  if (!t) { p.set({selectedId: null, message: ''}); return }
+  const st = useDesign.getState()
+  const benchNo = t.o.benchNumber ? ' · bench ' + t.o.benchNumber : ''
+  p.set({selectedId: t.o.id, message: t.o.locked ? t.o.name + ' is locked.' : 'Selected ' + t.o.name + benchNo + ' · drag to move'})
+  st.set({selection: [{kind: 'object', id: t.o.id}]})
+  if (t.o.locked || isBlock(t.o.asset) || assetOf(t.o.asset).fullHeight) return
+  const hit = floorHit(camera, t.base)
+  drag = {id: t.o.id, dx: hit ? t.o.x - hit.x : 0, dz: hit ? t.o.z - hit.z : 0, base: t.base, startX: t.o.x, startZ: t.o.z, started: false}
+}
+
+function updateDrag(camera: import('three').Camera, d: SchoolDesign, level: number) {
+  const g = drag; if (!g) return
+  const hit = floorHit(camera, g.base); if (!hit) return
+  const o = d.objects.find(x => x.id === g.id); if (!o) { drag = null; return }
+  const st = useDesign.getState()
+  let x = snapTo(hit.x + g.dx, 0.05, true), z = snapTo(hit.z + g.dz, 0.05, true)
+  if (!g.started && Math.hypot(x - g.startX, z - g.startZ) < 0.08) return
+  if (Math.abs(x - o.x) < 0.01 && Math.abs(z - o.z) < 0.01) return
+  const r = smartPlace(d, o, x, z, level, {smart: st.smartSnap, collisions: st.collisions})
+  if (r.blocked) return
+  x = r.x; z = r.z
+  if (!g.started) { st.checkpoint(); g.started = true }
+  st.change(dd => { moveEntity(dd, {kind: 'object', id: g.id}, x, z, Math.max(0, level)); const ob = dd.objects.find(v => v.id === g.id); if (ob && r.rotation !== undefined) ob.rotation = r.rotation }, {history: false})
+}
+
+function endDrag() {
+  const g = drag; drag = null
+  if (!g || !g.started) return
+  const o = useDesign.getState().design.objects.find(x => x.id === g.id)
+  if (o) usePlay.getState().set({message: 'Moved ' + o.name + ' · Z to undo'})
+}
+
+function removeSelectedOrAimed(a: Aim) {
+  const p = usePlay.getState()
+  const d = useDesign.getState().design
+  const o = (p.selectedId && d.objects.find(x => x.id === p.selectedId)) || a.target?.o
+  if (!o) { p.set({message: 'Select or aim at something to delete it.'}); return }
+  if (o.locked) { p.set({message: o.name + ' is locked.'}); return }
+  useDesign.getState().change(dd => { deleteEntities(dd, [{kind: 'object', id: o.id}]) })
+  p.set({selectedId: null, message: 'Deleted ' + o.name + ' · Z to undo'})
+}
+
+/** Amber box edges around the selected object. */
+function SelectedOutline({list}: {list: Body[]}) {
+  const ref = useRef<import('three').LineSegments>(null)
+  const edges = useMemo(() => new EdgesGeometry(new BoxGeometry(1, 1, 1)), [])
+  useFrame(() => {
+    const m = ref.current; if (!m) return
+    const t = selectedBody(list)
+    if (!t) { m.visible = false; return }
+    m.visible = true
+    m.position.set(t.o.x, t.base + t.o.y + t.o.height / 2, t.o.z)
+    m.rotation.set(0, t.o.rotation * Math.PI / 180, 0)
+    m.scale.set(t.o.width + 0.06, Math.max(0.05, t.o.height) + 0.06, t.o.depth + 0.06)
+  })
+  return <lineSegments ref={ref} geometry={edges} raycast={() => null} renderOrder={21}>
+    <lineBasicMaterial color="#F59E0B" depthTest={false} transparent opacity={0.95}/>
+  </lineSegments>
 }

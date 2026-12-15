@@ -34,7 +34,7 @@ export function benchLayout(d: SchoolDesign, room: Room): BenchLayoutEntry[] {
   })
 }
 const round = (v: number) => Math.round(v * 100) / 100
-export const benchCapacity = (b: DesignObject) => b.asset === 'desk_single' ? 1 : b.asset === 'bench3' ? 3 : Math.min(3, Math.max(1, b.seats ?? 2))
+export const benchCapacity = (b: DesignObject) => b.asset === 'desk_single' || b.asset === 'exam_chair_desk' ? 1 : b.asset === 'bench3' ? 3 : Math.min(3, Math.max(1, b.seats ?? 2))
 
 export function roomCapacity(d: SchoolDesign, room: Room): number {
   const seats = roomBenchesOf(d, room.id).reduce((s, b) => s + benchCapacity(b), 0)

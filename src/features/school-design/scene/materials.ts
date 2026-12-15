@@ -28,7 +28,11 @@ export function material(color: string, finish: Finish | 'plastic' = 'matte', op
   }
   if (opts.opacity !== undefined && opts.opacity < 1) { m.transparent = true; m.opacity = opts.opacity; m.depthWrite = false }
   if (finish === 'glass') m.side = DoubleSide
-  if (opts.map) m.map = texture(opts.map)
+  // wood and fabric always get a fine grain so furniture does not look like flat plastic
+  const map = opts.map ?? (finish === 'wood' ? 'woodgrain' : finish === 'fabric' ? 'weave' : undefined)
+  if (map) m.map = texture(map)
+  if (finish === 'metal') { m.roughness = 0.32; m.metalness = 0.7; m.envMapIntensity = 1.2 }
+  if (finish === 'plastic') m.envMapIntensity = 0.8
   materials.set(key, m)
   return m
 }

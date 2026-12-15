@@ -384,7 +384,7 @@
 .sd-inv-tabs{display:flex;gap:6px;flex-wrap:wrap}
 .sd-inv-tabs button{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:9px;border:1px solid var(--ax-border);background:var(--ax-surface);color:var(--ax-text);font-weight:600;font-size:13px;cursor:pointer}
 .sd-inv-tabs button.is-active{background:#F59E0B;border-color:#F59E0B;color:#1B1B1B}
-.sd-inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;overflow:auto;min-height:180px;max-height:48vh;padding:2px}
+.sd-inv-grid{display:grid;align-content:start;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;overflow:auto;min-height:180px;max-height:48vh;padding:2px}
 .sd-inv-item{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:10px;border:1px solid var(--ax-border);background:color-mix(in srgb,var(--ax-text) 4%,transparent);color:var(--ax-text);cursor:pointer;font-size:11px;line-height:1.2;text-align:center}
 .sd-inv-item:hover{border-color:#F59E0B;background:color-mix(in srgb,#F59E0B 12%,transparent)}
 .sd-inv-item[aria-selected=true]{border-color:#F59E0B;box-shadow:0 0 0 2px rgba(245,158,11,.35)}
@@ -395,3 +395,10 @@
 .sd-inv-bar{display:flex;gap:4px;justify-content:center;padding:6px;border-radius:12px;background:#1B1F24}
 .sd-inv-hint{margin:0;font-size:11.5px;color:var(--ax-muted);text-align:center}
 .sd-inv-hint kbd{border:1px solid var(--ax-border);border-radius:4px;padding:0 4px;font-family:inherit}
+.sd-play-sel{position:absolute;right:14px;bottom:56px;display:flex;gap:10px;align-items:center;max-width:340px;background:rgba(15,18,22,.72);border:1px solid rgba(245,158,11,.6);padding:9px 12px;border-radius:12px;backdrop-filter:blur(4px);pointer-events:none}
+.sd-play-sel>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sd-play-sel b{font-size:13px}
+.sd-play-sel span{font-size:11.5px;opacity:.9}
+.sd-play-sel small{font-size:10.5px;opacity:.75;margin-top:2px}
+.sd-play-sel kbd{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:4px;padding:0 3px;font-size:9.5px;font-family:inherit}
+.sd-play-sync{background:#16A34A!important;border-color:#16A34A!important;color:#fff!important}

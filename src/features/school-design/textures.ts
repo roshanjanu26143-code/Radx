@@ -27,10 +27,28 @@ const noise = (g: CanvasRenderingContext2D, s: number, count: number, colors: st
   g.globalAlpha = 1
 }
 
-export type TextureKind = 'tiles' | 'wood' | 'concrete' | 'grass' | 'asphalt' | 'paving' | 'court' | 'track' | 'soil' | 'plaster' | 'brick' | 'roof'
+export type TextureKind = 'woodgrain' | 'weave' | 'tiles' | 'wood' | 'concrete' | 'grass' | 'asphalt' | 'paving' | 'court' | 'track' | 'soil' | 'plaster' | 'brick' | 'roof'
 
 export function texture(kind: TextureKind): Texture {
   switch (kind) {
+    // light, neutral patterns that take the object's colour: furniture wood and upholstery
+    case 'woodgrain': return make(kind, 512, (g, s) => {
+      g.fillStyle = '#F3ECE2'; g.fillRect(0, 0, s, s)
+      for (let i = 0; i < 90; i++) {
+        const y0 = Math.random() * s, amp = 2 + Math.random() * 6, freq = 0.004 + Math.random() * 0.01, ph = Math.random() * 6
+        g.strokeStyle = Math.random() < 0.5 ? 'rgba(150,118,84,0.22)' : 'rgba(255,255,255,0.25)'
+        g.lineWidth = 0.6 + Math.random() * 2.4
+        g.beginPath()
+        for (let x = 0; x <= s; x += 8) { const y = y0 + Math.sin(x * freq + ph) * amp; if (x) g.lineTo(x, y); else g.moveTo(x, y) }
+        g.stroke()
+      }
+      noise(g, s, 2500, ['#E4D8C8', '#FFFFFF'], 1.2)
+    })
+    case 'weave': return make(kind, 128, (g, s) => {
+      g.fillStyle = '#EEEEEE'; g.fillRect(0, 0, s, s)
+      for (let y = 0; y < s; y += 2) for (let x = 0; x < s; x += 2) { g.fillStyle = (x + y) % 4 ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.08)'; g.fillRect(x, y, 2, 2) }
+      noise(g, s, 900, ['#DADADA', '#FFFFFF'], 1)
+    })
     case 'tiles': return make(kind, 256, (g, s) => {
       g.fillStyle = '#EDE6D8'; g.fillRect(0, 0, s, s)
       const t = s / 4
