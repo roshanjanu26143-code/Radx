@@ -681,6 +681,10 @@ drop trigger if exists whatsapp_route_announcement on public.school_announcement
 create trigger whatsapp_route_announcement before insert on public.school_announcement_deliveries
   for each row when (new.channel = 'whatsapp') execute function private.whatsapp_route_announcement_delivery();
 
+-- Old WhatsApp rows still waiting for the shared Twilio sender are retired (never sent from a shared number).
+update public.school_announcement_deliveries set status = 'skipped', last_error = 'Shared WhatsApp sender retired; connect the school''s own WhatsApp Business account'
+ where channel = 'whatsapp' and status in ('pending','processing');
+
 ------------------------------------------------------------------------------
 -- 6. Scheduled automations (fee due, fee pending, exam reminder). Runs daily at 09:00 IST.
 ------------------------------------------------------------------------------
