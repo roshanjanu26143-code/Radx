@@ -1,8 +1,8 @@
 // Status, connection verification, action confirmation and knowledge-document endpoints.
 import { resolveCaller, type Caller } from "./context.ts";
 import { AiError, str } from "./http.ts";
-import { chatModels, providerFor } from "./provider.ts";
-import { chunkPages, embed, embeddingsAvailable, extractText, sha256Hex, toVectorLiteral, validateFile, ALLOWED_TYPES } from "./documents.ts";
+import { chatModels, estimateCostUsd, isFailoverError, PDF_PAGE_MARKER, providerFor, toAiError } from "./provider.ts";
+import { chunkPages, embed, embeddingsAvailable, extractText, parseTranscript, pdfPageCount, sha256Hex, toBase64, toVectorLiteral, validateFile, ALLOWED_TYPES, type Page } from "./documents.ts";
 import { logUsage } from "./chat.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -203,9 +203,14 @@ export async function indexDocument(caller: Caller, documentId: string, fileName
     await logUsage(caller, { request_kind: "document", status: "error", error_code: "document_failed", latency_ms: Date.now() - started });
   };
   try {
-    const pages = await extractText(fileName, bytes);
-    const text = pages.map((p) => p.text).join("\n");
-    if (text.replace(/\s/g, "").length < 40) return fail("No readable text was found. Scanned images are not supported yet; upload a text-based PDF or DOCX.");
+    let pages = await extractText(fileName, bytes);
+    let text = pages.map((p) => p.text).join("\n");
+    if (text.replace(/\s/g, "").length < 40 && /\.pdf$/i.test(fileName)) {
+      // No text layer: a scanned PDF. Read it with the AI model (no separate OCR provider).
+      pages = await readScannedPdf(caller, bytes);
+      text = pages.map((p) => p.text).join("\n");
+    }
+    if (text.replace(/\s/g, "").length < 40) return fail("No readable text was found in this document.");
     const chunks = chunkPages(pages);
     if (chunks.length > MAX_CHUNKS) return fail(`The document is too long (${chunks.length} sections). Split it into smaller files.`);
     const rowsOut: Record<string, unknown>[] = [];
@@ -221,6 +226,34 @@ export async function indexDocument(caller: Caller, documentId: string, fileName
     console.error("acadamix-ai indexing failed", error);
     await fail(error instanceof AiError ? error.message : "Indexing failed. Try re-indexing the document.");
   }
+}
+
+const MAX_SCANNED_PAGES = 100;
+const SCAN_MAX_OUTPUT_TOKENS = 32000;
+
+/** Transcribes an image-only PDF with the enabled chat models (in routing order). */
+export async function readScannedPdf(caller: Caller, bytes: Uint8Array): Promise<Page[]> {
+  const pageCount = await pdfPageCount(bytes);
+  if (pageCount > MAX_SCANNED_PAGES) throw new AiError("document_invalid", `This scanned PDF has ${pageCount} pages. Scanned PDFs can have at most ${MAX_SCANNED_PAGES} pages; split it into smaller files.`);
+  const models = await chatModels(caller.serviceDb);
+  const started = Date.now();
+  const data = toBase64(bytes);
+  let lastError: unknown;
+  for (const model of models) {
+    const provider = providerFor(model.provider);
+    if (!provider.configured()) { lastError = new AiError("provider_not_configured", "This looks like a scanned PDF. Reading scanned PDFs needs the central AI model, which RADX has not configured yet."); break; }
+    try {
+      const { text, usage } = await provider.transcribePdf(model, data, SCAN_MAX_OUTPUT_TOKENS);
+      await logUsage(caller, { request_kind: "document", provider: model.provider, model: model.model_id, input_tokens: usage.input, output_tokens: usage.output,
+        status: "success", latency_ms: Date.now() - started, estimated_cost_usd: estimateCostUsd(model, usage) });
+      return parseTranscript(text, PDF_PAGE_MARKER);
+    } catch (error) {
+      lastError = error;
+      if (!isFailoverError(error)) break;
+    }
+  }
+  const err = toAiError(lastError);
+  throw err.code === "provider_not_configured" || err.code === "document_invalid" ? err : new AiError(err.code, `Could not read this scanned PDF: ${err.message}`, err.status, true);
 }
 
 export async function handleDocumentDelete(req: Request, body: Record<string, unknown>) {
