@@ -1,0 +1,91 @@
+# Acadamix AI: multi-school AI assistant
+
+Acadamix AI is a real LLM-powered assistant inside RADX Acadamix. One central AI service, run by RADX, serves every school. Each school's settings, conversations, documents, retrieval, usage and permissions are isolated.
+
+## Architecture
+
+```
+Browser (React)                    Supabase Edge Function: acadamix-ai            Providers
+───────────────                    ────────────────────────────────────           ─────────
+AiChat / AiLauncher  ── JWT ──▶   resolveCaller(): verify JWT, re-derive        Anthropic Messages API
+AiSettings (Admin)                school membership + role (never trusts the     (Claude Opus 5.5, fallback
+PlatformAdmin (RADX)              school_id sent by the browser), quotas          Sonnet 5.5; routed by
+                                  │                                               ai_platform_models)
+                                  ├─ chat: SSE stream, tool loop (≤ 8 rounds)
+                                  │    └─ 21 read-only tools → Supabase with the   Supabase.ai gte-small
+                                  │       USER's JWT (existing RLS applies) +      (embeddings, in-runtime,
+                                  │       explicit school_id filter                 no extra key)
+                                  ├─ verify / status / platform_health
+                                  ├─ confirm_action (announcement drafts only)
+                                  └─ document_register / delete / reindex
+Postgres: ai_* tables (RLS), RPCs for setup/usage/platform, pgvector + full-text hybrid search, pg_cron retention.
+```
+
+* **No credentials in the browser.** The model key exists only as the edge-function secret `ANTHROPIC_API_KEY`. Admins never enter keys, model names or endpoints.
+* **No arbitrary SQL.** The model can only call the fixed tools in `supabase/functions/_shared/ai/tools.ts`. Each tool validates its input, re-checks the capability, reads through the caller's own JWT (so existing RLS and role permissions stay authoritative), filters by the verified school id and returns only minimal fields. Student phone numbers are never sent to the model.
+* **Actions need explicit confirmation.** The only action is "draft an announcement". The model proposes it (an `ai_action_requests` row with a 30-minute expiry). The user presses Confirm in the UI, and the service re-checks permissions and saves a draft announcement through the user's own JWT. Nothing is sent to parents. Deleting students, changing fees, marks, permissions or settings is not possible from AI.
+* **Untrusted content.** Tool results and document excerpts are wrapped and treated as data. The system prompt tells the model never to follow instructions inside them.
+* **AI downtime never affects the app.** The launcher hides itself if the service is unreachable. Every AI page shows a clear error with Retry.
+
+## Where things live
+
+| Area | Path |
+|---|---|
+| Migration (tables, RLS, RPCs, storage bucket, cron) | `supabase/migrations/20261215130000_acadamix_ai_platform.sql` |
+| Edge function router | `supabase/functions/acadamix-ai/index.ts` |
+| Auth + tenant resolution | `supabase/functions/_shared/ai/context.ts` |
+| Provider abstraction, routing, fallback | `supabase/functions/_shared/ai/provider.ts` |
+| Chat loop, history compaction, usage logging | `supabase/functions/_shared/ai/chat.ts` |
+| Data tools (modules A–J) | `supabase/functions/_shared/ai/tools.ts`, `data.ts` |
+| Documents (validate, extract, chunk, embed) | `supabase/functions/_shared/ai/documents.ts` |
+| Verify, confirm action, documents, platform health | `supabase/functions/_shared/ai/admin.ts` |
+| Chat UI, floating launcher | `src/features/ai-assistant/AiChat.tsx`, `AiLauncher.tsx` |
+| Settings → AI Assistant (wizard, dashboard, documents, RADX platform) | `src/features/ai-assistant/AiSettings.tsx`, `DocumentsManager.tsx`, `PlatformAdmin.tsx` |
+
+## Tables
+
+`ai_platform_settings` (singleton global limits), `ai_platform_models` (routing order and costs), `ai_service_health`, `ai_capability_catalog`, `ai_school_settings`, `ai_school_capabilities`, `ai_role_permissions`, `ai_knowledge_sources`, `ai_conversations`, `ai_messages`, `ai_conversation_summaries`, `ai_documents`, `ai_document_chunks` (vector(384) + tsvector), `ai_usage_logs`, `ai_action_requests`, `ai_action_audit_logs` (append-only).
+
+Browser roles can only `select` what they own (school Admin: settings, usage, documents, audit; any user: their own conversations and messages). All writes go through `security definer` RPCs or the edge function. Composite foreign keys `(id, school_id)` make cross-school rows impossible.
+
+## Access rules
+
+A user can use AI when all of these hold, computed by `private.ai_access()`:
+
+1. They are the school Admin (`school_tenants.admin_user_id`) or have an active `school_user_roles` row.
+2. The central service is enabled and the school's AI status is `active`. RADX can `suspend` a school, and the school cannot lift a suspension.
+3. Their role is enabled in Settings → AI Assistant. Teachers are not offered AI in this version.
+4. Capabilities = school capabilities ∩ role grant ∩ capabilities whose required pages overlap the role's `allowed_pages`. Existing Roles & Permissions stay authoritative.
+
+Activation is refused unless a connection check that passed ran in the last 15 minutes (`ai_set_school_status`). The UI never shows "Connected" without a real backend verification.
+
+## Deployment (not yet done; needs approval)
+
+1. Apply the migration to the Supabase project (it installs the `vector` extension into `extensions`).
+2. Deploy the function: `supabase functions deploy acadamix-ai --no-verify-jwt` (the function verifies the JWT itself, and the deploy must include `supabase/functions/_shared/ai/`).
+3. Set secrets on the function:
+   * `ANTHROPIC_API_KEY` (required: from RADX's Anthropic Console account).
+   * `RADX_ALLOWED_ORIGINS` (optional, comma-separated; default `https://radx-os.vercel.app,http://localhost:5173`).
+4. Add RADX operators to `private.company_admin_members` so they see the RADX Platform tab.
+5. Deploy the frontend (Vercel).
+6. In a school: Settings → AI Assistant → Setup → Run connection check → Activate.
+
+Until step 3 is done, the service honestly reports `provider_not_configured` and schools cannot activate AI.
+
+## What is still missing
+
+* **Model provider key.** `ANTHROPIC_API_KEY` is not set in the project, so no live LLM end-to-end test has been run.
+* **Live deployment.** The migration and function are not applied or deployed.
+* **Scanned PDFs.** There is no OCR. Image-only PDFs fail with a clear message.
+* **Teacher role.** AI is not offered to teachers because their data must be limited to their own classes.
+* **Other providers.** The provider interface supports adding more (`LlmProvider`), but only Anthropic is implemented.
+* **Billing.** Usage and estimated model cost are tracked per school. Nothing is charged and no paid plan is activated.
+
+## Tests
+
+* SQL isolation suite (27 checks: two schools, cross-tenant reads/writes, storage paths, activation guard, quotas, suspension, retention, append-only audit):
+  `cd supabase/tests/ai && PGHOST=/tmp/pg PGPORT=5499 PGUSER=postgres ./run.sh` (needs Postgres 16 + pgvector).
+* Deno unit tests (11: file validation, DOCX extraction, tool permission refusal, school filter on every read, no phone leak, attendance/exam/fee maths, missing ≠ zero):
+  `DENO_NO_PACKAGE_JSON=1 deno test --no-config -A supabase/functions/_shared/ai/tests/`
+* Type check: `DENO_NO_PACKAGE_JSON=1 deno check --no-config supabase/functions/acadamix-ai/index.ts`
+* Frontend: `npm run build`. UI was checked with Playwright against a mocked backend (light/dark, desktop/mobile).
