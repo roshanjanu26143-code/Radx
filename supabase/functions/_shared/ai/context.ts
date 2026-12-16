@@ -5,7 +5,7 @@ import { AiError } from "./http.ts";
 
 export type Capability =
   | "school_info" | "student_analytics" | "attendance" | "academic_performance" | "examination" | "timetable"
-  | "people" | "fee_analysis" | "transport" | "seating" | "reports" | "documents" | "workflows";
+  | "people" | "fee_analysis" | "transport" | "seating" | "reports" | "documents" | "workflows" | "registrations";
 
 export type Access = {
   member: boolean;

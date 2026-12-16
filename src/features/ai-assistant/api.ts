@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 const FUNCTION_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/acadamix-ai`
 
 export type Capability = 'school_info' | 'student_analytics' | 'attendance' | 'academic_performance' | 'examination' | 'timetable'
-  | 'people' | 'fee_analysis' | 'transport' | 'seating' | 'reports' | 'documents' | 'workflows'
+  | 'people' | 'fee_analysis' | 'transport' | 'seating' | 'reports' | 'documents' | 'workflows' | 'registrations'
 
 export type AiAccess = {
   member: boolean; is_admin: boolean; role: string; school_status: 'inactive' | 'active' | 'paused' | 'suspended'
@@ -15,7 +15,7 @@ export type AiStatus = { access: AiAccess; provider_configured: boolean; health:
 
 export type Source = { kind: 'data' | 'document'; label: string; detail?: string; as_of: string }
 export type ChartSpec = { title: string; type: 'bar' | 'line'; labels: string[]; series: { name: string; values: (number | null)[] }[]; unit?: string }
-export type ActionCard = { id: string; action_type: string; title: string; preview: Record<string, unknown>; status: 'pending' | 'executed' | 'cancelled' | 'failed' | 'expired'; expires_at?: string; error?: string }
+export type ActionCard = { id: string; action_type: string; title: string; preview: Record<string, unknown>; status: 'pending' | 'executed' | 'cancelled' | 'failed' | 'expired'; expires_at?: string; error?: string; result?: Record<string, unknown> }
 export type MessageMeta = { sources?: Source[]; charts?: ChartSpec[]; actions?: ActionCard[]; tools_used?: string[]; model?: string | null; error_code?: string | null }
 export type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; metadata: MessageMeta; status: 'complete' | 'stopped' | 'error' | 'streaming'; created_at: string; statusText?: string }
 export type Conversation = { id: string; title: string; last_message_at: string; message_count: number }
@@ -130,4 +130,5 @@ export const CAPABILITY_SUGGESTIONS: Partial<Record<Capability, string[]>> = {
   seating: ['Are any exam rooms over capacity?'],
   documents: ['What does our fee policy say about late payment?'],
   workflows: ['Draft a circular about the half-yearly exam schedule'],
+  registrations: ['Create a new admission for a student in Standard 8', 'Add a new mathematics teacher'],
 }

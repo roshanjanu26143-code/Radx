@@ -93,6 +93,16 @@ Gemini is called through its native `generateContent` REST API (`_shared/ai/gemi
 
 When a PDF has no text layer (a scan), the service sends it to the enabled chat model (same routing and fallback as chat) and asks for a faithful page-by-page transcription, which is then chunked and embedded like any other document. Limits: up to 100 pages and the 10 MB upload limit. The cost is logged as a `document` usage row for the school. The transcription prompt treats the document as data and never follows instructions inside it. Gemini reads scanned PDFs too (inline PDF input). Without any model key, scanned PDFs fail with a clear message, while text PDFs, DOCX and TXT still work.
 
+## Real actions (registrations)
+
+Capability `registrations` (migration `20261216190000`; offered to the Admin and to roles with a Create Student / Teacher / Staff / Driver & Cleaner page).
+
+* `propose_person_registration`: new student admission, teacher, staff, driver or cleaner. Inputs are validated like the Admission forms (`_shared/ai/actions.ts`); missing or invalid fields go back to the model so it asks the user. A review card is shown; nothing is written yet.
+* `propose_student_update`: Admin only; names, gender, DOB, parent/guardian names and mobiles, primary contact, address. Shows before/after. Standard and section are not changed through AI.
+* On **Confirm**, the AI service writes with the user's own JWT: `allocate_school_person_id` (same ID sequence and permission check as the Admission pages), then `school_people` insert/update under the existing RLS. The row is read back before success is reported; the real ID is returned and shown on the card. Events go to `ai_action_audit_logs` and `school_audit_logs` (`ai.person_created`, `ai.student_updated`).
+* Passwords are never collected through AI: set a teacher's QR attendance password in Attendance → Teacher passwords, and a staff login in Settings → Role Users.
+* The next message tells the model which review cards were confirmed, cancelled or failed, so follow-up answers match what was really saved.
+
 ## What is still missing
 
 * **Model provider key.** No model key (`GEMINI_API_KEY` or `ANTHROPIC_API_KEY`) is set in the project yet, so no live LLM end-to-end test has been run.
@@ -103,7 +113,7 @@ When a PDF has no text layer (a scan), the service sends it to the enabled chat 
 
 ## Tests
 
-* SQL suite (27 isolation checks plus 10 simple-mode checks: two schools, cross-tenant reads/writes, storage paths, activation guard, quotas, suspension, retention, append-only audit):
+* SQL suite (27 isolation checks, 10 simple-mode checks and 2 registration checks: two schools, cross-tenant reads/writes, storage paths, activation guard, quotas, suspension, retention, append-only audit):
   `cd supabase/tests/ai && PGHOST=/tmp/pg PGPORT=5499 PGUSER=postgres ./run.sh` (needs Postgres 16 + pgvector).
 * Deno unit tests (14: scanned-PDF detection, transcript parsing and page limit, file validation, DOCX extraction, tool permission refusal, school filter on every read, no phone leak, attendance/exam/fee maths, missing ≠ zero):
   `DENO_NO_PACKAGE_JSON=1 deno test --no-config -A supabase/functions/_shared/ai/tests/`

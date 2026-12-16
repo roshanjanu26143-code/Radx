@@ -1,4 +1,5 @@
 // Status, connection verification, action confirmation and knowledge-document endpoints.
+import { executeAction } from "./actions.ts";
 import { resolveCaller, type Caller } from "./context.ts";
 import { AiError, str } from "./http.ts";
 import { chatModels, estimateCostUsd, isFailoverError, PDF_PAGE_MARKER, providerFor, toAiError } from "./provider.ts";
@@ -137,14 +138,29 @@ export async function handleConfirmAction(req: Request, body: Record<string, unk
     await audit("cancelled");
     return { status: "cancelled" };
   }
-  if (!caller.access.capabilities.includes("workflows") || (!caller.access.is_admin && !caller.access.pages.includes("Announcements"))) {
+  const isAnnouncement = action.action_type === "draft_announcement";
+  const requiredCap = isAnnouncement ? "workflows" : "registrations";
+  if (!caller.access.capabilities.includes(requiredCap) || (isAnnouncement && !caller.access.is_admin && !caller.access.pages.includes("Announcements"))) {
     await audit("denied", { reason: "permission" });
-    throw new AiError("permission_denied", "You no longer have permission to create announcements.", 403);
+    throw new AiError("permission_denied", isAnnouncement ? "You no longer have permission to create announcements." : "You no longer have AI access to registrations.", 403);
   }
   // Claim exactly once (idempotent even on double-click).
   const { data: claimed } = await caller.serviceDb.from("ai_action_requests").update({ status: "executed", decided_at: new Date().toISOString() }).eq("id", id).eq("status", "pending").select("id");
   if (!claimed?.length) throw new AiError("conflict", "This draft is already being processed.", 409);
   await audit("confirmed");
+  if (!isAnnouncement) {
+    try {
+      const result = await executeAction(caller, action);
+      await caller.serviceDb.from("ai_action_requests").update({ result: { ...(action.result || {}), ...result } }).eq("id", id);
+      await audit("executed", result);
+      return { status: "executed", result };
+    } catch (error) {
+      const message = error instanceof AiError ? error.message : "The action failed.";
+      await caller.serviceDb.from("ai_action_requests").update({ status: "failed", error_message: message.slice(0, 300) }).eq("id", id);
+      await audit("failed", { error: message.slice(0, 300) });
+      throw error instanceof AiError ? error : new AiError("internal", message, 500);
+    }
+  }
   const p = action.params as Record<string, string | null>;
   // Written with the user's own token: existing Announcements RLS decides.
   const { data: ann, error } = await caller.userDb.from("school_announcements").insert({

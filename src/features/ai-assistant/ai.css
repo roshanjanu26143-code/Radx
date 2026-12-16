@@ -279,3 +279,7 @@ g[class^="ai-series"] polyline{fill:none}
 .ai-switch input:focus-visible + .ai-switch-track { outline: 2px solid var(--ax-primary); outline-offset: 2px; }
 .ai-simple-docs summary { cursor: pointer; font-weight: 600; }
 .ai-simple-docs[open] summary { margin-bottom: 8px; }
+.ai-note-warn{color:var(--ax-warning)}
+.ai-action-changes{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}
+.ai-action-changes th,.ai-action-changes td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--ax-border)}
+.ai-action-changes th{color:var(--ax-muted);font-weight:600}
