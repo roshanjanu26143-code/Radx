@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   AlertTriangle, Bot, Check, CheckCircle2, Copy, Database, Download, FileSpreadsheet, FileText, Loader2, Maximize2, MessageSquarePlus, Minimize2, Minus, Paperclip,
-  PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, RotateCcw, Search, Send, Settings2, ShieldCheck, Sparkles, Square, Trash2, X, XCircle,
+  PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, RotateCcw, Search, Send, Settings2, ShieldCheck, Sparkles, Square, Trash2, UserPlus, X, XCircle,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import {
@@ -80,9 +80,9 @@ export default function AiChat({ schoolId, schoolName, mode, onClose, onMinimize
     const list = (data || []) as ChatMessage[]
     const actionIds = list.flatMap(m => (m.metadata?.actions || []).map(a => a.id))
     if (actionIds.length) {
-      const { data: acts } = await supabase.from('ai_action_requests').select('id,status').in('id', actionIds)
-      const map = new Map((acts || []).map(a => [a.id as string, a.status as ActionCard['status']]))
-      for (const m of list) for (const a of m.metadata?.actions || []) a.status = map.get(a.id) || a.status
+      const { data: acts } = await supabase.from('ai_action_requests').select('id,status,result').in('id', actionIds)
+      const map = new Map((acts || []).map(a => [a.id as string, a as { status: ActionCard['status']; result: Record<string, unknown> | null }]))
+      for (const m of list) for (const a of m.metadata?.actions || []) { const row = map.get(a.id); if (row) { a.status = row.status; a.result = row.result || undefined } }
     }
     setMessages(list)
     if (mode === 'panel' || window.innerWidth <= 820) setSidebarOpen(false)
@@ -172,10 +172,10 @@ export default function AiChat({ schoolId, schoolName, mode, onClose, onMinimize
   }
 
   const decide = async (action: ActionCard, decision: 'confirm' | 'cancel') => {
-    const setActionStatus = (s: ActionCard['status'], err?: string) => setMessages(list => list.map(m => ({ ...m, metadata: { ...m.metadata, actions: (m.metadata.actions || []).map(a => (a.id === action.id ? { ...a, status: s, error: err } : a)) } })))
+    const setActionStatus = (s: ActionCard['status'], err?: string, result?: Record<string, unknown>) => setMessages(list => list.map(m => ({ ...m, metadata: { ...m.metadata, actions: (m.metadata.actions || []).map(a => (a.id === action.id ? { ...a, status: s, error: err, result: result || a.result } : a)) } })))
     try {
-      const r = await callAi<{ status: ActionCard['status'] }>('confirm_action', schoolId, { action_id: action.id, decision })
-      setActionStatus(r.status)
+      const r = await callAi<{ status: ActionCard['status']; result?: Record<string, unknown> }>('confirm_action', schoolId, { action_id: action.id, decision })
+      setActionStatus(r.status, undefined, r.result)
     } catch (e) {
       const err = friendlyError(e)
       setActionStatus(err.code === 'conflict' ? 'expired' : action.status, err.message)
@@ -311,18 +311,27 @@ export default function AiChat({ schoolId, schoolName, mode, onClose, onMinimize
 
 function ActionPreview({ action, onDecide }: { action: ActionCard; onDecide: (a: ActionCard, d: 'confirm' | 'cancel') => void }) {
   const [busy, setBusy] = useState(false)
-  const p = action.preview as Record<string, string | null>
-  const audience = p.audience_type === 'all' ? 'Whole school' : p.audience_type === 'standard' ? p.standard_name : `${p.standard_name} – ${p.section_name}`
+  const p = action.preview as Record<string, unknown>
   const go = async (d: 'confirm' | 'cancel') => { setBusy(true); await onDecide(action, d); setBusy(false) }
+  const isAnnouncement = action.action_type === 'draft_announcement'
+  const fields = (p.fields as { label: string; value: string }[] | undefined) || []
+  const changes = (p.changes as { label: string; from: string; to: string }[] | undefined) || []
+  const duplicates = (p.duplicates as string[] | undefined) || []
+  const savedId = action.result?.person_id as string | undefined
+  const statusText = action.status === 'pending' ? 'Needs your confirmation' : action.status === 'executed' ? (isAnnouncement ? 'Saved as draft' : savedId ? `Saved · ID ${savedId}` : 'Saved') : action.status
+  const audience = p.audience_type === 'all' ? 'Whole school' : p.audience_type === 'standard' ? String(p.standard_name) : `${p.standard_name} – ${p.section_name}`
   return <div className={`ai-action ai-action-${action.status}`}>
-    <div className="ai-action-head"><FileText size={15} /><b>{action.title}</b><span className="ai-action-status">{action.status === 'pending' ? 'Needs your confirmation' : action.status === 'executed' ? 'Saved as draft' : action.status}</span></div>
-    <dl><dt>Type</dt><dd>{p.content_type === 'message' ? 'Message' : 'Circular'}</dd><dt>Audience</dt><dd>{audience}</dd><dt>Title</dt><dd>{p.title}</dd></dl>
-    <div className="ai-action-body">{p.body}</div>
+    <div className="ai-action-head">{isAnnouncement ? <FileText size={15} /> : <UserPlus size={15} />}<b>{action.title}</b><span className="ai-action-status">{statusText}</span></div>
+    {isAnnouncement && <><dl><dt>Type</dt><dd>{p.content_type === 'message' ? 'Message' : 'Circular'}</dd><dt>Audience</dt><dd>{audience}</dd><dt>Title</dt><dd>{String(p.title)}</dd></dl>
+      <div className="ai-action-body">{String(p.body)}</div></>}
+    {!!fields.length && <dl>{fields.map(f => <Fragment key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></Fragment>)}</dl>}
+    {!!changes.length && <table className="ai-action-changes"><thead><tr><th>Field</th><th>Now</th><th>New</th></tr></thead><tbody>{changes.map(c => <tr key={c.label}><td>{c.label}</td><td>{c.from}</td><td><b>{c.to}</b></td></tr>)}</tbody></table>}
+    {!!duplicates.length && action.status === 'pending' && <p className="ai-note ai-note-warn"><AlertTriangle size={12} /> Possible duplicate: {duplicates.join(', ')} already has this name.</p>}
     <p className="ai-muted">{String(p.will_do || '')}</p>
     {action.error && <p className="ai-note ai-note-error">{action.error}</p>}
     {action.status === 'pending' && <div className="ai-action-buttons">
       <button type="button" className="ai-btn secondary" disabled={busy} onClick={() => void go('cancel')}>Cancel</button>
-      <button type="button" className="ai-btn ai-btn-primary" disabled={busy} onClick={() => void go('confirm')}>{busy ? <Loader2 className="ai-spin" size={13} /> : <Check size={13} />} Confirm and save draft</button>
+      <button type="button" className="ai-btn ai-btn-primary" disabled={busy} onClick={() => void go('confirm')}>{busy ? <Loader2 className="ai-spin" size={13} /> : <Check size={13} />} {isAnnouncement ? 'Confirm and save draft' : 'Confirm and save'}</button>
     </div>}
   </div>
 }

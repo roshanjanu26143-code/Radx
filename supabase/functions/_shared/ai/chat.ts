@@ -65,7 +65,7 @@ export async function handleChat(req: Request, body: Record<string, unknown>): P
     if (!userRow) throw new AiError("invalid_request", "Nothing to regenerate.");
     userMessageId = userRow.id;
   } else {
-    const userParam: MessageParam = { role: "user", content: [{ type: "text", text: message }, { type: "text", text: turnContext(caller, today, now) }] };
+    const userParam: MessageParam = { role: "user", content: [{ type: "text", text: message }, { type: "text", text: turnContext(caller, today, now) + (conversationIdIn ? await actionUpdates(caller, conversationIdIn) : "") }] };
     const { data, error } = await caller.serviceDb.from("ai_messages").insert({ school_id: caller.schoolId, conversation_id: conversationId, user_id: caller.userId, role: "user", content: message, api_content: [userParam] }).select("id").single();
     if (error) throw new AiError("internal", "Could not save your message.", 500, true);
     userMessageId = data.id as string;
@@ -215,4 +215,21 @@ async function runConversation(caller: Caller, conversationId: string, history: 
     latency_ms: Date.now() - started, status: status === "complete" ? "success" : status, error_code: errorCode, estimated_cost_usd: estimateCostUsd(modelUsed, usage),
   });
   sse.send("done", { message_id: saved?.id || null, status, sources, usage: { input_tokens: usage.input, output_tokens: usage.output } });
+}
+
+/** Outcomes of review cards decided since the user's previous message, so the model knows what was really saved. */
+async function actionUpdates(caller: Caller, conversationId: string): Promise<string> {
+  const { data: lastUser } = await caller.serviceDb.from("ai_messages").select("created_at").eq("conversation_id", conversationId).eq("school_id", caller.schoolId)
+    .eq("role", "user").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  let q = caller.serviceDb.from("ai_action_requests").select("title,status,result,error_message,decided_at").eq("conversation_id", conversationId)
+    .eq("school_id", caller.schoolId).eq("user_id", caller.userId).not("decided_at", "is", null).order("decided_at", { ascending: true }).limit(10);
+  if (lastUser?.created_at) q = q.gt("decided_at", lastUser.created_at);
+  const { data } = await q;
+  if (!data?.length) return "";
+  const lines = data.map((a) => {
+    const r = (a.result || {}) as Record<string, unknown>;
+    const saved = r.person_id ? ` Saved with ID ${r.person_id}.` : r.announcement_id ? " Saved as an announcement draft." : "";
+    return `- "${String(a.title).slice(0, 120)}": ${a.status === "executed" ? "confirmed by the user and saved." + saved : a.status === "failed" ? `confirmed but FAILED: ${String(a.error_message || "").slice(0, 160)}` : a.status}`;
+  });
+  return `\n[Review card results since the last message (from the server, reliable):\n${lines.join("\n")}]`;
 }
