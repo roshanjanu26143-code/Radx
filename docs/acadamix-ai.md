@@ -54,7 +54,7 @@ A user can use AI when all of these hold, computed by `private.ai_access()`:
 
 1. They are the school Admin (`school_tenants.admin_user_id`) or have an active `school_user_roles` row.
 2. The central service is enabled and the school's AI is on. **Simple mode** (migration `20261216170000`): AI is on by default for every school with no setup. Only `paused` (the Admin switched it off in Settings → AI Assistant) or `suspended` (RADX; the school cannot lift it) block it.
-3. Their role is an AI member role (Principal, Assistant Principal, Correspondent, Academic Director, Accountant-Staff, Cashier-Staff, Staff). Teachers are not offered AI in this version. A role setting saved earlier by a school still applies.
+3. Their role is an AI member role (Principal, Assistant Principal, Correspondent, Academic Director, Accountant-Staff, Cashier-Staff, Staff, Teacher). Teachers (migration `20261216200000`) get classroom capabilities only (school info, attendance, students, performance, exams, timetable, documents); RLS limits their rows to their assigned classes and own attendance sessions. A role setting saved earlier by a school still applies.
 4. Capabilities = school capabilities (all, unless the school saved a list earlier) ∩ role grant (all by default) ∩ capabilities whose required pages overlap the role's `allowed_pages`. Existing Roles & Permissions stay authoritative, and data tools still read with the user's own JWT.
 
 The Admin's on/off switch (`ai_set_school_status`) needs no terms step or connection check any more.
@@ -107,13 +107,12 @@ Capability `registrations` (migration `20261216190000`; offered to the Admin and
 
 * **Model provider key.** No model key (`GEMINI_API_KEY` or `ANTHROPIC_API_KEY`) is set in the project yet, so no live LLM end-to-end test has been run.
 * **Live deployment.** The platform migration and the `acadamix-ai` function are live (15 Dec 2026). The Gemini migration and function update ship with the free-model change.
-* **Teacher role.** AI is not offered to teachers because their data must be limited to their own classes.
 * **Other providers.** Anthropic and Google Gemini are implemented; more can be added with `LlmProvider`.
 * **Billing.** Usage and estimated model cost are tracked per school. Nothing is charged and no paid plan is activated.
 
 ## Tests
 
-* SQL suite (27 isolation checks, 10 simple-mode checks and 2 registration checks: two schools, cross-tenant reads/writes, storage paths, activation guard, quotas, suspension, retention, append-only audit):
+* SQL suite (27 isolation checks, 10 simple-mode checks and 2 registration checks, 3 teacher checks: two schools, cross-tenant reads/writes, storage paths, activation guard, quotas, suspension, retention, append-only audit):
   `cd supabase/tests/ai && PGHOST=/tmp/pg PGPORT=5499 PGUSER=postgres ./run.sh` (needs Postgres 16 + pgvector).
 * Deno unit tests (14: scanned-PDF detection, transcript parsing and page limit, file validation, DOCX extraction, tool permission refusal, school filter on every read, no phone leak, attendance/exam/fee maths, missing ≠ zero):
   `DENO_NO_PACKAGE_JSON=1 deno test --no-config -A supabase/functions/_shared/ai/tests/`

@@ -54,7 +54,7 @@ export default function AiSettings({ schoolId, pushNotice, onOpenAssistant }: {
         <h3>AI Assistant</h3>
         <p className="ax-muted">{suspended ? (setup.settings.suspended_reason || 'Suspended by RADX. Contact RADX support.')
           : !setup.platform.service_enabled ? 'The AI service is temporarily turned off by RADX.'
-          : on ? 'On. Admin and staff can ask questions about your school. Each person only sees data from the pages they can already open. Teachers do not have access.'
+          : on ? 'On. Admin and staff can ask questions about your school. Each person only sees data from the pages they can already open, and teachers only see their own classes.'
           : 'Off. Nobody in your school can use the AI Assistant.'}</p>
       </div>
       <div className="ai-simple-actions">

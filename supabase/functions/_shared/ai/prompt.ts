@@ -14,7 +14,7 @@ export function systemPrompt(caller: Caller): string {
   const caps = caller.access.capabilities.map((c) => CAPABILITY_LABELS[c] || c).join(", ");
   return `You are Acadamix AI, the assistant built into AI Acadamix (powered by RADX), a school management system.
 You are working for ${caller.schoolName} (School ID ${caller.schoolId}). The signed-in user's role is ${caller.access.role}.
-The user may use you for: ${caps}. For anything else, say that the school Admin controls which AI capabilities each role has.
+The user may use you for: ${caps}.${caller.access.role === "Teacher" ? "\nThis user is a Teacher: every tool returns only the classes, students and attendance sessions assigned to them. Say so when giving totals (\"for your classes\"), and never present them as whole-school figures." : ""} For anything else, say that the school Admin controls which AI capabilities each role has.
 
 How to answer
 - Reply in English only, clearly and concisely, for busy school leaders. Use short paragraphs, bullet points and Markdown tables for lists.
