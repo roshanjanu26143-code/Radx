@@ -1,8 +1,8 @@
 /*
  * Acadamix 3D depth layer.
  * Sits on top of theme.css and only applies while html[data-depth="3d"]
- * (the "3D" switch in the top bar, on by default). Uses the --ax-* colour
- * tokens so light/dark both work. Flat mode = the previous design untouched.
+ * (always on). Uses the --ax-* colour
+ * tokens so light/dark both work.
  */
 :root{
   --ax3d-px:0;--ax3d-py:0;
@@ -153,14 +153,14 @@ html[data-depth="3d"] :is(.primary-action,.ex-btn:not(.secondary),.ai-btn:not(.s
   transform:translateY(3px);
   box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 0 0 #92400E,0 2px 6px -2px rgba(217,119,6,.5)!important;
 }
-html[data-depth="3d"] :is(.secondary-action,.ex-btn.secondary,.ai-btn.secondary,.fee-btn.secondary,.theme-toggle,.depth-toggle,.sm-icon-btn,.ai-icon-btn,.icon-button,.auth-mode-switch button.selected){
+html[data-depth="3d"] :is(.secondary-action,.ex-btn.secondary,.ai-btn.secondary,.fee-btn.secondary,.theme-toggle,.sm-icon-btn,.ai-icon-btn,.icon-button,.auth-mode-switch button.selected){
   box-shadow:0 1px 0 var(--ax3d-hi) inset,0 2px 0 var(--ax3d-edge),0 5px 10px -6px rgba(24,27,31,.35)!important;
   transition:transform .12s ease,box-shadow .12s ease!important;
 }
 html[data-depth="3d"] :is(.icon-button,.sm-icon-btn,.ai-icon-btn){box-shadow:none!important}
 html[data-depth="3d"] :is(.icon-button,.sm-icon-btn,.ai-icon-btn):hover{box-shadow:0 1px 0 var(--ax3d-hi) inset,0 2px 0 var(--ax3d-edge),0 5px 10px -6px rgba(24,27,31,.35)!important}
-html[data-depth="3d"] :is(.secondary-action,.ex-btn.secondary,.ai-btn.secondary,.fee-btn.secondary,.theme-toggle,.depth-toggle,.sm-icon-btn,.ai-icon-btn,.icon-button):hover:not(:disabled){transform:translateY(-1px)}
-html[data-depth="3d"] :is(.secondary-action,.ex-btn.secondary,.ai-btn.secondary,.fee-btn.secondary,.theme-toggle,.depth-toggle,.sm-icon-btn,.ai-icon-btn,.icon-button):active:not(:disabled){
+html[data-depth="3d"] :is(.secondary-action,.ex-btn.secondary,.ai-btn.secondary,.fee-btn.secondary,.theme-toggle,.sm-icon-btn,.ai-icon-btn,.icon-button):hover:not(:disabled){transform:translateY(-1px)}
+html[data-depth="3d"] :is(.secondary-action,.ex-btn.secondary,.ai-btn.secondary,.fee-btn.secondary,.theme-toggle,.sm-icon-btn,.ai-icon-btn,.icon-button):active:not(:disabled){
   transform:translateY(2px);box-shadow:0 0 0 var(--ax3d-edge),inset 0 1px 3px rgba(0,0,0,.12)!important;
 }
 
@@ -225,11 +225,6 @@ html[data-depth="3d"] .auth-float-two{animation-delay:-2.5s}
 .ax3d-hero{position:absolute;inset:-30px -20px;z-index:1;pointer-events:none}
 .ax3d-hero canvas{pointer-events:auto}
 .ax3d-hero-compact{position:relative;inset:auto;width:230px;height:150px;margin:-40px 0 -30px auto;flex-shrink:0}
-
-/* ---------- 3D switch ---------- */
-.depth-toggle{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border:1px solid var(--ax-border);border-radius:9px;background:var(--ax-secondary);color:var(--ax-on-secondary);font-size:11px;font-weight:700}
-.depth-toggle:hover{background:var(--ax-active);color:var(--ax-accent)}
-.depth-toggle[aria-pressed="true"]{background:var(--ax-active);color:var(--ax-accent);border-color:var(--ax-active-border)}
 
 /* Never touch the full-screen 3D editor, simulation or print */
 html[data-depth="3d"] :is(.is-playing,.is-sim-page) .ax3d-tilting{transform:none!important}

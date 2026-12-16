@@ -3,15 +3,10 @@
  * tilt on small cards. Everything is CSS-variable driven; nothing runs when
  * html[data-depth] is not "3d", on touch screens, or with reduced motion.
  */
-export const DEPTH_STORAGE_KEY = 'radx-depth'
-
-export function readDepthPreference(): boolean {
-  return localStorage.getItem(DEPTH_STORAGE_KEY) !== 'flat'
-}
-
-export function applyDepth(on: boolean) {
-  document.documentElement.dataset.depth = on ? '3d' : 'flat'
-  localStorage.setItem(DEPTH_STORAGE_KEY, on ? '3d' : 'flat')
+/** The app is always 3D; clears the old on/off preference from the removed switch. */
+export function applyDepth() {
+  document.documentElement.dataset.depth = '3d'
+  try { localStorage.removeItem('radx-depth') } catch { /* storage blocked */ }
 }
 
 const TILT_SELECTOR = [
