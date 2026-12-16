@@ -23,11 +23,15 @@ export default function AiLauncher({ schoolId, schoolName, hidden, onOpenSetting
   }, [schoolId])
 
   if (!available || hidden) return null
+  const toggle = () => { if (open) setOpen(false); else { setMounted(true); setOpen(true) } }
   return <>
-    {mounted && <div className={`ai-panel-wrap${open ? '' : ' ai-panel-hidden'}`} role="dialog" aria-label="Acadamix AI assistant">
+    {mounted && <div className={`ai-panel-wrap${open ? ' ai-panel-open' : ''}`} role="dialog" aria-label="Acadamix AI assistant" aria-hidden={!open}>
       <AiChat schoolId={schoolId} schoolName={schoolName} mode="panel" onMinimize={() => setOpen(false)} onClose={() => { setOpen(false); setMounted(false) }}
         onOpenSettings={onOpenSettings ? () => { setOpen(false); onOpenSettings() } : undefined} />
     </div>}
-    {!open && <button type="button" className="ai-launcher" onClick={() => { setMounted(true); setOpen(true) }} aria-label="Open Acadamix AI" title="Acadamix AI"><Sparkles size={20} /><span>Ask AI</span></button>}
+    <button type="button" className={`ai-edge-tab${open ? ' is-open' : ''}`} onClick={toggle} aria-expanded={open} aria-label={open ? 'Close Acadamix AI' : 'Open Acadamix AI'} title="Acadamix AI">
+      <span className="ai-edge-orb"><Sparkles size={16} /></span>
+      <span className="ai-edge-label">Acadamix AI</span>
+    </button>
   </>
 }
