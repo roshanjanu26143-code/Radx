@@ -254,3 +254,21 @@ g[class^="ai-series"] polyline{fill:none}
   .ai-kv dt{margin-top:4px}
 }
 @media print{.ai-launcher,.ai-panel-wrap{display:none!important}}
+
+/* ---- Simple mode ---- */
+.ai-chat-simple .ai-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ai-chat-simple .ai-welcome h3 { margin-top: 8px; }
+.ai-simple-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ai-simple-switch h3 { margin: 0 0 4px; }
+.ai-simple-switch p { margin: 0; max-width: 60ch; }
+.ai-simple-actions { display: flex; align-items: center; gap: 12px; }
+.ai-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.ai-switch.disabled { cursor: not-allowed; opacity: .6; }
+.ai-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ai-switch-track { width: 44px; height: 24px; border-radius: 999px; background: var(--ax-border); position: relative; transition: background .15s; }
+.ai-switch-thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--ax-surface); transition: left .15s; }
+.ai-switch input:checked + .ai-switch-track { background: var(--ax-primary); }
+.ai-switch input:checked + .ai-switch-track .ai-switch-thumb { left: 23px; }
+.ai-switch input:focus-visible + .ai-switch-track { outline: 2px solid var(--ax-primary); outline-offset: 2px; }
+.ai-simple-docs summary { cursor: pointer; font-weight: 600; }
+.ai-simple-docs[open] summary { margin-bottom: 8px; }

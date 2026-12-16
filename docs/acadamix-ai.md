@@ -53,11 +53,11 @@ Browser roles can only `select` what they own (school Admin: settings, usage, do
 A user can use AI when all of these hold, computed by `private.ai_access()`:
 
 1. They are the school Admin (`school_tenants.admin_user_id`) or have an active `school_user_roles` row.
-2. The central service is enabled and the school's AI status is `active`. RADX can `suspend` a school, and the school cannot lift a suspension.
-3. Their role is enabled in Settings → AI Assistant. Teachers are not offered AI in this version.
-4. Capabilities = school capabilities ∩ role grant ∩ capabilities whose required pages overlap the role's `allowed_pages`. Existing Roles & Permissions stay authoritative.
+2. The central service is enabled and the school's AI is on. **Simple mode** (migration `20261216170000`): AI is on by default for every school with no setup. Only `paused` (the Admin switched it off in Settings → AI Assistant) or `suspended` (RADX; the school cannot lift it) block it.
+3. Their role is an AI member role (Principal, Assistant Principal, Correspondent, Academic Director, Accountant-Staff, Cashier-Staff, Staff). Teachers are not offered AI in this version. A role setting saved earlier by a school still applies.
+4. Capabilities = school capabilities (all, unless the school saved a list earlier) ∩ role grant (all by default) ∩ capabilities whose required pages overlap the role's `allowed_pages`. Existing Roles & Permissions stay authoritative, and data tools still read with the user's own JWT.
 
-Activation is refused unless a connection check that passed ran in the last 15 minutes (`ai_set_school_status`). The UI never shows "Connected" without a real backend verification.
+The Admin's on/off switch (`ai_set_school_status`) needs no terms step or connection check any more.
 
 ## Deployment
 
@@ -70,9 +70,9 @@ Activation is refused unless a connection check that passed ran in the last 15 m
    * `RADX_ALLOWED_ORIGINS` (optional, comma-separated; default `https://radx-os.vercel.app,http://localhost:5173`).
 4. Add RADX operators to `private.company_admin_members` so they see the RADX Platform tab.
 5. Deploy the frontend (Vercel).
-6. In a school: Settings → AI Assistant → Setup → Run connection check → Activate.
+6. Nothing to do per school: AI is on by default. Admins can switch it off in Settings → AI Assistant.
 
-Until step 3 is done, the service honestly reports `provider_not_configured` and schools cannot activate AI.
+Until step 3 is done, chat honestly reports `provider_not_configured`.
 
 ## Model providers
 
@@ -103,7 +103,7 @@ When a PDF has no text layer (a scan), the service sends it to the enabled chat 
 
 ## Tests
 
-* SQL isolation suite (27 checks: two schools, cross-tenant reads/writes, storage paths, activation guard, quotas, suspension, retention, append-only audit):
+* SQL suite (27 isolation checks plus 10 simple-mode checks: two schools, cross-tenant reads/writes, storage paths, activation guard, quotas, suspension, retention, append-only audit):
   `cd supabase/tests/ai && PGHOST=/tmp/pg PGPORT=5499 PGUSER=postgres ./run.sh` (needs Postgres 16 + pgvector).
 * Deno unit tests (14: scanned-PDF detection, transcript parsing and page limit, file validation, DOCX extraction, tool permission refusal, school filter on every read, no phone leak, attendance/exam/fee maths, missing ≠ zero):
   `DENO_NO_PACKAGE_JSON=1 deno test --no-config -A supabase/functions/_shared/ai/tests/`
