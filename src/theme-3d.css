@@ -1,0 +1,249 @@
+/*
+ * Acadamix 3D depth layer.
+ * Sits on top of theme.css and only applies while html[data-depth="3d"]
+ * (the "3D" switch in the top bar, on by default). Uses the --ax-* colour
+ * tokens so light/dark both work. Flat mode = the previous design untouched.
+ */
+:root{
+  --ax3d-px:0;--ax3d-py:0;
+  --ax3d-edge:color-mix(in srgb,var(--ax-border) 70%,#000 12%);
+  --ax3d-hi:rgba(255,255,255,.85);
+  --ax3d-lift-1:0 1px 0 rgba(255,255,255,.9) inset,0 1px 2px rgba(24,27,31,.06),0 4px 8px -2px rgba(24,27,31,.06),0 12px 24px -8px rgba(24,27,31,.10);
+  --ax3d-lift-2:0 1px 0 rgba(255,255,255,.95) inset,0 2px 4px rgba(24,27,31,.06),0 10px 20px -6px rgba(24,27,31,.12),0 28px 48px -18px rgba(146,64,14,.22);
+  --ax3d-sink:inset 0 2px 4px rgba(24,27,31,.08),inset 0 -1px 0 rgba(255,255,255,.7);
+  --ax3d-orb-a:rgba(245,158,11,.20);
+  --ax3d-orb-b:rgba(217,119,6,.12);
+  --ax3d-orb-c:rgba(59,130,246,.08);
+  --ax3d-grid:rgba(217,119,6,.16);
+  --ax3d-glass:color-mix(in srgb,var(--ax-surface) 78%,transparent);
+}
+:root[data-theme="dark"]{
+  --ax3d-edge:#0B0D0F;
+  --ax3d-hi:rgba(255,255,255,.06);
+  --ax3d-lift-1:0 1px 0 rgba(255,255,255,.05) inset,0 1px 2px rgba(0,0,0,.4),0 6px 12px -4px rgba(0,0,0,.45),0 16px 30px -12px rgba(0,0,0,.55);
+  --ax3d-lift-2:0 1px 0 rgba(255,255,255,.07) inset,0 4px 8px rgba(0,0,0,.4),0 16px 30px -8px rgba(0,0,0,.6),0 30px 60px -20px rgba(245,158,11,.22);
+  --ax3d-sink:inset 0 2px 5px rgba(0,0,0,.45),inset 0 -1px 0 rgba(255,255,255,.04);
+  --ax3d-orb-a:rgba(245,158,11,.16);
+  --ax3d-orb-b:rgba(251,191,36,.07);
+  --ax3d-orb-c:rgba(96,165,250,.07);
+  --ax3d-grid:rgba(245,158,11,.14);
+}
+
+/* ---------- Ambient 3D world behind the app ---------- */
+html[data-depth="3d"] .vertical-app-shell{isolation:isolate}
+html[data-depth="3d"] .vertical-app-shell::before,
+html[data-depth="3d"] .auth-page::before{
+  content:"";position:fixed;inset:-8%;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(38% 42% at 78% 12%,var(--ax3d-orb-a),transparent 70%),
+    radial-gradient(30% 36% at 18% 85%,var(--ax3d-orb-b),transparent 70%),
+    radial-gradient(26% 30% at 52% 48%,var(--ax3d-orb-c),transparent 72%);
+  transform:translate3d(calc(var(--ax3d-px) * -26px),calc(var(--ax3d-py) * -26px),0);
+  transition:transform .35s ease-out;
+}
+html[data-depth="3d"] .vertical-app-shell::after,
+html[data-depth="3d"] .auth-page::after{
+  content:"";position:fixed;left:-30%;right:-30%;bottom:-6vh;height:48vh;z-index:-1;pointer-events:none;
+  background-image:
+    linear-gradient(var(--ax3d-grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--ax3d-grid) 1px,transparent 1px);
+  background-size:56px 56px;
+  transform-origin:50% 100%;
+  transform:perspective(520px) rotateX(64deg) translateX(calc(var(--ax3d-px) * 40px));
+  -webkit-mask-image:linear-gradient(to top,#000 0%,rgba(0,0,0,.5) 45%,transparent 100%);
+  mask-image:linear-gradient(to top,#000 0%,rgba(0,0,0,.5) 45%,transparent 100%);
+  animation:ax3d-grid-flow 14s linear infinite;
+}
+@keyframes ax3d-grid-flow{to{background-position:0 56px,0 0}}
+html[data-depth="3d"] .auth-page{position:relative;isolation:isolate}
+html[data-depth="3d"] .vertical-main-area,
+html[data-depth="3d"] .vertical-page-content,
+html[data-depth="3d"] .main-area,
+html[data-depth="3d"] .page-content,
+html[data-depth="3d"] .auth-page{background:transparent!important}
+
+/* ---------- Floating glass chrome ---------- */
+html[data-depth="3d"] .vertical-sidebar{
+  background:var(--ax3d-glass)!important;
+  -webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);
+  box-shadow:1px 0 0 var(--ax3d-hi) inset,10px 0 40px -18px rgba(24,27,31,.25)!important;
+}
+html[data-depth="3d"] .topbar{
+  background:var(--ax3d-glass)!important;
+  -webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);
+  box-shadow:0 1px 0 var(--ax3d-hi) inset,0 10px 30px -18px rgba(24,27,31,.28)!important;
+}
+html[data-depth="3d"] .brand-mark,
+html[data-depth="3d"] .auth-brand-mark{
+  background:linear-gradient(150deg,#FBBF24 0%,var(--ax-primary) 55%,#92400E 100%)!important;
+  color:#fff!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.55) inset,0 -3px 0 rgba(0,0,0,.18) inset,0 3px 0 #92400E,0 10px 18px -6px rgba(217,119,6,.55)!important;
+  transform:perspective(200px) rotateX(10deg) rotateY(-12deg);
+  transition:transform .4s cubic-bezier(.2,.8,.2,1);
+}
+html[data-depth="3d"] .brand-lockup:hover .brand-mark{transform:perspective(200px) rotateX(-6deg) rotateY(14deg) translateY(-1px)}
+
+/* Navigation: active item becomes a raised key */
+html[data-depth="3d"] .vertical-sidebar .parent-tab,
+html[data-depth="3d"] .vertical-sidebar .child-tab,
+html[data-depth="3d"] .nav-item{transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+html[data-depth="3d"] .vertical-sidebar .parent-tab:hover,
+html[data-depth="3d"] .vertical-sidebar .child-tab:hover,
+html[data-depth="3d"] .nav-item:hover{transform:translateX(3px)}
+html[data-depth="3d"] .nav-item.active,
+html[data-depth="3d"] .parent-tab.active,
+html[data-depth="3d"] .child-tab.active,
+html[data-depth="3d"] .vertical-sidebar .parent-tab.active,
+html[data-depth="3d"] .vertical-sidebar .child-tab.active{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--ax-surface) 70%,var(--ax-active)),var(--ax-active))!important;
+  box-shadow:inset 3px 0 0 var(--ax-primary),0 1px 0 var(--ax3d-hi) inset,0 2px 0 var(--ax-active-border),0 8px 16px -10px rgba(217,119,6,.6)!important;
+  transform:translateY(-1px);
+}
+html[data-depth="3d"] .school-switcher,
+html[data-depth="3d"] .sidebar-signout{box-shadow:var(--ax3d-lift-1)!important}
+html[data-depth="3d"] .school-avatar,
+html[data-depth="3d"] .user-avatar{box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 2px 0 var(--ax-active-border),0 4px 10px -4px rgba(217,119,6,.5)}
+
+/* ---------- Raised surfaces ---------- */
+html[data-depth="3d"] :is(.workspace-panel,.card,.panel,.table-wrap,.ax-card,.stat-card,.overview-metric,.overview-module-card,.overview-recent-card,
+  .ai-weekly-card,.ai-card,.sm-card,.sr-section-card,.standards-group-card,.standards-form-card,.standard-wizard-card,.sd-template-card,
+  .qr-main-card,.qr-info-card,.qr-token-card,.qr-teacher-card,.transport-card,.transport-live-metric,.tts-card,.tts-data-card,.fee-panel,.ex-panel,
+  .overview-refresh,.overview-year-pill){
+  box-shadow:var(--ax3d-lift-1)!important;
+}
+html[data-depth="3d"] .workspace-panel{border-radius:16px}
+
+/* small cards lift and tilt towards the pointer */
+html[data-depth="3d"] :is(.overview-metric,.overview-module-card,.overview-recent-card,.stat-card,.ax-card,.ai-weekly-card,.ai-card,.sm-card,
+  .sr-section-card,.standards-group-card,.standard-wizard-card,.sd-template-card,.qr-info-card,.qr-token-card,.qr-teacher-card,
+  .transport-card,.transport-live-metric,.tts-data-card){
+  position:relative;
+  transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s ease!important;
+}
+html[data-depth="3d"] .ax3d-tilting{
+  transform:perspective(900px) rotateX(var(--ax3d-rx,0deg)) rotateY(var(--ax3d-ry,0deg)) translateY(-4px)!important;
+  box-shadow:var(--ax3d-lift-2)!important;
+  transition:transform .08s linear,box-shadow .25s ease!important;
+}
+html[data-depth="3d"] .ax3d-tilting::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(240px circle at var(--ax3d-gx,50%) var(--ax3d-gy,50%),rgba(255,255,255,.22),transparent 60%);
+  mix-blend-mode:soft-light;
+}
+
+/* Icon chips become little extruded tiles */
+html[data-depth="3d"] :is(.overview-metric-icon,.overview-module-icon,.auth-card-icon,.auth-float span,.radx-modal-symbol){
+  box-shadow:0 1px 0 rgba(255,255,255,.55) inset,0 -2px 0 rgba(0,0,0,.08) inset,0 3px 0 color-mix(in srgb,currentColor 30%,transparent),0 8px 14px -6px color-mix(in srgb,currentColor 55%,transparent);
+  transform:perspective(160px) rotateX(8deg);
+}
+
+/* ---------- Extruded buttons ---------- */
+html[data-depth="3d"] :is(.primary-action,.ex-btn:not(.secondary),.ai-btn:not(.secondary),.fee-btn:not(.secondary),.verify-button,.auth-submit,.ai-new-btn){
+  background:linear-gradient(180deg,color-mix(in srgb,var(--ax-primary) 82%,#fff),var(--ax-primary) 55%)!important;
+  color:var(--ax-on-primary)!important;border-color:transparent!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 3px 0 #92400E,0 8px 16px -6px rgba(217,119,6,.55)!important;
+  transform:translateY(0);
+  transition:transform .12s ease,box-shadow .12s ease,filter .15s ease!important;
+}
+html[data-depth="3d"] :is(.primary-action,.ex-btn:not(.secondary),.ai-btn:not(.secondary),.fee-btn:not(.secondary),.verify-button,.auth-submit,.ai-new-btn):hover:not(:disabled){
+  transform:translateY(-1px);filter:brightness(1.04);
+  box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 4px 0 #92400E,0 12px 20px -6px rgba(217,119,6,.6)!important;
+}
+html[data-depth="3d"] :is(.primary-action,.ex-btn:not(.secondary),.ai-btn:not(.secondary),.fee-btn:not(.secondary),.verify-button,.auth-submit,.ai-new-btn):active:not(:disabled){
+  transform:translateY(3px);
+  box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 0 0 #92400E,0 2px 6px -2px rgba(217,119,6,.5)!important;
+}
+html[data-depth="3d"] :is(.secondary-action,.ex-btn.secondary,.ai-btn.secondary,.fee-btn.secondary,.theme-toggle,.depth-toggle,.sm-icon-btn,.ai-icon-btn,.icon-button,.auth-mode-switch button.selected){
+  box-shadow:0 1px 0 var(--ax3d-hi) inset,0 2px 0 var(--ax3d-edge),0 5px 10px -6px rgba(24,27,31,.35)!important;
+  transition:transform .12s ease,box-shadow .12s ease!important;
+}
+html[data-depth="3d"] :is(.icon-button,.sm-icon-btn,.ai-icon-btn){box-shadow:none!important}
+html[data-depth="3d"] :is(.icon-button,.sm-icon-btn,.ai-icon-btn):hover{box-shadow:0 1px 0 var(--ax3d-hi) inset,0 2px 0 var(--ax3d-edge),0 5px 10px -6px rgba(24,27,31,.35)!important}
+html[data-depth="3d"] :is(.secondary-action,.ex-btn.secondary,.ai-btn.secondary,.fee-btn.secondary,.theme-toggle,.depth-toggle,.sm-icon-btn,.ai-icon-btn,.icon-button):hover:not(:disabled){transform:translateY(-1px)}
+html[data-depth="3d"] :is(.secondary-action,.ex-btn.secondary,.ai-btn.secondary,.fee-btn.secondary,.theme-toggle,.depth-toggle,.sm-icon-btn,.ai-icon-btn,.icon-button):active:not(:disabled){
+  transform:translateY(2px);box-shadow:0 0 0 var(--ax3d-edge),inset 0 1px 3px rgba(0,0,0,.12)!important;
+}
+
+/* ---------- Debossed fields ---------- */
+html[data-depth="3d"] input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+html[data-depth="3d"] select,html[data-depth="3d"] textarea,html[data-depth="3d"] .search-box{
+  box-shadow:var(--ax3d-sink);
+}
+html[data-depth="3d"] .search-box input{box-shadow:none!important}
+html[data-depth="3d"] .auth-input-with-action input,html[data-depth="3d"] .search-box input{box-shadow:none}
+
+/* ---------- Tables ---------- */
+html[data-depth="3d"] thead th{
+  background:linear-gradient(180deg,var(--ax-surface),var(--ax-surface-soft));
+  box-shadow:0 1px 0 var(--ax3d-hi) inset,0 2px 0 var(--ax-border);
+}
+html[data-depth="3d"] tbody tr{transition:transform .15s ease,box-shadow .15s ease,background .15s ease}
+html[data-depth="3d"] tbody tr:hover{background:var(--ax-hover);box-shadow:inset 3px 0 0 var(--ax-primary)}
+
+/* ---------- Headings with depth ---------- */
+html[data-depth="3d"] .workspace-page-heading h1{
+  text-shadow:0 1px 0 var(--ax3d-hi),0 2px 0 color-mix(in srgb,var(--ax-primary) 22%,transparent),0 8px 18px color-mix(in srgb,var(--ax-primary) 18%,transparent);
+}
+html[data-depth="3d"] .section-eyebrow{
+  background:linear-gradient(90deg,var(--ax-primary),#FBBF24);-webkit-background-clip:text;background-clip:text;color:transparent!important;
+}
+
+/* ---------- Pages and dialogs arrive from depth ---------- */
+@media (prefers-reduced-motion:no-preference){
+  html[data-depth="3d"] .workspace-page-heading,
+  html[data-depth="3d"] .vertical-page-content > .workspace-panel,
+  html[data-depth="3d"] .overview-dashboard > *{
+    animation:ax3d-rise .55s cubic-bezier(.2,.8,.2,1) both;
+  }
+  html[data-depth="3d"] .overview-dashboard > :nth-child(2){animation-delay:.05s}
+  html[data-depth="3d"] .overview-dashboard > :nth-child(3){animation-delay:.1s}
+  html[data-depth="3d"] .overview-dashboard > :nth-child(4){animation-delay:.15s}
+  html[data-depth="3d"] .overview-dashboard > :nth-child(n+5){animation-delay:.2s}
+  html[data-depth="3d"] :is(.ax-modal,.modal-card,.radx-modal,.family-modal){animation:ax3d-pop .38s cubic-bezier(.2,.9,.25,1.1) both}
+}
+@keyframes ax3d-rise{from{opacity:0;transform:perspective(1000px) translateY(18px) rotateX(8deg)}to{opacity:1;transform:none}}
+@keyframes ax3d-pop{from{opacity:0;transform:perspective(1000px) translateZ(-120px) rotateX(10deg)}to{opacity:1;transform:none}}
+html[data-depth="3d"] :is(.ax-modal-backdrop,.modal-backdrop,.radx-modal-backdrop,.family-modal-backdrop){
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+}
+html[data-depth="3d"] :is(.ax-modal,.modal-card,.radx-modal){box-shadow:var(--ax3d-lift-2),0 40px 80px -30px rgba(0,0,0,.45)!important}
+
+/* ---------- Login ---------- */
+html[data-depth="3d"] .auth-card{
+  box-shadow:var(--ax3d-lift-2),0 40px 90px -40px rgba(146,64,14,.35)!important;
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  background:var(--ax3d-glass)!important;
+}
+html[data-depth="3d"] .auth-intro h1{
+  text-shadow:0 1px 0 var(--ax3d-hi),0 3px 0 color-mix(in srgb,var(--ax-primary) 20%,transparent),0 14px 30px color-mix(in srgb,var(--ax-primary) 22%,transparent);
+}
+html[data-depth="3d"] .auth-illustration{perspective:900px}
+html[data-depth="3d"] .auth-illustration .auth-orbit{opacity:.55}
+html[data-depth="3d"] .auth-float{z-index:2;box-shadow:var(--ax3d-lift-2)!important;animation:ax3d-bob 5s ease-in-out infinite}
+html[data-depth="3d"] .auth-float-two{animation-delay:-2.5s}
+@keyframes ax3d-bob{0%,100%{translate:0 0}50%{translate:0 -8px}}
+.ax3d-hero{position:absolute;inset:-30px -20px;z-index:1;pointer-events:none}
+.ax3d-hero canvas{pointer-events:auto}
+.ax3d-hero-compact{position:relative;inset:auto;width:230px;height:150px;margin:-40px 0 -30px auto;flex-shrink:0}
+
+/* ---------- 3D switch ---------- */
+.depth-toggle{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border:1px solid var(--ax-border);border-radius:9px;background:var(--ax-secondary);color:var(--ax-on-secondary);font-size:11px;font-weight:700}
+.depth-toggle:hover{background:var(--ax-active);color:var(--ax-accent)}
+.depth-toggle[aria-pressed="true"]{background:var(--ax-active);color:var(--ax-accent);border-color:var(--ax-active-border)}
+
+/* Never touch the full-screen 3D editor, simulation or print */
+html[data-depth="3d"] :is(.is-playing,.is-sim-page) .ax3d-tilting{transform:none!important}
+@media (prefers-reduced-motion:reduce){
+  html[data-depth="3d"] .vertical-app-shell::after,html[data-depth="3d"] .auth-page::after{animation:none}
+  html[data-depth="3d"] .auth-float{animation:none}
+}
+@media (max-width:720px){
+  .ax3d-hero{inset:-10px 0}
+  .ax3d-hero-compact{display:none}
+  html[data-depth="3d"] .vertical-app-shell::after{height:30vh}
+}
+@media print{
+  html[data-depth="3d"] .vertical-app-shell::before,html[data-depth="3d"] .vertical-app-shell::after,
+  html[data-depth="3d"] .auth-page::before,html[data-depth="3d"] .auth-page::after{display:none}
+  html[data-depth="3d"] *{box-shadow:none!important;text-shadow:none!important;transform:none!important;animation:none!important}
+}

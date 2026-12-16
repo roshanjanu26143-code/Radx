@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import DepthHero from '../features/depth3d/DepthHero'
 import {
   Activity, ArrowRight, BookOpen, Bus, CalendarDays, CheckCircle2,
   CircleAlert, ClipboardCheck, CreditCard, GraduationCap, RefreshCw, Users, Wallet
@@ -147,6 +148,7 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
   return <div className="overview-dashboard">
     <div className="overview-welcome">
       <div><span className="section-eyebrow"><i className="overview-live-dot"/> SCHOOL PERFORMANCE SNAPSHOT</span><h2>Good day, {schoolName}</h2><p>One clear view of your school's academic, attendance, finance and transport operations.</p></div>
+      <DepthHero compact/>
       <button className="overview-refresh" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? 'overview-spin' : ''}/>{loading ? 'Refreshing' : 'Refresh data'}</button>
     </div>
     {error && <div className="overview-error"><CircleAlert size={16}/><span>Some dashboard data could not be loaded: {error}</span></div>}
