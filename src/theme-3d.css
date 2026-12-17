@@ -240,5 +240,7 @@ html[data-depth="3d"] :is(.is-playing,.is-sim-page) .ax3d-tilting{transform:none
 @media print{
   html[data-depth="3d"] .vertical-app-shell::before,html[data-depth="3d"] .vertical-app-shell::after,
   html[data-depth="3d"] .auth-page::before,html[data-depth="3d"] .auth-page::after{display:none}
-  html[data-depth="3d"] *{box-shadow:none!important;text-shadow:none!important;transform:none!important;animation:none!important}
+  html[data-depth="3d"] *{box-shadow:none!important;text-shadow:none!important;animation:none!important}
+  /* SVG keeps its transform attributes (rotated benches on seating charts) */
+  html[data-depth="3d"] *:not(svg, svg *){transform:none!important}
 }

@@ -97,8 +97,14 @@ export interface DesignObject {
   roomId?: string
   /** seats on a bench (2 or 3); read by Seat Allotment through bench_layout */
   seats?: number
-  /** bench number written to bench_layout on the last exam sync */
+  /** bench number written to bench_layout on the last exam sync; kept stable when benches move */
   benchNumber?: number
+  /** bench identifier shown on seating charts and slips (defaults to the bench number) */
+  benchLabel?: string
+  /** bench cannot be used for exams (broken, reserved, removed from use) */
+  unavailable?: boolean
+  /** seat numbers (1-based, along the bench) that cannot be used for exams */
+  unavailableSeats?: number[]
   groupId?: string
   /** locked objects cannot be moved, resized, rotated or deleted */
   locked?: boolean

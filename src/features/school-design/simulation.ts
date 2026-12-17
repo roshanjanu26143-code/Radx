@@ -1,5 +1,5 @@
 import {create} from 'zustand'
-import {benchCapacity, roomBenchesOf, roomCapacity, type ExamData, type SeatAssignment, type StudentInfo} from './examSync'
+import {benchCapacity, benchNumbersFor, roomBenchesOf, roomCapacity, type ExamData, type SeatAssignment, type StudentInfo} from './examSync'
 import {floorElevation, rotateXZ, seatOffsets} from './geometry'
 import type {DesignObject, Room, SchoolDesign} from './types'
 
@@ -64,7 +64,8 @@ export function sessionSeating(d: SchoolDesign, data: ExamData, exam: string, se
     const benches = room ? roomBenchesOf(d, room.id) : []
     const building = room ? d.buildings.find(b => b.id === room.buildingId) : undefined
     const elevation = room ? floorElevation(building, room.floorId) : 0
-    const benchFor = (n: number) => benches.find(b => b.benchNumber === n) ?? benches[n - 1] ?? null
+    const numbers = room ? benchNumbersFor(d, room.id) : new Map<string, number>()
+    const benchFor = (n: number) => benches.find(b => numbers.get(b.id) === n) ?? null
     const seatPos = (bench: DesignObject, seatNo: number) => {
       const offs = seatOffsets({...bench, seats: benchCapacity(bench)})
       const off = offs[Math.min(offs.length - 1, Math.max(0, seatNo - 1))]
@@ -80,9 +81,10 @@ export function sessionSeating(d: SchoolDesign, data: ExamData, exam: string, se
     }).sort((a, b) => a.seat.bench_number - b.seat.bench_number || a.seat.seat_number - b.seat.seat_number)
     const taken = new Set(list.map(s => s.bench_number + ':' + s.seat_number))
     const emptySeats: RoomUsage['emptySeats'] = []
-    benches.forEach((bench, i) => {
-      const num = bench.benchNumber ?? i + 1
-      for (let s = 1; s <= benchCapacity(bench); s++) if (!taken.has(num + ':' + s)) emptySeats.push({...seatPos(bench, s), bench: num, seat: s})
+    benches.forEach(bench => {
+      const num = numbers.get(bench.id)!
+      if (bench.unavailable) return
+      for (let s = 1; s <= benchCapacity(bench); s++) if (!taken.has(num + ':' + s) && !(bench.unavailableSeats ?? []).includes(s)) emptySeats.push({...seatPos(bench, s), bench: num, seat: s})
     })
     const capacity = room ? roomCapacity(d, room) : data.examRooms.get(examRoomId)?.capacity ?? 0
     out.push({examRoomId, room, name: data.examRooms.get(examRoomId)?.room_name ?? room?.name ?? 'Room', assigned: list.length, capacity, seats: placed, emptySeats})

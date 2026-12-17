@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Copy, Crosshair, Eye, EyeOff, Footprints, Lock, Unlock, Group, LayoutTemplate, Plus, RotateCw, Rows3, Trash2, Ungroup, Wand2} from 'lucide-react'
 import {addFloor, alignObjects, applyTemplate, arrangeRows, autoBenches, deleteEntities, duplicateBuilding, duplicateFloor, duplicateObjects, duplicateRoom, furnishRoom, removeTopFloor, rotateBuilding90, saveTemplate, updateTemplateFromRoom} from '../actions'
 import {assetOf, isSeatingBench} from '../assets'
-import {roomCapacity, roomBenchesOf} from '../examSync'
+import {benchCapacity, benchNumbersFor, roomCapacity, roomBenchesOf} from '../examSync'
 import {floorElevation, floorName, levelOf, locate, roomCode, roomTypeCanHostExams, ROOM_TYPES, sortedFloors} from '../geometry'
 import {useDesign} from '../store'
 import type {Building, DesignObject, Room, Side, WingSide} from '../types'
@@ -180,6 +180,11 @@ function RoomInspector({r, standards, strengths}: {r: Room; standards: StandardO
       <div className="sd-actions">
         <button type="button" onClick={() => { let n = 0; change(d => { n = autoBenches(d, r.id, bench, rows || undefined, cols || undefined) }); notify(n + ' benches arranged in ' + code + '.') }}><Rows3 size={13}/> Arrange benches</button>
         <button type="button" onClick={() => { if (design.objects.some(o => o.roomId === r.id) && !window.confirm('Replace the furniture in ' + code + ' with a full classroom set?')) return; change(d => furnishRoom(d, r.id, bench)); notify(code + ' furnished.') }}><Wand2 size={13}/> Furnish classroom</button>
+        {benches.length > 0 && <button type="button" title="Number benches 1, 2, 3… from the front-left. Published exam seating keeps its saved snapshot." onClick={() => {
+          if (!window.confirm('Renumber the benches in ' + code + ' front to back? Saved draft seat plans that use the old numbers should be generated again.')) return
+          change(d => { d.objects.forEach(o => { if (o.roomId === r.id) o.benchNumber = undefined }); const nums = benchNumbersFor(d, r.id); d.objects.forEach(o => { if (nums.has(o.id)) o.benchNumber = nums.get(o.id) }) })
+          notify('Benches in ' + code + ' renumbered. Save to update Seat Allotment.')
+        }}><Rows3 size={13}/> Renumber benches</button>}
       </div>
     </Section>
     <Section title="Master template">
@@ -245,6 +250,7 @@ function ObjectInspector({o}: {o: DesignObject}) {
       </div>
       {isSeatingBench(o.asset) && o.asset !== 'desk_single' && <SelectField label="Seats on bench" value={String(o.seats ?? 2) as '2' | '3'} options={[{value: '2', label: 'Two-seat'}, {value: '3', label: 'Three-seat'}]}
         onChange={v => upd(x => { x.seats = Number(v); x.asset = v === '3' ? 'bench3' : 'bench2'; x.width = assetOf(x.asset).w })}/>}
+      {isSeatingBench(o.asset) && <ExamBenchFields o={o} upd={upd}/>}
       <SelectField label="Room assignment" value={o.roomId ?? ''} options={[{value: '', label: b ? 'Corridor / no room' : 'Campus (outside buildings)'}, ...roomsOnFloor.map(r => ({value: r.id, label: roomCode(design, r) + ' · ' + r.name}))]}
         onChange={v => upd(x => { const target = design.rooms.find(r => r.id === v); if (target) { x.x = target.x; x.z = target.z; x.roomId = target.id; x.buildingId = target.buildingId; x.floorId = target.floorId } else x.roomId = undefined })}/>
       <p className="sd-hint">{b ? b.name + ' · ' + (floor?.name ?? '') : 'Campus grounds'}{room ? ' · ' + roomCode(design, room) : ''}{o.benchNumber ? ' · Bench ' + o.benchNumber : ''}{o.groupId ? ' · grouped' : ''}</p>
@@ -255,6 +261,24 @@ function ObjectInspector({o}: {o: DesignObject}) {
       <button type="button" className="is-danger" disabled={!!o.locked} title={o.locked ? 'Unlock to delete' : 'Delete (Delete key)'} onClick={() => deleteSelection([{kind: 'object', id: o.id}])}><Trash2 size={13}/> Delete</button>
     </div>
   </>
+}
+
+/** Exam identity and availability of a seating bench: what Seat Allotment, charts and slips read. */
+function ExamBenchFields({o, upd}: {o: DesignObject; upd: (fn: (x: DesignObject) => void) => void}) {
+  const seats = benchCapacity(o)
+  const off = new Set(o.unavailableSeats ?? [])
+  return <div className="sd-exam-bench">
+    <div className="sd-grid2">
+      <TextField label="Bench ID (exam charts)" value={o.benchLabel ?? ''} placeholder={o.benchNumber ? String(o.benchNumber) : 'Set on save'} title="Shown as BENCH <ID> on invigilator charts and student slips. Empty = bench number."
+        onChange={v => upd(x => { x.benchLabel = v.trim().slice(0, 12) || undefined })}/>
+      <label className="sd-check"><input type="checkbox" checked={!o.unavailable} onChange={e => upd(x => { x.unavailable = !e.target.checked || undefined })}/><span>Available for exams</span></label>
+    </div>
+    {!o.unavailable && seats > 1 && <div className="sd-seat-toggles" role="group" aria-label="Seats usable for exams">
+      <span>Usable seats</span>
+      {Array.from({length: seats}, (_, i) => i + 1).map(n => <button key={n} type="button" className={off.has(n) ? '' : 'is-on'} title={'Seat ' + n + ' of ' + seats + (off.has(n) ? ' · not used for exams' : ' · used for exams')}
+        onClick={() => upd(x => { const set = new Set(x.unavailableSeats ?? []); if (set.has(n)) set.delete(n); else set.add(n); x.unavailableSeats = set.size ? [...set].sort((a, b) => a - b) : undefined })}>Seat {n}</button>)}
+    </div>}
+  </div>
 }
 
 function MultiInspector() {
