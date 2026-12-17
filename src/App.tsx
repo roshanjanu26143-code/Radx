@@ -1,6 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase } from './lib/supabase'
-import PublicQRAttendance from './components/PublicQRAttendance'
 import OverviewDashboard from './components/OverviewDashboard'
 import StandardStudentAllocation from './components/StandardStudentAllocation'
 import StandardsRegister from './components/StandardsRegister'
@@ -21,6 +20,7 @@ import DepthHero from './features/depth3d/DepthHero'
 import { applyDepth, readDepthPreference } from './features/depth3d/depth'
 
 const MobileQRAttendance = lazy(() => import('./components/MobileQRAttendance'))
+const TeacherAttendancePortal = lazy(() => import('./features/teacher-attendance/TeacherAttendancePortal'))
 const TeacherAttendancePasswords = lazy(() => import('./components/TeacherAttendancePasswords'))
 const TeacherClassAllotment = lazy(() => import('./components/TeacherClassAllotment'))
 const SchoolDesign = lazy(() => import('./features/school-design/SchoolDesign'))
@@ -1072,8 +1072,9 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [])
   if (window.location.pathname === '/parent-notifications') return <ParentNotifications/>
+  // Teacher Attendance Portal: separate page, no app login. Printed classroom QRs open /qr-attendance?token=…
+  if (window.location.pathname === '/qr-attendance' || window.location.pathname === '/teacher-attendance') return <Suspense fallback={<div className="splash-screen"/>}><TeacherAttendancePortal initialToken={new URLSearchParams(window.location.search).get('token') || ''}/></Suspense>
   if (showWelcome) return <div className="splash-screen"><div className="splash-mark"><GraduationCap size={42}/></div><div className="splash-title">AI <span>ACADAMIX</span></div><div className="splash-powered">POWERED BY RADX</div><div className="splash-loader"><i/></div></div>
-  if (window.location.pathname === '/qr-attendance') return <PublicQRAttendance token={new URLSearchParams(window.location.search).get('token') || ''}/>
   const sharedTracking = readBusTrackingPayload()
   if (sharedTracking) return <PublicBusTrackingPage payload={sharedTracking}/>
   return <AuthScreen/>

@@ -1,0 +1,131 @@
+/* Teacher Attendance Portal: a standalone, phone-first page (no app shell).
+   Colours come from the --ax-* tokens in theme.css so light/dark both work. */
+.tap{min-height:100vh;min-height:100dvh;background:var(--ax-bg);color:var(--ax-text);font-family:inherit;display:flex;flex-direction:column}
+.tap button{font:inherit;cursor:pointer}
+.tap button:disabled{cursor:not-allowed;opacity:.55}
+.tap :focus-visible{outline:3px solid var(--ax-focus-ring);outline-offset:2px}
+
+.tap-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--ax-surface);border-bottom:1px solid var(--ax-border)}
+.tap-brand{display:flex;align-items:center;gap:10px}
+.tap-brand b{display:block;font-size:16px;font-weight:800;letter-spacing:-.01em}
+.tap-brand small{display:block;font-size:12px;color:var(--ax-muted);font-weight:600}
+.tap-logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--ax-primary);color:var(--ax-on-primary)}
+.tap-top-actions{display:flex;align-items:center;gap:8px}
+.tap-net{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:5px 9px;border-radius:999px;border:1px solid var(--ax-border)}
+.tap-net.on{color:var(--ax-success)}
+.tap-net.off{color:var(--ax-danger)}
+.tap-icon-btn{width:36px;height:36px;border-radius:10px;border:1px solid var(--ax-border);background:var(--ax-surface);color:var(--ax-text);display:grid;place-items:center}
+.tap-icon-btn:hover{background:var(--ax-hover)}
+
+.tap-main{width:100%;max-width:560px;margin:0 auto;padding:16px 16px 40px;display:flex;flex-direction:column;gap:14px}
+.tap-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tap-steps li{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ax-muted);padding:7px 8px;border-radius:10px;background:var(--ax-surface);border:1px solid var(--ax-border)}
+.tap-steps li span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:var(--ax-secondary);color:var(--ax-on-secondary);flex:none}
+.tap-steps li.current{color:var(--ax-text);border-color:var(--ax-active-border);background:var(--ax-active)}
+.tap-steps li.current span,.tap-steps li.done span{background:var(--ax-primary);color:var(--ax-on-primary)}
+.tap-steps li.done{color:var(--ax-text)}
+
+.tap-class-banner{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;background:var(--ax-primary);color:var(--ax-on-primary)}
+.tap-class-banner small{display:block;font-size:12px;font-weight:700;opacity:.9}
+.tap-class-banner b{display:block;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.tap-banner-meta{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:12px;font-weight:700}
+
+.tap-card{background:var(--ax-surface);border:1px solid var(--ax-border);border-radius:18px;box-shadow:var(--ax-shadow);padding:20px;display:flex;flex-direction:column;gap:14px}
+.tap-card h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em}
+.tap-card h2{margin:4px 0 0;font-size:15px;font-weight:800;display:flex;align-items:center;gap:8px}
+.tap-card form{display:flex;flex-direction:column;gap:14px}
+.tap-lead{margin:0;color:var(--ax-muted);font-size:15px;font-weight:500;line-height:1.45}
+.tap-note{margin:0;font-size:14px;color:var(--ax-muted);font-weight:600}
+.tap-secure{margin:0;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ax-muted)}
+
+.tap-field{display:flex;flex-direction:column;gap:6px}
+.tap-field>span{font-size:13px;font-weight:800}
+.tap-field input,.tap-password{width:100%;box-sizing:border-box;height:52px;border-radius:12px;border:1.5px solid var(--ax-border);background:var(--ax-field);color:var(--ax-text);font-size:17px;font-weight:600;padding:0 14px}
+.tap-field input:focus,.tap-password:focus-within{border-color:var(--ax-focus);box-shadow:0 0 0 3px var(--ax-focus-ring);outline:none}
+.tap-password{display:flex;align-items:center;padding:0 4px 0 0}
+.tap-password input{border:0;height:100%;background:transparent;box-shadow:none!important;padding:0 14px}
+.tap-password button{border:0;background:transparent;color:var(--ax-muted);width:44px;height:44px;display:grid;place-items:center}
+
+.tap-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:12px;border:1.5px solid var(--ax-border);background:var(--ax-secondary);color:var(--ax-on-secondary);font-size:16px!important;font-weight:800!important;padding:0 18px;width:100%}
+.tap-btn.primary{background:var(--ax-primary);border-color:var(--ax-primary);color:var(--ax-on-primary)}
+.tap-btn.primary:hover:not(:disabled){background:var(--ax-primary-hover)}
+.tap-link{border:0;background:none;color:var(--ax-accent);font-weight:700;font-size:14px;padding:6px;align-self:center}
+
+.tap-camera{position:relative;aspect-ratio:1/1;max-height:320px;border-radius:16px;overflow:hidden;background:var(--ax-surface-soft);border:1px solid var(--ax-border)}
+.tap-camera video{width:100%;height:100%;object-fit:cover}
+.tap-camera-idle{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--ax-muted);font-weight:700}
+.tap-frame{position:absolute;inset:16%;border:3px solid var(--ax-primary);border-radius:18px;pointer-events:none}
+.tap-divider{display:flex;align-items:center;gap:10px;color:var(--ax-muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.tap-divider::before,.tap-divider::after{content:"";flex:1;height:1px;background:var(--ax-border)}
+
+.tap-teacher{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:var(--ax-surface-soft);border:1px solid var(--ax-border)}
+.tap-teacher>div{flex:1;min-width:0}
+.tap-teacher b{display:block;font-size:16px;font-weight:800}
+.tap-teacher small{color:var(--ax-muted);font-weight:600}
+.tap-avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--ax-primary);color:var(--ax-on-primary);font-weight:800;font-size:18px}
+.tap-pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:4px 9px;border-radius:999px}
+.tap-pill.ok{color:var(--ax-success);background:color-mix(in srgb,var(--ax-success) 12%,transparent)}
+.tap-tag{font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:var(--ax-active);color:var(--ax-accent);border:1px solid var(--ax-active-border)}
+
+.tap-chips{display:flex;flex-wrap:wrap;gap:8px}
+.tap-chip{min-height:46px;padding:0 18px;border-radius:12px;border:1.5px solid var(--ax-border);background:var(--ax-surface);color:var(--ax-text);font-weight:800!important;font-size:15px!important}
+.tap-chip.on{border-color:var(--ax-primary);background:var(--ax-active);color:var(--ax-text);box-shadow:inset 0 0 0 1px var(--ax-primary)}
+
+.tap-sessions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tap-session{position:relative;text-align:left;display:flex;flex-direction:column;gap:3px;padding:14px 30px 14px 14px;border-radius:14px;border:1.5px solid var(--ax-border);background:var(--ax-surface);color:var(--ax-text);min-height:72px}
+.tap-session b{font-size:16px;font-weight:800}
+.tap-session small{font-size:12px;font-weight:600;color:var(--ax-muted)}
+.tap-session.special{border-style:dashed}
+.tap-session.on{border-color:var(--ax-primary);border-style:solid;background:var(--ax-active);box-shadow:inset 0 0 0 1px var(--ax-primary)}
+.tap-session.done{opacity:1!important;background:var(--ax-surface-soft)}
+.tap-session.done small{color:var(--ax-success);font-weight:800}
+.tap-session-check{position:absolute;top:12px;right:12px;color:var(--ax-success)}
+
+.tap-register{padding:16px;gap:12px}
+.tap-register-head{display:flex;align-items:center;gap:10px}
+.tap-register-head b{display:block;font-size:17px;font-weight:800}
+.tap-register-head small{color:var(--ax-muted);font-weight:600}
+.tap-counts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tap-counts>div{border-radius:12px;padding:10px;text-align:center;background:var(--ax-surface-soft);border:1px solid var(--ax-border)}
+.tap-counts b{display:block;font-size:22px;font-weight:800}
+.tap-counts small{font-size:12px;font-weight:700;color:var(--ax-muted)}
+.tap-counts .ok b{color:var(--ax-success)}
+.tap-counts .bad b{color:var(--ax-danger)}
+.tap-tools{display:flex;flex-direction:column;gap:8px}
+.tap-search{display:flex;align-items:center;gap:8px;height:46px;border-radius:12px;border:1.5px solid var(--ax-border);background:var(--ax-field);padding:0 12px;color:var(--ax-muted)}
+.tap-search input{flex:1;border:0;background:transparent;color:var(--ax-text);font-size:15px;font-weight:600;outline:none}
+.tap-bulk{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tap-bulk button{min-height:40px;border-radius:10px;border:1.5px solid var(--ax-border);background:var(--ax-surface);color:var(--ax-text);font-weight:800;font-size:14px}
+
+.tap-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.tap-row{width:100%;display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;border:1.5px solid var(--ax-border);background:var(--ax-surface);color:var(--ax-text);text-align:left}
+.tap-list li.absent .tap-row{border-color:color-mix(in srgb,var(--ax-danger) 45%,transparent);background:color-mix(in srgb,var(--ax-danger) 7%,var(--ax-surface))}
+.tap-roll{min-width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--ax-surface-soft);border:1px solid var(--ax-border)}
+.tap-name{flex:1;min-width:0}
+.tap-name b{display:block;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tap-name small{font-size:12px;color:var(--ax-muted);font-weight:600}
+.tap-state{font-size:13px;font-weight:800;color:var(--ax-success)}
+.tap-list li.absent .tap-state{color:var(--ax-danger)}
+.tap-switch{width:50px;height:30px;border-radius:999px;background:var(--ax-success);position:relative;flex:none;transition:background .1s}
+.tap-switch i{position:absolute;top:3px;left:23px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .1s}
+.tap-list li.absent .tap-switch{background:var(--ax-danger)}
+.tap-list li.absent .tap-switch i{left:3px}
+
+.tap-submit-bar{position:sticky;bottom:0;margin:0 -16px -16px;padding:12px 16px 16px;background:var(--ax-surface);border-top:1px solid var(--ax-border);border-radius:0 0 18px 18px;display:flex;flex-direction:column;gap:10px}
+.tap-submit-bar p{margin:0;font-size:14px;font-weight:700}
+.tap-confirm{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+
+.tap-done{align-items:center;text-align:center}
+.tap-done-icon{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;background:var(--ax-success);color:#fff}
+.tap-done .tap-counts{width:100%}
+
+.tap-error{padding:12px 14px;border-radius:12px;font-weight:700;font-size:14px;color:var(--ax-danger);background:color-mix(in srgb,var(--ax-danger) 9%,var(--ax-surface));border:1px solid color-mix(in srgb,var(--ax-danger) 35%,transparent)}
+
+@media (max-width:360px){
+  .tap-steps li{font-size:0;justify-content:center}
+  .tap-steps li span{font-size:11px}
+  .tap-net{display:none}
+}
+
+/* Inner inputs sit inside a bordered wrapper: drop the app-wide input chrome. */
+.tap .tap-password input,.tap .tap-search input{border:0!important;box-shadow:none!important;outline:none!important;background:transparent!important;border-radius:0!important;height:100%;min-width:0}

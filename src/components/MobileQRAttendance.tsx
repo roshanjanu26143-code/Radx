@@ -3,6 +3,7 @@ import './mobile-qr-attendance.css'
 import { Camera, Check, ChevronRight, Clock3, Copy, Download, MapPin, QrCode, ShieldCheck, Smartphone, Users, Wifi, WifiOff, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { QRCodeSVG } from 'qrcode.react'
+import { sessionLabel, sessionsFor } from '../features/teacher-attendance/sessions'
 
 type Standard = { name: string; sections: string[] }
 type Person = { id: string; type: string; name: string; details: Record<string, string> }
@@ -14,6 +15,7 @@ type AttendanceSession = { id: string; attendance_date: string; session_code: Se
 type TeacherAssignment={standard_name:string;section_name:string;subject_name:string|null}
 const localDate = () => { const d=new Date(); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-') }
 const PUBLIC_ATTENDANCE_ORIGIN = 'https://radx-os.vercel.app'
+const TEACHER_PORTAL_URL = PUBLIC_ATTENDANCE_ORIGIN + '/teacher-attendance'
 const classroomQrUrl = (token:string) => PUBLIC_ATTENDANCE_ORIGIN + '/qr-attendance?token=' + encodeURIComponent(token)
 const queueKey = (schoolId:string) => 'acadamix-attendance-queue-'+schoolId
 const readQueue = (schoolId:string):QueueItem[] => { try{return JSON.parse(localStorage.getItem(queueKey(schoolId))||'[]') as QueueItem[]}catch{return []} }
@@ -27,6 +29,7 @@ export default function MobileQRAttendance({schoolId,standards,people,notify,use
  const [sessions,setSessions]=useState<AttendanceSession[]>([]),[teacherAssignments,setTeacherAssignments]=useState<TeacherAssignment[]>([]),[location,setLocation]=useState<{lat:number;lng:number;accuracy:number}|null>(null)
  const [cameraOn,setCameraOn]=useState(false),[cameraError,setCameraError]=useState(''),[scanError,setScanError]=useState('')
  const [activeSession,setActiveSession]=useState<SessionCode>('MORNING'),[syncing,setSyncing]=useState(false)
+ const [specialClasses,setSpecialClasses]=useState<Record<string,boolean>>({}),[savingSpecial,setSavingSpecial]=useState('')
  const videoRef=useRef<HTMLVideoElement>(null),streamRef=useRef<MediaStream|null>(null),syncingRef=useRef(false)
  const teachers=useMemo(()=>people.filter(p=>p.type==='Teacher'&&(userRole!=='Teacher'||p.id===teacherPersonId)),[people,userRole,teacherPersonId])
  const availableStandards=useMemo(()=>userRole==='Teacher'?standards.map(s=>({...s,sections:s.sections.filter(section=>teacherAssignments.some(a=>a.standard_name===s.name&&a.section_name===section))})).filter(s=>s.sections.length>0):standards,[standards,teacherAssignments,userRole])
@@ -57,6 +60,19 @@ export default function MobileQRAttendance({schoolId,standards,people,notify,use
   return()=>{cancelled=true}
  },[schoolId,standards,date,userRole,teacherPersonId])
 
+ useEffect(()=>{
+  if(userRole==='Teacher')return
+  let cancelled=false
+  void supabase.from('school_standard_attendance_settings').select('standard_name,special_classes').eq('school_id',schoolId).then(({data})=>{if(!cancelled)setSpecialClasses(Object.fromEntries((data||[]).map(r=>[r.standard_name as string,!!r.special_classes])))})
+  return()=>{cancelled=true}
+ },[schoolId,userRole])
+ const toggleSpecial=async(standard:string)=>{
+  const next=!specialClasses[standard];setSavingSpecial(standard)
+  const {error}=await supabase.from('school_standard_attendance_settings').upsert({school_id:schoolId,standard_name:standard,special_classes:next,updated_at:new Date().toISOString()},{onConflict:'school_id,standard_name'})
+  setSavingSpecial('')
+  if(error){notify?.('Could not save attendance sessions: '+error.message);return}
+  setSpecialClasses(v=>({...v,[standard]:next}));notify?.(standard+(next?' now takes 4 attendance sessions.':' now takes Morning and Afternoon attendance.'))
+ }
  useEffect(()=>{localStorage.setItem(queueKey(schoolId),JSON.stringify(queue))},[queue,schoolId])
  useEffect(()=>{
   const on=()=>setOnline(true),off=()=>setOnline(false)
@@ -147,9 +163,9 @@ export default function MobileQRAttendance({schoolId,standards,people,notify,use
  const stepNames=['Scan QR','Verify teacher','Mark attendance','Complete']
 
  if(userRole!=='Teacher') return <section className="workspace-panel">
-  <div className="workspace-heading"><div><span className="section-eyebrow">CLASSROOM QR MANAGEMENT</span><h2>Permanent classroom QR codes</h2><p>Teachers scan the printed code using their phone camera, then enter their school-issued Teacher ID and attendance password. No RADX app login is required.</p></div></div>
-  {dataLoading?<div className="empty-module">Loading classroom QR codes…</div>:dataError?<div className="qr-error">{dataError}</div>:qrRows.length===0?<div className="empty-module">No active classroom QR codes are available.</div>:<div className="qr-token-grid">{qrRows.map(r=><div className="qr-token-card" key={r.standard_name}><b>{r.standard_name}</b><QRCodeSVG value={classroomQrUrl(r.qr_token)} size={144} level="M" includeMargin/><code>{r.qr_token}</code><div><button type="button" onClick={()=>void copyToken(r.qr_token)}><Copy size={12}/> Copy attendance link</button></div></div>)}</div>}
-  <div className="qr-security-row"><span><ShieldCheck size={14}/> Teacher ID + attendance password required</span><span><Users size={14}/> Class allotment required</span></div>
+  <div className="workspace-heading"><div><span className="section-eyebrow">CLASSROOM QR MANAGEMENT</span><h2>Permanent classroom QR codes</h2><p>Print one code per standard. Teachers scan it with their phone, sign in to the Teacher Attendance Portal with their Teacher ID and attendance password, then pick the section and session. Turn on Special classes for a standard that also takes Special morning and Special evening attendance.</p></div></div>
+  {dataLoading?<div className="empty-module">Loading classroom QR codes…</div>:dataError?<div className="qr-error">{dataError}</div>:qrRows.length===0?<div className="empty-module">No active classroom QR codes are available.</div>:<div className="qr-token-grid">{qrRows.map(r=><div className="qr-token-card" key={r.standard_name}><b>{r.standard_name}</b><QRCodeSVG value={classroomQrUrl(r.qr_token)} size={144} level="M" includeMargin/><code>{r.qr_token}</code><label className="qr-special-toggle"><input type="checkbox" checked={!!specialClasses[r.standard_name]} disabled={savingSpecial===r.standard_name} onChange={()=>void toggleSpecial(r.standard_name)}/><span>Special classes</span></label><small className="qr-session-list">{sessionsFor(!!specialClasses[r.standard_name]).map(sessionLabel).join(' · ')}</small><div><button type="button" onClick={()=>void copyToken(r.qr_token)}><Copy size={12}/> Copy attendance link</button></div></div>)}</div>}
+  <div className="qr-security-row"><span><ShieldCheck size={14}/> Teacher ID + attendance password required</span><span><Users size={14}/> Class allotment required</span><span><Smartphone size={14}/> Teacher portal: <a href={TEACHER_PORTAL_URL} target="_blank" rel="noreferrer">{TEACHER_PORTAL_URL.replace('https://','')}</a></span></div>
  </section>
  return <div className="qr-attendance">
   <div className="qr-attendance-head"><div><span className="section-eyebrow">SCHOOL ATTENDANCE · LIVE DATABASE</span><h2>QR Attendance</h2><p>Scan the school classroom QR, verify a registered teacher and submit the student register.</p></div><div className={'qr-network '+(online?'is-online':'is-offline')}>{online?<Wifi size={15}/>:<WifiOff size={15}/>} {online?'Online':'Offline'}</div></div>
