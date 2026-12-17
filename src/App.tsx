@@ -56,7 +56,7 @@ type PeopleIdSettings={studentPrefix:string;teacherPrefix:string;staffPrefix:str
 const rolePageDefaults:Record<string,string[]> = {
  'Cashier-Staff':['Finance','Fees','Fees Structure','Students','Pending Fees'],
  'Academic Director':['Standards','Subjects','Timetable','Exam Schedule','Attendance Reports','Seat Allotment','Student Performance','Marks Entry'],
- 'Teacher':['Timetable','Attendance','Attendance Reports','Marks Entry'],
+ 'Teacher':['Attendance'],
 }
 const pageDisplayName=(page:string)=>({'Timetable':'Timetable','Exam Schedules':'Exam Schedule','Attendance Reports':'Attendance Reports','Performance':'Student Performance','Standards':'Standards','AI Assistant Settings':'AI Assistant'} as Record<string,string>)[page]||page
 /** Groups only the school Admin sees; they are never offered as role pages. */

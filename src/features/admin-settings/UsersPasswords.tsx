@@ -9,6 +9,8 @@ type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Pro
 export type PersonOption = { id: string; type: string; name: string; details: Record<string, string> }
 export type PageOption = { parent: string; child: string; label: string }
 
+/** Teacher logins are for QR attendance only (also enforced by a DB trigger). */
+export const TEACHER_PAGES = ['Attendance']
 const ROLES = ['Teacher', 'Staff', 'Cashier-Staff', 'Accountant-Staff', 'Principal', 'Assistant Principal', 'Correspondent', 'Academic Director']
 const RESET_LABEL: Record<string, string> = { none: 'Set by Admin at creation', temporary_issued: 'Temporary password issued', admin_set: 'Set by Admin', reset_email_sent: 'Reset link sent', changed: 'Changed by user' }
 
@@ -178,7 +180,7 @@ function OneTimeSecret({ secret, onClose }: { secret: Secret; onClose: () => voi
 function SetPasswordDialog({ account, schoolId, onClose, onDone, onError }: { account: RoleAccount; schoolId: string; onClose: () => void; onDone: (message: string) => void; onError: (message: string) => void }) {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [force, setForce] = useState(true)
+  const [force, setForce] = useState(account.role !== 'Teacher')
   const [busy, setBusy] = useState(false)
   const valid = password.length >= 8 && password.length <= 72 && /[A-Za-z]/.test(password) && /\d/.test(password)
   const submit = async (event: FormEvent) => {
@@ -192,6 +194,7 @@ function SetPasswordDialog({ account, schoolId, onClose, onDone, onError }: { ac
     <form className="ax-modal ax-modal-narrow" onSubmit={submit} autoComplete="off">
       <header><h3 id="ax-setpw-title">Set password</h3><button type="button" className="ax-icon-button" aria-label="Close" onClick={onClose}><X size={16} /></button></header>
       <p className="ax-muted">{account.email}</p>
+      {account.role === 'Teacher' && <p className="ax-muted ax-small">This also changes the teacher's QR attendance password.</p>}
       <label>New password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={72} required /></label>
       <label>Confirm password<input type="password" value={confirm} onChange={event => setConfirm(event.target.value)} autoComplete="new-password" required /></label>
       {password && !valid && <small className="ax-error-text">8-72 characters with letters and numbers.</small>}
@@ -221,9 +224,11 @@ function AccessDialog({ account, pageOptions, roleDefaults, onClose, onSave }: {
         <label>Role<select value={role} disabled={linked} onChange={event => setRole(event.target.value)}>{ROLES.filter(r => linked ? r === account.role : r !== 'Teacher' && r !== 'Staff').map(r => <option key={r}>{r}</option>)}</select>{linked && <small className="ax-muted">Linked to a {account.role.toLowerCase()} profile.</small>}</label>
         <div className="ax-inline-actions">{roleDefaults[role] && <button type="button" className="ax-link-button" onClick={() => setPages(roleDefaults[role])}>Apply {role} defaults</button>}<span className="ax-muted">{pages.length} pages selected</span></div>
       </div>
-      <PagePicker pages={pages} setPages={setPages} pageOptions={pageOptions} />
+      {account.role === 'Teacher'
+        ? <p className="ax-muted">Teacher logins get <b>QR attendance only</b>. Their login password is also their QR attendance password.</p>
+        : <PagePicker pages={pages} setPages={setPages} pageOptions={pageOptions} />}
       <p className="ax-muted ax-small">Settings pages are Admin-only and cannot be granted. The server validates every change.</p>
-      <footer><button type="button" className="secondary-action" onClick={onClose}>Cancel</button><button type="button" className="primary-action" onClick={() => onSave(role, pages)}>Save access</button></footer>
+      <footer><button type="button" className="secondary-action" onClick={onClose}>Cancel</button><button type="button" className="primary-action" onClick={() => onSave(role, account.role === 'Teacher' ? TEACHER_PAGES : pages)}>Save access</button></footer>
     </div>
   </div>
 }
@@ -238,7 +243,11 @@ function CreateLoginDialog({ schoolId, person, people, pageOptions, roleDefaults
   const [email, setEmail] = useState(person?.details.email || '')
   const [pages, setPages] = useState<string[]>(roleDefaults[person?.type || 'Teacher'] || [])
   const [busy, setBusy] = useState(false)
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
   const linked = role === 'Teacher' || role === 'Staff'
+  const isTeacher = role === 'Teacher'
+  const passwordValid = password.length >= 8 && password.length <= 72 && /[A-Za-z]/.test(password) && /\d/.test(password)
   const changeRole = (next: string) => { setRole(next); setPages(roleDefaults[next] || []); if (!person) setPersonId('') }
 
   const submit = async (event: FormEvent) => {
@@ -249,8 +258,16 @@ function CreateLoginDialog({ schoolId, person, people, pageOptions, roleDefaults
     try {
       if (linked) {
         if (!selected) throw new Error(`Select the ${role.toLowerCase()} profile.`)
-        const result = await callPasswordFunction<{ temporary_password: string }>({ action: 'create_login', school_id: schoolId, person_id: selected.id, email: cleanEmail, role, allowed_pages: pages })
-        onCreated({ email: cleanEmail, name: selected.name, password: result.temporary_password }, `New ${role.toLowerCase()} account created`)
+        if (isTeacher) {
+          if (!passwordValid) throw new Error('Password must be 8-72 characters with letters and numbers.')
+          if (password !== confirm) throw new Error('Passwords do not match.')
+          await callPasswordFunction({ action: 'create_login', school_id: schoolId, person_id: selected.id, email: cleanEmail, role, allowed_pages: TEACHER_PAGES, password })
+          setPassword(''); setConfirm('')
+          onCreated(null, `Teacher login created for ${selected.name}. They use Teacher ID ${selected.id} and this password on the QR attendance portal.`)
+        } else {
+          const result = await callPasswordFunction<{ temporary_password: string }>({ action: 'create_login', school_id: schoolId, person_id: selected.id, email: cleanEmail, role, allowed_pages: pages })
+          onCreated({ email: cleanEmail, name: selected.name, password: result.temporary_password }, `New ${role.toLowerCase()} account created`)
+        }
       } else {
         const { data, error } = await supabase.functions.invoke('invite-school-user', { body: { school_id: schoolId, email: cleanEmail, role, allowed_pages: pages } })
         if (error || !data?.success) throw new Error(data?.error || error?.message || 'Invitation could not be sent.')
@@ -268,9 +285,19 @@ function CreateLoginDialog({ schoolId, person, people, pageOptions, roleDefaults
         {person && <label>Employee ID<input value={person.id} disabled /></label>}
         <label className="ax-span-2">Login email<input type="email" value={email} onChange={event => setEmail(event.target.value)} required placeholder="name@school.com" /></label>
       </div>
-      <p className="ax-muted ax-small">{linked ? 'A temporary password is generated on the server and shown to you once. The user must change it at first login.' : 'An invitation email is sent. The user sets their own password.'}</p>
-      <PagePicker pages={pages} setPages={setPages} pageOptions={pageOptions} />
-      <footer><button type="button" className="secondary-action" onClick={onClose}>Cancel</button><button type="submit" className="primary-action" disabled={busy}>{busy ? 'Creating…' : linked ? 'Create login' : 'Send invitation'}</button></footer>
+      {isTeacher ? <>
+        <div className="ax-form-grid">
+          <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={72} required /></label>
+          <label>Confirm password<input type="password" value={confirm} onChange={event => setConfirm(event.target.value)} autoComplete="new-password" required /></label>
+        </div>
+        {password && !passwordValid && <small className="ax-error-text">8-72 characters with letters and numbers.</small>}
+        {confirm && password !== confirm && <small className="ax-error-text">Passwords do not match.</small>}
+        <p className="ax-muted ax-small">This is also the teacher's <b>QR attendance password</b>. Teachers sign in to the Teacher Attendance Portal with their Teacher ID and this password. Teacher logins get QR attendance only.</p>
+      </> : <>
+        <p className="ax-muted ax-small">{linked ? 'A temporary password is generated on the server and shown to you once. The user must change it at first login.' : 'An invitation email is sent. The user sets their own password.'}</p>
+        <PagePicker pages={pages} setPages={setPages} pageOptions={pageOptions} />
+      </>}
+      <footer><button type="button" className="secondary-action" onClick={onClose}>Cancel</button><button type="submit" className="primary-action" disabled={busy || (isTeacher && (!passwordValid || password !== confirm))}>{busy ? 'Creating…' : linked ? 'Create login' : 'Send invitation'}</button></footer>
     </form>
   </div>
 }

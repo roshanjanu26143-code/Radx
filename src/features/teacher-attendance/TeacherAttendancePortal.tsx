@@ -203,10 +203,10 @@ export default function TeacherAttendancePortal({ initialToken = '' }: { initial
       {step === 'signin' && <section className="tap-card">
         {resolving ? <p className="tap-lead">Checking the classroom QR…</p> : <>
           <h1>Teacher sign in</h1>
-          <p className="tap-lead">Use the Teacher ID and attendance password from your school office.</p>
+          <p className="tap-lead">Use your Teacher ID and the password the school office set for your teacher login.</p>
           <form onSubmit={e => { e.preventDefault(); void signIn() }}>
             <label className="tap-field"><span>Teacher ID</span><input value={teacherId} onChange={e => setTeacherId(e.target.value)} placeholder="e.g. TCH-ABC-00012" autoCapitalize="characters" autoComplete="username" inputMode="text" /></label>
-            <label className="tap-field"><span>Password</span><div className="tap-password"><input type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Attendance password" autoComplete="current-password" /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(v => !v)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></label>
+            <label className="tap-field"><span>Password</span><div className="tap-password"><input type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Your teacher password" autoComplete="current-password" /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(v => !v)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></label>
             <button className="tap-btn primary" type="submit" disabled={busy || !teacherId.trim() || !password || !online}>{busy ? 'Signing in…' : 'Sign in'}<ChevronRight size={18} /></button>
           </form>
           <p className="tap-secure"><ShieldCheck size={14} />Only teachers allotted to {info?.standard_name || 'this class'} can take attendance here.</p>

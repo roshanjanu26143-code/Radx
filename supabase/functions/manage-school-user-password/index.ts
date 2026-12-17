@@ -60,7 +60,14 @@ Deno.serve(async (req: Request) => {
     const personId = typeof body?.person_id === "string" ? body.person_id.trim() : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const role = body?.role === "Teacher" ? "Teacher" : body?.role === "Staff" ? "Staff" : "";
-    const pages = Array.isArray(body?.allowed_pages) ? body.allowed_pages.filter((p: unknown) => typeof p === "string") : [];
+    // Teacher logins are for QR attendance only; the password the Admin types here is
+    // also the teacher's Teacher Attendance Portal password.
+    const pages = role === "Teacher" ? ["Attendance"]
+      : Array.isArray(body?.allowed_pages) ? body.allowed_pages.filter((p: unknown) => typeof p === "string") : [];
+    const chosen = typeof body?.password === "string" ? body.password : "";
+    if (chosen && (chosen.length < 8 || chosen.length > 72 || !/[A-Za-z]/.test(chosen) || !/\d/.test(chosen))) {
+      return json({ error: "Password must be 8-72 characters and include letters and numbers." }, 400);
+    }
     if (!role || !personId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid login email for the selected profile." }, 400);
     const { data: person } = await admin.from("school_people").select("person_id,full_name").eq("school_id", schoolId).eq("person_id", personId).eq("record_type", role).maybeSingle();
     if (!person) return json({ error: `The ${role.toLowerCase()} profile was not found in this school.` }, 404);
@@ -69,22 +76,25 @@ Deno.serve(async (req: Request) => {
       admin.from("school_user_roles").select("id").eq("school_id", schoolId).eq("email", email).limit(1),
     ]);
     if (byPerson?.length || byEmail?.length) return json({ error: "This profile or email already has a login account." }, 409);
-    const password = temporaryPassword();
+    const password = chosen || temporaryPassword();
+    const mustChange = !chosen;
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email, password, email_confirm: true,
       user_metadata: { invited_school_id: schoolId, invited_role: role },
-      app_metadata: { must_change_password: true },
+      app_metadata: { must_change_password: mustChange },
     });
     if (createError || !created.user) return json({ error: createError?.message || "Login account could not be created." }, 400);
     const now = new Date().toISOString();
     const { data: row, error: roleError } = await admin.from("school_user_roles").insert({
       school_id: schoolId, user_id: created.user.id, email, role, allowed_pages: pages, status: "active", person_id: personId,
       created_by: caller.id, created_by_email: caller.email ?? null,
-      must_change_password: true, password_reset_status: "temporary_issued", password_reset_at: now,
+      must_change_password: mustChange, password_reset_status: chosen ? "admin_set" : "temporary_issued", password_reset_at: now,
     }).select("id").single();
     if (roleError) { await admin.auth.admin.deleteUser(created.user.id); return json({ error: roleError.message }, 400); }
-    await audit("password.temporary_generated", personId, { email, role, reason: "new_account" });
-    return json({ success: true, role_user_id: row.id, email, temporary_password: password, must_change_password: true });
+    await audit(chosen ? "password.set_by_admin" : "password.temporary_generated", personId, { email, role, reason: "new_account" });
+    return chosen
+      ? json({ success: true, role_user_id: row.id, email, must_change_password: false })
+      : json({ success: true, role_user_id: row.id, email, temporary_password: password, must_change_password: true });
   }
 
   // ---------- Actions on an existing role account ----------
