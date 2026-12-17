@@ -1838,3 +1838,7 @@ button:focus-visible,a:focus-visible,[role="button"]:focus-visible{outline:3px s
   .admission-workspace .primary-action{width:100%;align-self:stretch}
   .admission-workspace .permission-heading{align-items:flex-start;flex-direction:column}
 }
+
+/* Login screen: teachers have no app access, point them to the portal */
+.auth-teacher-hint{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--ax-muted)}
+.auth-teacher-hint a{color:var(--ax-accent);font-weight:800}

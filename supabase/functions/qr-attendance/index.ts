@@ -64,11 +64,10 @@ async function verifyCredential(db: any, authUrl: string, anonKey: string, token
     .eq("person_id", teacherId.trim()).maybeSingle();
   if (teacherError || !teacher) throw new Error("Teacher ID was not found in this school.");
   const { data: login } = await db.from("school_user_roles")
-    .select("user_id,email,status,allowed_pages").eq("school_id", qr.school_id)
+    .select("user_id,email,status").eq("school_id", qr.school_id)
     .eq("person_id", teacher.person_id).eq("role", "Teacher").maybeSingle();
   if (login?.user_id && login.email) {
     if (login.status !== "active") throw new Error("This teacher login is suspended. Ask the school office.");
-    if (!(login.allowed_pages || []).includes("Attendance")) throw new Error("QR attendance is not enabled for this teacher login. Ask the school office.");
     const authClient = createClient(authUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: signedIn, error: signInError } = await authClient.auth.signInWithPassword({ email: login.email, password });
     if (signInError || signedIn.user?.id !== login.user_id) throw new Error("Teacher ID or password is incorrect.");

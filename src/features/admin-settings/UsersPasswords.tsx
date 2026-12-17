@@ -9,8 +9,8 @@ type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Pro
 export type PersonOption = { id: string; type: string; name: string; details: Record<string, string> }
 export type PageOption = { parent: string; child: string; label: string }
 
-/** Teacher logins are for QR attendance only (also enforced by a DB trigger). */
-export const TEACHER_PAGES = ['Attendance']
+/** Teacher logins have no app pages; they only use the Teacher Attendance Portal (also enforced by a DB trigger). */
+export const TEACHER_PAGES: string[] = []
 const ROLES = ['Teacher', 'Staff', 'Cashier-Staff', 'Accountant-Staff', 'Principal', 'Assistant Principal', 'Correspondent', 'Academic Director']
 const RESET_LABEL: Record<string, string> = { none: 'Set by Admin at creation', temporary_issued: 'Temporary password issued', admin_set: 'Set by Admin', reset_email_sent: 'Reset link sent', changed: 'Changed by user' }
 
@@ -225,7 +225,7 @@ function AccessDialog({ account, pageOptions, roleDefaults, onClose, onSave }: {
         <div className="ax-inline-actions">{roleDefaults[role] && <button type="button" className="ax-link-button" onClick={() => setPages(roleDefaults[role])}>Apply {role} defaults</button>}<span className="ax-muted">{pages.length} pages selected</span></div>
       </div>
       {account.role === 'Teacher'
-        ? <p className="ax-muted">Teacher logins get <b>QR attendance only</b>. Their login password is also their QR attendance password.</p>
+        ? <p className="ax-muted">Teacher logins have <b>no app access</b>. They only use the Teacher Attendance Portal, with their Teacher ID and this login password.</p>
         : <PagePicker pages={pages} setPages={setPages} pageOptions={pageOptions} />}
       <p className="ax-muted ax-small">Settings pages are Admin-only and cannot be granted. The server validates every change.</p>
       <footer><button type="button" className="secondary-action" onClick={onClose}>Cancel</button><button type="button" className="primary-action" onClick={() => onSave(role, account.role === 'Teacher' ? TEACHER_PAGES : pages)}>Save access</button></footer>
@@ -292,7 +292,7 @@ function CreateLoginDialog({ schoolId, person, people, pageOptions, roleDefaults
         </div>
         {password && !passwordValid && <small className="ax-error-text">8-72 characters with letters and numbers.</small>}
         {confirm && password !== confirm && <small className="ax-error-text">Passwords do not match.</small>}
-        <p className="ax-muted ax-small">This is also the teacher's <b>QR attendance password</b>. Teachers sign in to the Teacher Attendance Portal with their Teacher ID and this password. Teacher logins get QR attendance only.</p>
+        <p className="ax-muted ax-small">This is also the teacher's <b>QR attendance password</b>. Teachers sign in to the Teacher Attendance Portal with their Teacher ID and this password. Teacher logins cannot open the app; they only use the portal.</p>
       </> : <>
         <p className="ax-muted ax-small">{linked ? 'A temporary password is generated on the server and shown to you once. The user must change it at first login.' : 'An invitation email is sent. The user sets their own password.'}</p>
         <PagePicker pages={pages} setPages={setPages} pageOptions={pageOptions} />

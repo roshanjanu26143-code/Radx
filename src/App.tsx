@@ -56,7 +56,7 @@ type PeopleIdSettings={studentPrefix:string;teacherPrefix:string;staffPrefix:str
 const rolePageDefaults:Record<string,string[]> = {
  'Cashier-Staff':['Finance','Fees','Fees Structure','Students','Pending Fees'],
  'Academic Director':['Standards','Subjects','Timetable','Exam Schedule','Attendance Reports','Seat Allotment','Student Performance','Marks Entry'],
- 'Teacher':['Attendance'],
+ 'Teacher':[],
 }
 const pageDisplayName=(page:string)=>({'Timetable':'Timetable','Exam Schedules':'Exam Schedule','Attendance Reports':'Attendance Reports','Performance':'Student Performance','Standards':'Standards','AI Assistant Settings':'AI Assistant'} as Record<string,string>)[page]||page
 /** Groups only the school Admin sees; they are never offered as role pages. */
@@ -565,6 +565,8 @@ function AuthScreen() {
         .maybeSingle()
       if (membershipError) throw membershipError
       if (!membership || membership.status !== 'active') return false
+      // Teacher logins have no app access; they only use the Teacher Attendance Portal.
+      if (membership.role === 'Teacher') { await supabase.auth.signOut().catch(() => undefined); return false }
 
       const { data: memberSchool, error: memberSchoolError } = await supabase
         .from('school_tenants')
@@ -977,6 +979,7 @@ function AuthScreen() {
               <form onSubmit={submitLogin}>
                 <label className="auth-label" htmlFor="access-role">Choose your role</label>
                 <div className="auth-select-wrap"><select id="access-role" value={role} onChange={e => setRole(e.target.value)}>{accessRoles.map(item => <option key={item} value={item}>{item}</option>)}</select><span>⌄</span></div>
+                <p className="auth-teacher-hint">Teacher? Take attendance on the <a href="/teacher-attendance">Teacher Attendance Portal</a>.</p>
                 <label className="auth-label" htmlFor="login-email">Email ID</label>
                 <div className="auth-input"><Mail size={17}/><input id="login-email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your registered email" autoComplete="username" required/></div>
                 <div className="auth-password-label"><label className="auth-label" htmlFor="login-password">Password</label><span>{role === 'Admin' ? 'Admin account' : 'Account created by your Admin'}</span></div>
