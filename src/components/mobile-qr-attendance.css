@@ -11,3 +11,8 @@
 .qr-teacher-avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--ax-secondary);color:var(--ax-text);font-weight:700;font-size:18px}
 
 .qr-submit-warning{display:grid;gap:5px;margin:0 20px 12px;padding:12px 14px;border:1px solid var(--ax-warning);background:color-mix(in srgb,var(--ax-warning) 13%,transparent);border-radius:9px;color:var(--ax-warning);font-size:11px;line-height:1.5}.qr-submit-warning b{font-size:12px}.qr-submit-warning span{color:var(--ax-accent)}
+
+/* Per-standard attendance sessions (special classes) on the admin QR cards */
+.qr-special-toggle{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--ax-text);cursor:pointer}
+.qr-special-toggle input{width:18px;height:18px;accent-color:var(--ax-primary)}
+.qr-session-list{display:block;font-size:12px;color:var(--ax-muted);font-weight:600}
