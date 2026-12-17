@@ -45,17 +45,41 @@ async function resolveQr(db: any, token: string) {
   return qr as { school_id: string; standard_name: string };
 }
 
-async function verifyCredential(db: any, token: string, teacherId: string, password: string) {
+async function loadAssignments(db: any, qr: { school_id: string; standard_name: string }, teacherPersonId: string) {
+  const { data: assignments, error: assignmentError } = await db.from("school_teacher_class_assignments")
+    .select("standard_name,section_name,subject_name").eq("school_id", qr.school_id)
+    .eq("teacher_person_id", teacherPersonId).eq("is_active", true).eq("standard_name", qr.standard_name);
+  if (assignmentError) throw new Error("Could not load teacher class allotments.");
+  if (!assignments?.length) throw new Error("This teacher is not assigned to the classroom shown by this QR.");
+  return assignments;
+}
+
+// A teacher with a role-based login (Settings > Users & Passwords) signs in to the
+// portal with that same login password. Teachers without a login fall back to the
+// attendance password from Settings > QR Attendance Passwords.
+async function verifyCredential(db: any, authUrl: string, anonKey: string, token: string, teacherId: string, password: string) {
   const qr = await resolveQr(db, token);
   const { data: teacher, error: teacherError } = await db.from("school_people")
     .select("person_id,full_name").eq("school_id", qr.school_id).eq("record_type", "Teacher")
     .eq("person_id", teacherId.trim()).maybeSingle();
   if (teacherError || !teacher) throw new Error("Teacher ID was not found in this school.");
+  const { data: login } = await db.from("school_user_roles")
+    .select("user_id,email,status,allowed_pages").eq("school_id", qr.school_id)
+    .eq("person_id", teacher.person_id).eq("role", "Teacher").maybeSingle();
+  if (login?.user_id && login.email) {
+    if (login.status !== "active") throw new Error("This teacher login is suspended. Ask the school office.");
+    if (!(login.allowed_pages || []).includes("Attendance")) throw new Error("QR attendance is not enabled for this teacher login. Ask the school office.");
+    const authClient = createClient(authUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: signedIn, error: signInError } = await authClient.auth.signInWithPassword({ email: login.email, password });
+    if (signInError || signedIn.user?.id !== login.user_id) throw new Error("Teacher ID or password is incorrect.");
+    await authClient.auth.signOut().catch(() => undefined);
+    return { qr, teacher, assignments: await loadAssignments(db, qr, teacher.person_id) };
+  }
   const { data: credential, error: credentialError } = await db.from("school_teacher_attendance_credentials")
     .select("password_salt,password_hash,failed_attempts,locked_until")
     .eq("school_id", qr.school_id).eq("teacher_person_id", teacher.person_id).maybeSingle();
   if (credentialError) throw new Error("Could not verify teacher credentials.");
-  if (!credential) throw new Error("Attendance password has not been set by the school office.");
+  if (!credential) throw new Error("No login or attendance password is set for this teacher. Ask the school office.");
   if (credential.locked_until && new Date(credential.locked_until).getTime() > Date.now())
     throw new Error("Too many incorrect attempts. Ask the school office to unlock attendance access.");
   const actual = await derive(password, fromB64(credential.password_salt));
@@ -73,12 +97,7 @@ async function verifyCredential(db: any, token: string, teacherId: string, passw
   await db.from("school_teacher_attendance_credentials").update({
     failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString(),
   }).eq("school_id", qr.school_id).eq("teacher_person_id", teacher.person_id);
-  const { data: assignments, error: assignmentError } = await db.from("school_teacher_class_assignments")
-    .select("standard_name,section_name,subject_name").eq("school_id", qr.school_id)
-    .eq("teacher_person_id", teacher.person_id).eq("is_active", true).eq("standard_name", qr.standard_name);
-  if (assignmentError) throw new Error("Could not load teacher class allotments.");
-  if (!assignments?.length) throw new Error("This teacher is not assigned to the classroom shown by this QR.");
-  return { qr, teacher, assignments };
+  return { qr, teacher, assignments: await loadAssignments(db, qr, teacher.person_id) };
 }
 
 Deno.serve(async (req: Request) => {
@@ -136,7 +155,7 @@ Deno.serve(async (req: Request) => {
     const teacherId = String(body?.teacher_id || "").trim();
     const password = String(body?.password || "");
     if (!teacherId || !password) return json({ error: "Enter Teacher ID and attendance password." }, 400);
-    const verified = await verifyCredential(db, token, teacherId, password);
+    const verified = await verifyCredential(db, url, anon, token, teacherId, password);
     const schoolId = verified.qr.school_id;
     const standardName = verified.qr.standard_name;
     if (action === "verify_teacher") {
@@ -199,6 +218,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Unsupported attendance action." }, 400);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Attendance request failed.";
-    return json({ error: message }, message.includes("incorrect") || message.includes("locked") ? 401 : 400);
+    return json({ error: message }, message.includes("incorrect") || message.includes("locked") || message.includes("suspended") ? 401 : 400);
   }
 });

@@ -57,9 +57,11 @@ export default function RolesPermissions({ schoolId, pushNotice, pageOptions, ro
     </nav>
     <section className="ax-card">
       <div className="ax-card-head"><div><h3>{role} page access</h3><p className="ax-muted">New {role.toLowerCase()} accounts start with these pages. Settings pages are Admin-only and cannot be granted.</p></div><span className="ax-muted">{pages.length} selected</span></div>
-      <div className="ax-page-groups">{groups.map(group => <fieldset key={group}><legend>{group}</legend>
+      {role === 'Teacher'
+        ? <p className="ax-muted"><Lock size={13} /> Teacher logins get <b>QR attendance only</b>, and their login password is also their QR attendance password. This cannot be changed.</p>
+        : <div className="ax-page-groups">{groups.map(group => <fieldset key={group}><legend>{group}</legend>
         {pageOptions.filter(o => o.parent === group).map(o => <label key={o.child} className="ax-check"><input type="checkbox" checked={pages.includes(o.child)} onChange={() => setPages(pages.includes(o.child) ? pages.filter(p => p !== o.child) : [...pages, o.child])} /> {o.label}</label>)}
-      </fieldset>)}</div>
+      </fieldset>)}</div>}
       <label className="ax-check ax-apply"><input type="checkbox" checked={applyExisting} onChange={event => setApplyExisting(event.target.checked)} /> Also apply to the {userCounts[role] || 0} existing {role} account{userCounts[role] === 1 ? '' : 's'}</label>
       <div className="ax-form-footer">
         <button type="button" className="secondary-action" onClick={() => setPages(effective(role))}>Reset</button>
