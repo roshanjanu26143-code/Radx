@@ -60,9 +60,9 @@ Deno.serve(async (req: Request) => {
     const personId = typeof body?.person_id === "string" ? body.person_id.trim() : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const role = body?.role === "Teacher" ? "Teacher" : body?.role === "Staff" ? "Staff" : "";
-    // Teacher logins are for QR attendance only; the password the Admin types here is
-    // also the teacher's Teacher Attendance Portal password.
-    const pages = role === "Teacher" ? ["Attendance"]
+    // Teacher logins have no app access (Teacher Attendance Portal only); the password
+    // the Admin types here is the teacher's portal password.
+    const pages = role === "Teacher" ? []
       : Array.isArray(body?.allowed_pages) ? body.allowed_pages.filter((p: unknown) => typeof p === "string") : [];
     const chosen = typeof body?.password === "string" ? body.password : "";
     if (chosen && (chosen.length < 8 || chosen.length > 72 || !/[A-Za-z]/.test(chosen) || !/\d/.test(chosen))) {

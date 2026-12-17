@@ -58,7 +58,7 @@ export default function RolesPermissions({ schoolId, pushNotice, pageOptions, ro
     <section className="ax-card">
       <div className="ax-card-head"><div><h3>{role} page access</h3><p className="ax-muted">New {role.toLowerCase()} accounts start with these pages. Settings pages are Admin-only and cannot be granted.</p></div><span className="ax-muted">{pages.length} selected</span></div>
       {role === 'Teacher'
-        ? <p className="ax-muted"><Lock size={13} /> Teacher logins get <b>QR attendance only</b>, and their login password is also their QR attendance password. This cannot be changed.</p>
+        ? <p className="ax-muted"><Lock size={13} /> Teacher logins have <b>no app access</b>. Teachers only use the Teacher Attendance Portal with their Teacher ID and login password. This cannot be changed.</p>
         : <div className="ax-page-groups">{groups.map(group => <fieldset key={group}><legend>{group}</legend>
         {pageOptions.filter(o => o.parent === group).map(o => <label key={o.child} className="ax-check"><input type="checkbox" checked={pages.includes(o.child)} onChange={() => setPages(pages.includes(o.child) ? pages.filter(p => p !== o.child) : [...pages, o.child])} /> {o.label}</label>)}
       </fieldset>)}</div>}
