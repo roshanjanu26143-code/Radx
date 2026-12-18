@@ -1,10 +1,9 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {Box, Camera, Gamepad2, Hammer, Pencil, ChevronDown, ClipboardList, Download, Expand, FileJson, Footprints, History, Home, Loader2, Minimize, ZoomIn, ZoomOut, Move3d, MousePointer2, PencilRuler, Redo2, RotateCw, Save, Scaling, Settings2, Square, SquareDashed, Undo2, Upload} from 'lucide-react'
+import {Armchair, Box, Camera, ChevronDown, Download, Expand, FileJson, History, Home, Loader2, Minimize, ZoomIn, ZoomOut, Move3d, MousePointer2, PencilRuler, Redo2, RotateCw, Save, Scaling, Settings2, Square, SquareDashed, Undo2, Upload} from 'lucide-react'
 import {duplicateObjects, moveEntity, placeAsset} from './actions'
 import {exportJson, exportPlanPng, exportPlanSvg, download} from './exportPlan'
-import {loadSectionStrengths, roomCapacity, syncExamRooms} from './examSync'
+import {loadSectionStrengths, syncExamRooms} from './examSync'
 import {isSeatingBench} from './assets'
-import {roomTypeCanHostExams} from './geometry'
 import {floorName} from './geometry'
 import {cloudSaveAvailable, isValidDesign, loadDesign, normalizeDesign, saveDesign} from './persistence'
 import Viewport, {cameraApi} from './scene/Viewport'
@@ -20,10 +19,9 @@ import BottomPanel from './ui/BottomPanel'
 import {IconButton} from './ui/fields'
 import Inspector, {type StandardOption} from './ui/Inspector'
 import {ContextMenu, Onboarding, VersionsDialog} from './ui/Overlays'
-import {SimulationDetails, SimulationSidebar} from './ui/SimulationPanel'
-import {useSim} from './simulation'
-import {PlayHud} from './ui/PlayHud'
-import {HOTBAR_DEFAULT, HOTBAR_SIMULATION, setPlaySaveHandler, unlockPointer, usePlay} from './scene/Walkthrough'
+import {SeatingDetails, SeatingSidebar, reloadSeatingData} from './ui/SeatingPanel'
+import {cleanPlan, seatRows, useSeating} from './seating'
+import {supabase} from '../../lib/supabase'
 import './SchoolDesign.css'
 
 const timeLabel = (iso: string | null) => iso ? new Date(iso).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : ''
@@ -45,38 +43,36 @@ function Dropdown({label, icon, children, title}: {label: string; icon: React.Re
 }
 
 /**
- * School Design editor. With `simulationPage` the same design opens as the Simulation Mode page:
- * no editor panels, a start screen over the 3D campus, and Start goes full screen into the
- * first-person block-building game.
+ * School Design editor. With `seatingPage` the same 3D school plan opens as the exam seating page:
+ * pick an exam session, lay out benches (auto or by hand) and seat its students (auto or by hand).
  */
-export default function SchoolDesign({schoolId, schoolName = '', standards = [], simulationPage = false, onOpenEditor}: {schoolId: string; schoolName?: string; standards?: StandardOption[]; simulationPage?: boolean; onOpenEditor?: () => void}) {
+export default function SchoolDesign({schoolId, schoolName = '', standards = [], seatingPage = false, onOpenEditor}: {schoolId: string; schoolName?: string; standards?: StandardOption[]; seatingPage?: boolean; onOpenEditor?: () => void}) {
   const s = useDesign()
   const [loading, setLoading] = useState(true)
   const [strengths, setStrengths] = useState<Map<string, number>>(new Map())
   const [versionsOpen, setVersionsOpen] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
-  const [locked, setLocked] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const importRef = useRef<HTMLInputElement>(null)
   const saving = useRef(false)
-  const enterRevision = useRef(0)
 
   // ---- load ----
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    useSim.getState().set({data: null, exam: '', session: '', roomId: '', studentId: ''})
+    useSeating.getState().set({data: null, exam: '', session: '', roomIds: [], plan: [], dirty: false, picked: null, focusRoomId: ''})
     loadDesign(schoolId, schoolName).then(res => {
       if (cancelled) return
       useDesign.getState().load(res.design)
-      useDesign.getState().set({saveState: res.cloud ? 'saved' : 'local', lastSavedAt: res.source === 'cloud' || res.source === 'device' ? res.design.updatedAt : null, level: -1, mode: 'design', walk: false, tool: 'select', placing: null, ...(simulationPage ? {view: '3d' as const, preset: 'perspective' as const, presetNonce: Date.now(), selection: []} : {})})
+      useDesign.getState().set({saveState: res.cloud ? 'saved' : 'local', lastSavedAt: res.source === 'cloud' || res.source === 'device' ? res.design.updatedAt : null, level: -1, mode: seatingPage ? 'seating' : 'design', benchEdit: false, tool: 'select', placing: null, selection: [], ...(seatingPage ? {view: '3d' as const, preset: 'perspective' as const, presetNonce: Date.now()} : {})})
       if (res.message) useDesign.getState().notify(res.message)
       setLoading(false)
+      if (seatingPage) void reloadSeatingData(schoolId)
     }).catch(e => { if (!cancelled) { useDesign.getState().notify('Could not load the design: ' + (e instanceof Error ? e.message : 'unknown error')); setLoading(false) } })
     if (schoolId) void loadSectionStrengths(schoolId).then(m => { if (!cancelled) setStrengths(m) })
     return () => { cancelled = true }
-  }, [schoolId, schoolName])
+  }, [schoolId, schoolName, seatingPage])
 
   // ---- autosave (design only; exam rooms are synced on explicit Save) ----
   useEffect(() => {
@@ -99,7 +95,11 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = [],
     saving.current = true
     const st = useDesign.getState()
     st.set({saveState: 'saving'})
-    const report = await syncExamRooms(schoolId, st.design)
+    if (seatingPage) {
+      const used = new Set(useSeating.getState().plan.map(p => p.roomId))
+      if (st.design.rooms.some(r => used.has(r.id) && !r.examAvailable)) st.change(d => d.rooms.forEach(r => { if (used.has(r.id)) r.examAvailable = true }), {history: false})
+    }
+    const report = await syncExamRooms(schoolId, useDesign.getState().design)
     if (Object.keys(report.links).length || Object.keys(report.benchNumbers).length) {
       st.change(d => {
         d.rooms.forEach(r => { if (report.links[r.id]) r.examRoomId = report.links[r.id] })
@@ -116,18 +116,13 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = [],
     if (report.skipped.length) parts.push('Skipped: ' + report.skipped.slice(0, 3).join(', ') + (report.skipped.length > 3 ? '…' : '') + '.')
     if (report.errors.length) parts.push('Errors: ' + report.errors.slice(0, 2).join('; '))
     if (res.error) parts.push(res.error)
+    if (seatingPage && !report.errors.length) parts.push(await saveSeating(schoolId))
     useDesign.getState().notify(parts.join(' '))
-  }, [schoolId])
+  }, [schoolId, seatingPage])
 
   // ---- toast timeout ----
   useEffect(() => { if (!s.toast) return; const t = window.setTimeout(() => useDesign.getState().set({toast: ''}), 6500); return () => window.clearTimeout(t) }, [s.toast])
 
-  // ---- pointer lock state for the walkthrough overlay ----
-  useEffect(() => {
-    const onChange = () => setLocked(!!document.pointerLockElement)
-    document.addEventListener('pointerlockchange', onChange)
-    return () => document.removeEventListener('pointerlockchange', onChange)
-  }, [])
   useEffect(() => {
     const onFs = () => setFullscreen(document.fullscreenElement === rootRef.current)
     document.addEventListener('fullscreenchange', onFs)
@@ -138,12 +133,20 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = [],
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = useDesign.getState()
-      if (typing(e) || st.walk || simulationPage) return
+      if (typing(e)) return
       const mod = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return }
       if (mod && k === 'y') { e.preventDefault(); st.redo(); return }
       if (mod && k === 's') { e.preventDefault(); void save(); return }
+      if (st.mode === 'seating') {
+        const benches = st.selection.filter(x => x.kind === 'object' && isSeatingBench(st.design.objects.find(o => o.id === x.id)?.asset ?? ''))
+        if (e.key === 'Escape') { st.set({tool: 'select', placing: null}); useSeating.getState().set({picked: null}); return }
+        if (!st.benchEdit || mod) return
+        if ((e.key === 'Delete' || e.key === 'Backspace') && benches.length) { e.preventDefault(); deleteSelection(benches); return }
+        if (k === 'r' && benches.length) { const ids = benches.map(x => x.id); st.change(d => d.objects.forEach(o => { if (ids.includes(o.id) && !o.locked) o.rotation = (o.rotation + 90) % 360 })) }
+        return
+      }
       if (st.mode !== 'design') return
       const objIds = st.selection.filter(x => x.kind === 'object').map(x => x.id)
       if (mod && k === 'c' && objIds.length) { st.set({clipboard: st.design.objects.filter(o => objIds.includes(o.id)).map(o => structuredClone(o))}); st.notify(objIds.length + ' object(s) copied.'); return }
@@ -214,36 +217,16 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = [],
     canvas.toBlob(b => { if (b) download('school-design-view.png', b) }, 'image/png')
   }
 
-  const enterPlay = (mode?: 'explore' | 'build') => {
-    s.set({walk: true, view: '3d', menu: null, selection: [], tool: 'select', placing: null})
-    const p = usePlay.getState()
-    // each page keeps its own starting hotbar until the player changes it
-    const hotbar = simulationPage ? (p.hotbar === HOTBAR_DEFAULT ? HOTBAR_SIMULATION : p.hotbar) : (p.hotbar === HOTBAR_SIMULATION ? HOTBAR_DEFAULT : p.hotbar)
-    enterRevision.current = useDesign.getState().revision
-    setPlaySaveHandler(() => void save())
-    p.set({paused: true, message: '', inventory: false, selectedId: null, hotbar, slot: Math.min(p.slot, hotbar.length - 1), ...(mode ? {mode} : {})})
-    // full screen needs the click that started play
-    if (!document.fullscreenElement) void rootRef.current?.requestFullscreen?.().catch(() => {})
-  }
-  const exitPlay = () => {
-    unlockPointer()
-    setPlaySaveHandler(null)
-    // leaving the simulation keeps Seat Allotment in step with what was built
-    if (simulationPage && useDesign.getState().revision !== enterRevision.current) void save()
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-    useDesign.getState().set({walk: false})
-  }
-  const levels = [...new Set(s.design.buildings.flatMap(b => b.floors.map(f => f.level)))].sort((a, b) => a - b)
-  const sim = s.mode === 'simulation'
+  const sim = s.mode === 'seating'
   const saveText = s.saveState === 'saving' ? 'Saving…' : s.saveState === 'error' ? 'Save failed' : s.lastSavedAt ? (s.saveState === 'local' ? 'Saved on device ' : 'Saved ') + timeLabel(s.lastSavedAt) : 'Not saved yet'
   const setPreset = (p: ViewPreset) => s.set({preset: p, presetNonce: Date.now(), view: p === 'top' ? s.view : '3d'})
 
-  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + (s.walk ? ' is-playing' : '') + (simulationPage ? ' is-sim-page' : '')} ref={rootRef}>
+  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + (seatingPage ? ' is-seating-page' : '')} ref={rootRef}>
     <header className="sd-toolbar" role="toolbar" aria-label="School Design toolbar">
       <div className="sd-tb-group sd-project">
         <span className="sd-logo"><Box size={16}/></span>
         <input className="sd-project-name" value={s.design.name} aria-label="Project name" onChange={e => s.change(d => { d.name = e.target.value; d.campus.name = e.target.value }, {history: false})}/>
-        <button type="button" className="sd-tb-btn is-primary" onClick={() => void save()} disabled={s.saveState === 'saving'} title="Save design and sync rooms to Seat Allotment (Ctrl+S)">
+        <button type="button" className="sd-tb-btn is-primary" onClick={() => void save()} disabled={s.saveState === 'saving'} title={seatingPage ? 'Save the plan, benches and seating (Ctrl+S)' : 'Save design and sync rooms to Seat Allotment (Ctrl+S)'}>
           {s.saveState === 'saving' ? <Loader2 size={14} className="sd-spin"/> : <Save size={14}/>}<span>Save</span></button>
         <span className={'sd-save-state is-' + s.saveState} title={cloudSaveAvailable() ? 'Autosaves to the school account' : 'Autosaves on this device'}>{saveText}</span>
       </div>
@@ -262,13 +245,11 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = [],
       </div>}
       <div className="sd-tb-group">
         <div className="sd-segment" role="group" aria-label="2D or 3D">
-          <button type="button" className={s.view === '2d' ? 'is-active' : ''} onClick={() => s.set({view: '2d', walk: false, presetNonce: Date.now()})}>2D</button>
+          <button type="button" className={s.view === '2d' ? 'is-active' : ''} onClick={() => s.set({view: '2d', presetNonce: Date.now()})}>2D</button>
           <button type="button" className={s.view === '3d' ? 'is-active' : ''} onClick={() => s.set({view: '3d', presetNonce: Date.now(), preset: 'perspective'})}>3D</button>
         </div>
-        <button type="button" className="sd-tb-btn sd-play-btn" onClick={() => enterPlay()} title="Walk and build inside your school in first person"><Gamepad2 size={14}/><span>Play</span></button>
-        <Dropdown label="" title="Camera views and walkthrough" icon={<Camera size={14}/>}>
+        <Dropdown label="" title="Camera views" icon={<Camera size={14}/>}>
           {(['perspective', 'top', 'front', 'back', 'left', 'right'] as ViewPreset[]).map(p => <button key={p} type="button" onClick={() => setPreset(p)}>{p === 'perspective' ? '3D perspective' : p[0].toUpperCase() + p.slice(1)} view</button>)}
-          <button type="button" onClick={() => enterPlay()}><Footprints size={13}/> First-person play (explore / build)</button>
         </Dropdown>
         <IconButton icon={<ZoomIn size={15}/>} label="Zoom in" shortcut="Mouse wheel" onClick={() => cameraApi.zoom(0.8)}/>
         <IconButton icon={<ZoomOut size={15}/>} label="Zoom out" shortcut="Mouse wheel" onClick={() => cameraApi.zoom(1.25)}/>
@@ -276,10 +257,8 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = [],
       </div>
       <span className="sd-spacer"/>
       <div className="sd-tb-group">
-        <div className="sd-segment sd-mode" role="group" aria-label="Mode">
-          <button type="button" className={!sim ? 'is-active' : ''} onClick={() => s.set({mode: 'design', walk: false})}><PencilRuler size={13}/> Design</button>
-          <button type="button" className={sim ? 'is-active' : ''} onClick={() => s.set({mode: 'simulation', tool: 'select', placing: null, selection: [], walk: false})}><ClipboardList size={13}/> Simulation</button>
-        </div>
+        {seatingPage && onOpenEditor && <button type="button" className="sd-tb-btn" onClick={onOpenEditor} title="Draw buildings, floors and rooms"><PencilRuler size={14}/><span>Edit school plan</span></button>}
+        {!seatingPage && onOpenEditor && <button type="button" className="sd-tb-btn" onClick={onOpenEditor} title="Set up benches and students for an exam"><Armchair size={14}/><span>Exam seating</span></button>}
         <Dropdown label="Export" icon={<Download size={14}/>}>
           <button type="button" onClick={() => exportJson(s.design)}><FileJson size={13}/> Export design file (.json)</button>
           <button type="button" onClick={() => importRef.current?.click()}><Upload size={13}/> Import design file…</button>
@@ -302,13 +281,13 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = [],
     </header>
 
     <div className="sd-body">
-      {sim ? <SimulationSidebar schoolId={schoolId}/> : <AssetLibrary/>}
+      {sim ? <SeatingSidebar schoolId={schoolId} onSave={() => void save()}/> : <AssetLibrary/>}
       <div className="sd-center">
         <div className={'sd-canvas tool-' + s.tool + (s.dragging ? ' is-dragging' : '')} ref={canvasRef}
           onPointerMove={e => { const p = groundFromScreen(e.clientX, e.clientY); useCursorPoint.getState().set(p ? p.x : null, p ? p.z : null) }}
           onPointerLeave={() => useCursorPoint.getState().set(null, null)} onDragOver={e => { if (e.dataTransfer.types.includes('text/sd-asset')) e.preventDefault() }} onDrop={onDrop}>
           {loading ? <div className="sd-loading"><Loader2 size={22} className="sd-spin"/> Loading school design…</div> : <Viewport/>}
-          {!loading && !s.walk && <LabelOverlay/>}
+          {!loading && <LabelOverlay/>}
           <div className="sd-hud">
             <span><Square size={11}/> {s.level < 0 ? 'Whole campus' : floorName(s.level)}</span>
             {s.tool === 'room' && <span className="is-hint">Drag inside a building to draw a room</span>}
@@ -318,18 +297,17 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = [],
             {s.tool === 'select' && !sim && s.selection.length === 1 && (s.gizmo === 'scale' || s.gizmo === 'select') && <span className="is-hint">Drag to move · squares resize (Shift = keep shape) · blue knob rotates</span>}
             {s.tool === 'select' && !sim && s.selection.length === 1 && s.gizmo === 'translate' && <span className="is-hint">Drag an arrow to move along one axis</span>}
             {s.selection.length === 1 && s.selection[0].kind !== 'building' && s.level < 0 && !sim && <span className="is-hint">Pick a floor to edit inside buildings</span>}
+            {sim && s.tool === 'place' && <span className="is-hint">Click inside the room to place the bench · Shift keeps placing · Esc stops</span>}
+            {sim && s.tool === 'select' && <SeatingHint/>}
           </div>
-          {simulationPage && !s.walk && !loading && <SimulationStart schoolName={s.design.name || schoolName} onStart={enterPlay} onOpenEditor={onOpenEditor}/>}
-          {s.walk && <PlayHud simulation={simulationPage} onSave={() => void save()} schoolName={s.design.name || schoolName} fullscreen={fullscreen} onExit={exitPlay}
-            toggleFullscreen={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void rootRef.current?.requestFullscreen?.().catch(() => {}) }}/>}
-          {!loading && !s.walk && <NavControls/>}
-          {!loading && !sim && !s.walk && <Onboarding onSave={() => void save()}/>}
+          {!loading && <NavControls/>}
+          {!loading && !sim && <Onboarding onSave={() => void save()}/>}
           {s.toast && <div className="sd-toast" role="status">{s.toast}<button type="button" onClick={() => s.set({toast: ''})} aria-label="Dismiss">×</button></div>}
         </div>
         {!sim && <StatusBar/>}
         {!sim && <BottomPanel strengths={strengths}/>}
       </div>
-      {sim ? <SimulationDetails/> : <Inspector standards={standards} strengths={strengths}/>}
+      {sim ? <SeatingDetails/> : <Inspector standards={standards} strengths={strengths}/>}
     </div>
     <ContextMenu/>
     <ConfirmDialog/>
@@ -341,31 +319,39 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = [],
 }
 
 
-/** Start screen of the Simulation Mode page, shown over the live 3D campus. */
-function SimulationStart({schoolName, onStart, onOpenEditor}: {schoolName: string; onStart: (mode: 'explore' | 'build') => void; onOpenEditor?: () => void}) {
-  const d = useDesign(st => st.design)
-  const examRooms = d.rooms.filter(r => r.examAvailable && roomTypeCanHostExams(r.type))
-  const seats = examRooms.reduce((n, r) => n + roomCapacity(d, r), 0)
-  const benches = d.objects.filter(o => isSeatingBench(o.asset)).length
-  return <div className="sd-sim-start" role="dialog" aria-label="Simulation Mode">
-    <div className="sd-sim-card">
-      <span className="sd-sim-badge"><Gamepad2 size={14}/> Simulation Mode</span>
-      <h1>{schoolName || 'Your school'}</h1>
-      <p>Walk through your school in first person. Build classrooms, examination halls and auditoriums, and arrange benches, desks and chairs. Seat counts and bench positions go to Seat Allotment when you save.</p>
-      <div className="sd-sim-stats">
-        <span><b>{d.rooms.length}</b> rooms</span><span><b>{examRooms.length}</b> exam rooms</span><span><b>{benches}</b> benches and desks</span><span><b>{seats}</b> exam seats</span>
-      </div>
-      <div className="sd-sim-actions">
-        <button type="button" className="is-primary" onClick={() => onStart('build')}><Hammer size={17}/> Start simulation</button>
-        <button type="button" onClick={() => onStart('explore')}><Footprints size={16}/> Walk through only</button>
-      </div>
-      <div className="sd-sim-keys">
-        <span><kbd>W A S D</kbd> walk</span><span><kbd>Mouse</kbd> look</span><span><kbd>Shift</kbd> run fast</span><span><kbd>Space</kbd> jump</span>
-        <span><kbd>Left click</kbd> select</span><span><kbd>Hold left</kbd> drag</span><span><kbd>Right click</kbd> place</span><span><kbd>Del</kbd> delete</span>
-        <span><kbd>R</kbd> rotate</span><span><kbd>[ ]</kbd> resize</span><span><kbd>Ctrl+D</kbd> duplicate</span><span><kbd>Z</kbd> undo</span>
-        <span><kbd>E</kbd> furniture</span><span><kbd>1–9</kbd> hotbar</span><span><kbd>B</kbd> build / walk</span><span><kbd>Tab</kbd> menu</span>
-      </div>
-      {onOpenEditor && <button type="button" className="sd-sim-link" onClick={onOpenEditor}><Pencil size={13}/> Open the School Design editor instead</button>}
-    </div>
-  </div>
+/** One-line help for the seating page, depending on what the person is doing. */
+function SeatingHint() {
+  const benchEdit = useDesign(st => st.benchEdit)
+  const picked = useSeating(st => st.picked)
+  const session = useSeating(st => st.session)
+  if (!session) return <span>Choose an exam and its date on the left</span>
+  if (benchEdit) return <span className="is-hint">Drag benches to move · squares resize · blue knob rotates · Del deletes · R turns 90°</span>
+  if (picked) return <span className="is-hint">Click a green seat to seat the student, or another student to swap · Esc cancels</span>
+  return <span>Click a student to move them · right-drag turns the view · wheel zooms</span>
+}
+
+/**
+ * Writes the session's seating to Seat Allotment (as a draft). Runs after the room sync, so every room is linked
+ * and every bench has its number. Returns a sentence for the save message.
+ */
+async function saveSeating(schoolId: string): Promise<string> {
+  const st = useSeating.getState()
+  if (!st.data || !st.exam || !st.session) return ''
+  const d = useDesign.getState().design
+  const plan = cleanPlan(d, st.plan)
+  const schedules = st.data.schedules.filter(x => x.exam_name === st.exam && [x.exam_date, (x.start_time ?? '').slice(0, 5), (x.end_time ?? '').slice(0, 5)].join('|') === st.session)
+  if (!plan.length && !st.dirty) return ''
+  const rows = seatRows(d, plan, schedules)
+  if (typeof rows === 'string') return 'Seating not saved: ' + rows
+  // an empty plan still has to reach the server so cleared seats are removed: send the schedules with no rows
+  if (!rows.length) {
+    const {error} = await supabase.from('school_exam_seat_assignments').delete().eq('school_id', schoolId).in('exam_schedule_id', schedules.map(x => x.id))
+    if (error) return 'Seating not saved: ' + error.message
+    st.set({dirty: false}); return 'Seating cleared for this session.'
+  }
+  const {data, error} = await supabase.rpc('save_school_exam_seat_plan', {p_school_id: schoolId, p_seats: rows, p_duties: []})
+  if (error) return 'Seating not saved: ' + error.message + (/published/i.test(error.message) ? ' Open a revision in Academic → Seat Allotment first.' : '')
+  st.set({dirty: false})
+  void reloadSeatingData(schoolId, true)
+  return String(data ?? rows.length) + ' seat(s) saved to Seat Allotment as a draft. Assign invigilators, print slips and publish there.'
 }

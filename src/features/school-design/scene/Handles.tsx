@@ -1,6 +1,7 @@
 import {useMemo} from 'react'
 import type {ThreeEvent} from '@react-three/fiber'
 import {Plane, Vector3} from 'three'
+import {isSeatingBench} from '../assets'
 import {floorElevation, snapTo} from '../geometry'
 import {useDesign, type DragInfo} from '../store'
 import type {Selection} from '../types'
@@ -127,9 +128,10 @@ export function ResizeHandles() {
   const tool = useDesign(s => s.tool)
   const gizmo = useDesign(s => s.gizmo)
   const mode = useDesign(s => s.mode)
+  const benchEdit = useDesign(s => s.benchEdit)
   const view = useDesign(s => s.view)
   const box = useMemo(() => selectedBox(), [selection, design]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!box || tool !== 'select' || mode !== 'design' || (gizmo !== 'scale' && gizmo !== 'select')) return null
+  if (!box || tool !== 'select' || (mode !== 'design' && !(benchEdit && box.kind === 'object' && isSeatingBench(design.objects.find(o => o.id === selection[0]?.id)?.asset ?? ''))) || (gizmo !== 'scale' && gizmo !== 'select')) return null
   const size = Math.min(0.9, Math.max(0.16, Math.max(box.w, box.d) * 0.035))
   const pad = size * 0.8
   const t = box.rot * Math.PI / 180, cos = Math.cos(t), sin = Math.sin(t)

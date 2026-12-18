@@ -12,7 +12,7 @@ export const useCursorPoint = create<{x: number | null; z: number | null; set: (
 
 export function resetCamera() {
   const st = useDesign.getState()
-  st.set({preset: st.view === '2d' ? 'top' : 'perspective', presetNonce: Date.now(), walk: false})
+  st.set({preset: st.view === '2d' ? 'top' : 'perspective', presetNonce: Date.now()})
 }
 
 const VIEWS: {p: ViewPreset; label: string}[] = [
@@ -57,7 +57,6 @@ export function StatusBar() {
   const sel = s.selection.length === 1 ? s.selection[0] : null
   const ent = sel ? (sel.kind === 'building' ? s.design.buildings.find(x => x.id === sel.id) : sel.kind === 'room' ? s.design.rooms.find(x => x.id === sel.id) : s.design.objects.find(x => x.id === sel.id)) : null
   const size = ent ? ent.width.toFixed(2) + ' × ' + ent.depth.toFixed(2) + ('height' in ent && sel?.kind === 'object' ? ' × ' + (ent as {height: number}).height.toFixed(2) : '') + ' m' : ''
-  useEffect(() => { if (s.view === '2d' && s.walk) s.set({walk: false}) }, [s.view]) // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="sd-statusbar" role="toolbar" aria-label="Floor, grid and measurements">
     <label title="Floor (switching floors keeps everything)"><Layers size={13}/>
       <select value={s.level} onChange={e => s.set({level: Number(e.target.value), selection: []})} aria-label="Floor">

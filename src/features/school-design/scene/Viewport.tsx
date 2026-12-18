@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef} from 'react'
-import {Canvas, useFrame, useThree} from '@react-three/fiber'
+import {Canvas, useThree} from '@react-three/fiber'
 import {Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, PerspectiveCamera, Sky} from '@react-three/drei'
 import {MOUSE, Spherical, Vector3} from 'three'
 import type {OrbitControls as OrbitControlsImpl} from 'three-stdlib'
@@ -9,8 +9,7 @@ import {repeated} from '../textures'
 import {BuildingLayer} from './BuildingLayer'
 import {GroundBridge, Gizmo, WorkPlane, activeElevation} from './Interaction'
 import {ObjectsLayer, SelectionOutline, placedObjects} from './ObjectsLayer'
-import {SimulationLayer} from './SimulationLayer'
-import {Walkthrough} from './Walkthrough'
+import {SeatingLayer} from './SeatingLayer'
 import {LabelBridge} from './Labels'
 import {DragGuides, ResizeHandles} from './Handles'
 
@@ -100,22 +99,12 @@ function CameraRig() {
   </>
 }
 
-/** Soft ceiling-height light that follows the player, so classrooms are evenly lit without dozens of lights. */
-function PlayerLamp() {
-  const ref = useRef<import('three').PointLight>(null)
-  useFrame(({camera}) => { ref.current?.position.set(camera.position.x, camera.position.y + 1.3, camera.position.z) })
-  return <pointLight ref={ref} intensity={14} distance={14} decay={1.6} color="#FFF3E0"/>
-}
-
 function Lights() {
   const campus = useDesign(s => s.design.campus)
   const half = Math.max(campus.width, campus.depth) * 0.6
-  const walk = useDesign(s => s.walk)
   return <>
-    {/* first person spends most time indoors under a roof: brighter, warm fill stands in for the room's ceiling lights */}
-    <hemisphereLight args={walk ? ['#FFF8EE', '#B9AE9C', 1.05] : ['#EAF4FF', '#8C7B5E', 0.55]}/>
-    <ambientLight intensity={walk ? 0.38 : 0.15}/>
-    {walk && <PlayerLamp/>}
+    <hemisphereLight args={['#EAF4FF', '#8C7B5E', 0.55]}/>
+    <ambientLight intensity={0.15}/>
     <directionalLight position={[half * 0.6, half * 0.9, half * 0.45]} intensity={2.4} color="#FFF4E0" castShadow
       shadow-mapSize-width={4096} shadow-mapSize-height={4096} shadow-bias={-0.0003} shadow-normalBias={0.03} shadow-radius={3}
       shadow-camera-left={-half} shadow-camera-right={half} shadow-camera-top={half} shadow-camera-bottom={-half} shadow-camera-far={half * 4}/>
@@ -131,61 +120,48 @@ function Lights() {
 function Scene() {
   const design = useDesign(s => s.design)
   const level = useDesign(s => s.level)
-  const walk = useDesign(s => s.walk)
   const selection = useDesign(s => s.selection)
   const mode = useDesign(s => s.mode)
+  const benchEdit = useDesign(s => s.benchEdit)
   const grid = useDesign(s => s.grid)
   const view = useDesign(s => s.view)
   const cutaway = useDesign(s => s.cutaway)
   const visible = useMemo(() => placedObjects(design, o => {
     if (o.hidden) return false
     if (!o.buildingId) return true
-    if (walk) return true
     const l = levelOf(design, o)
-    if (level < 0) return mode === 'simulation'
+    if (level < 0) return mode === 'seating'
     // with walls cut away, ceiling fittings would float over the plan
     if ((cutaway || view === '2d') && o.y >= 2.2) return false
     return l === level
-  }), [design, level, walk, mode, cutaway, view])
+  }), [design, level, mode, cutaway, view])
   const selected = useMemo(() => {
     const ids = new Set(selection.filter(s => s.kind === 'object').map(s => s.id))
     return visible.filter(p => ids.has(p.o.id))
   }, [visible, selection])
-  const start = useMemo(() => {
-    const sel = selection[0]
-    const room = sel?.kind === 'room' ? design.rooms.find(r => r.id === sel.id) : undefined
-    if (room) {
-      const lvl = levelOf(design, room)
-      const off = {north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0]}[room.doorSide]
-      return {x: room.x + off[0] * (room.width / 2 - 0.8), z: room.z + off[1] * (room.depth / 2 - 0.8), level: lvl}
-    }
-    const gate = design.objects.find(o => o.asset === 'gate')
-    if (gate) return {x: gate.x, z: gate.z + 3, level: 0}
-    return {x: 0, z: design.campus.depth / 2 - 4, level: 0}
-  }, [walk]) // eslint-disable-line react-hooks/exhaustive-deps
   const elevation = activeElevation(level)
   return <>
     <Sky distance={4500} sunPosition={[80, 60, 40]} turbidity={6} rayleigh={1.2} mieCoefficient={0.004}/>
     <fog attach="fog" args={['#DCE6EE', 260, 900]}/>
     <Lights/>
     <Ground/>
-    {!walk && <Grid position={[0, elevation + (level < 0 ? 0.005 : 0.03), 0]} args={[10, 10]} cellSize={grid} cellThickness={0.5} cellColor="#9FB0A8"
-      sectionSize={5} sectionThickness={1} sectionColor={view === '2d' ? '#D97706' : '#7C8C84'} fadeDistance={view === '2d' ? 2000 : 220} fadeStrength={1.2} infiniteGrid followCamera={false}/>}
-    <BuildingLayer walk={walk}/>
+    <Grid position={[0, elevation + (level < 0 ? 0.005 : 0.03), 0]} args={[10, 10]} cellSize={grid} cellThickness={0.5} cellColor="#9FB0A8"
+      sectionSize={5} sectionThickness={1} sectionColor={view === '2d' ? '#D97706' : '#7C8C84'} fadeDistance={view === '2d' ? 2000 : 220} fadeStrength={1.2} infiniteGrid followCamera={false}/>
+    <BuildingLayer/>
     <ObjectsLayer items={visible}/>
     <SelectionOutline items={selected}/>
-    {mode === 'simulation' && <SimulationLayer/>}
-    {!walk && mode === 'design' && <><WorkPlane/><Gizmo/><ResizeHandles/><DragGuides/></>}
-    {walk ? <Walkthrough start={start}/> : <CameraRig/>}
+    {mode === 'seating' && <SeatingLayer/>}
+    {mode === 'design' && <><WorkPlane/><Gizmo/><ResizeHandles/><DragGuides/></>}
+    {mode === 'seating' && benchEdit && <><WorkPlane/><ResizeHandles/><DragGuides/></>}
+    <CameraRig/>
     <GroundBridge/>
     <LabelBridge/>
   </>
 }
 
 export default function Viewport() {
-  const walk = useDesign(s => s.walk)
   const set = useDesign(s => s.set)
-  return <Canvas shadows dpr={[1, 1.75]} frameloop={walk ? 'always' : 'demand'} gl={{antialias: true, preserveDrawingBuffer: true}}
+  return <Canvas shadows dpr={[1, 1.75]} frameloop="demand" gl={{antialias: true, preserveDrawingBuffer: true}}
     onPointerMissed={e => { const st = useDesign.getState(); if (e.button === 0 && st.tool === 'select' && !st.dragging && !(e.ctrlKey || e.shiftKey || e.metaKey)) set({selection: [], menu: null}) }}
     onContextMenu={e => e.preventDefault()}>
     <Scene/>

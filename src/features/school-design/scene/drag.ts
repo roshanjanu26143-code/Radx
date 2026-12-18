@@ -1,5 +1,6 @@
 import type {ThreeEvent} from '@react-three/fiber'
 import {duplicateObjects, moveEntity} from '../actions'
+import {isSeatingBench} from '../assets'
 import {floorElevation, snapTo} from '../geometry'
 import {smartPlace} from '../snapping'
 import {useDesign} from '../store'
@@ -35,10 +36,11 @@ export function focusEntity(s: Selection) {
 export function pressEntity(sel: Selection, e: ThreeEvent<PointerEvent | MouseEvent>) {
   const st = useDesign.getState()
   const ne = e.nativeEvent as PointerEvent
-  if (ne.button !== 0 || st.tool !== 'select' || st.walk) return
+  if (ne.button !== 0 || st.tool !== 'select') return
   if (handleHover || gizmoHovered()) return
   e.stopPropagation()
-  if (st.mode !== 'design') { st.select(sel); return }
+  // exam seating page: only benches move, and only while bench editing is on
+  if (st.mode !== 'design' && !(st.benchEdit && sel.kind === 'object' && isSeatingBench(st.design.objects.find(o => o.id === sel.id)?.asset ?? ''))) { st.select(sel); return }
   const key = sel.kind + ':' + sel.id, now = performance.now()
   if (lastPress.key === key && now - lastPress.t < 380) { lastPress = {key: '', t: 0}; focusEntity(sel); return }
   lastPress = {key, t: now}

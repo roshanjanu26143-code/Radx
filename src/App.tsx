@@ -13,7 +13,7 @@ import {
   ChevronRight, CircleHelp, ClipboardCheck, CreditCard, FileText, GraduationCap,
   LayoutDashboard, Library, LogOut, Menu, MessageSquareText, Search, Settings, Sun, Moon,
   ShieldCheck, Sparkles, Users, Wallet, X, Mail, LockKeyhole, Building2,
-  Eye, EyeOff, BadgeCheck, CircleAlert, Gamepad2,
+  Eye, EyeOff, BadgeCheck, CircleAlert, Armchair,
 } from 'lucide-react'
 import DepthHero from './features/depth3d/DepthHero'
 
@@ -45,7 +45,7 @@ const schoolNavigation: NavItem[] = [
  {label:'AI',icon:Sparkles,children:['AI Assistant']},
  {label:'Connectors',icon:Activity,children:['WhatsApp','SMS','OpenCV','GPS - Bus']},
  {label:'Settings',icon:Settings,children:['School Profile','Common Setup','Users & Passwords','Roles & Permissions','Data & Storage','Current Plan & Subscription','Audit Log','Notifications','QR Attendance Passwords','AI Assistant Settings']},
- {label:'Simulation Mode',icon:Gamepad2,children:['Simulation Mode','School Design']},
+ {label:'School Plan',icon:Armchair,children:['3D Exam Seating','School Design']},
 ]
 const DEFAULT_HIGHER_SECONDARY_GROUPS=['BIO-MAT','COMPUTER SCIENCE','COMMERCE','PURE SCIENCE','BUSINESS MATHS']
 type StandardRow={name:string;sections:string[];groups?:string[];groupSections?:Record<string,string[]>;sectionRooms?:Record<string,string>}
@@ -60,7 +60,7 @@ const rolePageDefaults:Record<string,string[]> = {
 }
 const pageDisplayName=(page:string)=>({'Timetable':'Timetable','Exam Schedules':'Exam Schedule','Attendance Reports':'Attendance Reports','Performance':'Student Performance','Standards':'Standards','AI Assistant Settings':'AI Assistant'} as Record<string,string>)[page]||page
 /** Groups only the school Admin sees; they are never offered as role pages. */
-const ADMIN_ONLY_GROUPS=['Settings','Simulation Mode']
+const ADMIN_ONLY_GROUPS=['Settings','School Plan']
 const rolePageOptions = schoolNavigation.filter(group=>!ADMIN_ONLY_GROUPS.includes(group.label)).flatMap(group=>group.children
  .map(child=>({parent:group.label,child,label:pageDisplayName(child)})))
 const readNavigationFromUrl=()=>{const params=new URLSearchParams(window.location.search);const requestedParent=params.get('tab')||'Overview';const group=schoolNavigation.find(item=>item.label===requestedParent)||schoolNavigation[0];const requestedChild=params.get('page')||group.children[0];const requestedView=params.get('view')||'Academic';const views=['Academic','Finance','Transportation','Attendance report'];return {parent:group.label,child:group.children.includes(requestedChild)?requestedChild:group.children[0],view:views.includes(requestedView)?requestedView:'Academic'}}
@@ -323,8 +323,8 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
    </StandardsRegister>
   </section>
   if(activeParent==='Peoples'&&activeChild==='Teacher Allotment')return <TeacherClassAllotment schoolId={schoolId} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name,range:p.details.teaching_range||''}))} standards={standards}/>
-  if(activeParent==='Simulation Mode'&&activeChild==='School Design')return userRole==='Admin'?<SchoolDesign key="editor" schoolId={schoolId} schoolName={schoolName} standards={standards.map(row=>({name:row.name,sections:row.sections||[]}))}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can design the school.</p></section>
-  if(activeParent==='Simulation Mode'&&activeChild==='Simulation Mode')return userRole==='Admin'?<SchoolDesign key="simulation" simulationPage schoolId={schoolId} schoolName={schoolName} onOpenEditor={()=>navigateTo('Simulation Mode','School Design')}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can use Simulation Mode.</p></section>
+  if(activeParent==='School Plan'&&activeChild==='School Design')return userRole==='Admin'?<SchoolDesign key="editor" schoolId={schoolId} onOpenEditor={()=>navigateTo('School Plan','3D Exam Seating')} schoolName={schoolName} standards={standards.map(row=>({name:row.name,sections:row.sections||[]}))}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can design the school.</p></section>
+  if(activeParent==='School Plan'&&activeChild==='3D Exam Seating')return userRole==='Admin'?<SchoolDesign key="seating" seatingPage schoolId={schoolId} schoolName={schoolName} onOpenEditor={()=>navigateTo('School Plan','School Design')}/>:<section className="workspace-panel"><h2>Access restricted</h2><p>Only the school Admin can set up exam seating.</p></section>
   if(activeParent==='Academic'&&['Subjects','Timetable'].includes(activeChild))return <AcademicPlanning schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} standards={standards} teachers={peopleRecords.filter(p=>p.type==='Teacher').map(p=>({id:p.id,name:p.name,range:p.details.teaching_range||'',subject:p.details.experience_subject||''}))} page={activeChild} userRole={userRole} allowedPages={allowedPages} notify={notify}/>
   if(activeParent==='Peoples'&&activeChild==='Attendance')return <MobileQRAttendance schoolId={schoolId} standards={standards} people={peopleRecords} notify={notify} userRole={userRole} teacherPersonId={teacherPersonId}/>
    if(activeParent==='Academic'&&activeChild==='Attendance Reports')return <AttendanceReports schoolId={schoolId} userRole={userRole}/>
