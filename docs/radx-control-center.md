@@ -1,0 +1,82 @@
+# RADX Control Center
+
+RADX Control Center is the platform-owner admin app for Acadamix. It is a separate Vite + React app in `apps/control-center`, deployed as its own Vercel project (for example `radx-control.vercel.app`), and it uses the **same** Supabase project as Acadamix. It does not copy school data: every screen reads the live Acadamix tables through protected server functions.
+
+The separate URL is **not** the security boundary. Every request is authorised on the server.
+
+## How access works
+
+```
+Browser (anon/publishable key only)
+  └─ POST /functions/v1/platform-admin  { action, params }   Authorization: Bearer <admin JWT>
+       ├─ validates the JWT, platform_gate(): active admin, MFA (aal2), IP allowlist, max session age, role permission
+       ├─ per-admin rate limit, request log (platform_api_requests)
+       └─ calls cc_* SQL functions WITH THE ADMIN'S JWT + x-radx-gateway secret
+            └─ private.platform_require(permission) re-checks everything in SQL (gateway header, admin, aal2, password, permission)
+```
+
+* Admin accounts live in `platform_admins`. Triggers make it impossible for one auth user to be both a school account and a platform admin.
+* No public sign-up. The first Super Owner is created with a one-time bootstrap code at `/setup` (only works while no active Super Owner exists). After that, only the Super Owner adds admins (Platform Settings › Administrators); a temporary password is shown once.
+* MFA (TOTP authenticator) is mandatory. Password change is forced at first sign-in. Login lockout after repeated failures, idle timeout, maximum session length, sign-out everywhere, optional IP allowlist.
+* The service-role key is used only inside Edge Functions. The browser bundle contains only the Supabase URL and publishable key.
+* Every write records a reason in the hash-chained, append-only `platform_audit_logs` (update/delete blocked by triggers). "Verify audit integrity" re-computes the chain.
+* Reading school personal data (people lists, database explorer rows, AI conversations) needs its own permission and a reason, is masked/redacted where possible, and is audited.
+
+### Roles
+
+Super Owner, Platform Administrator, Technical Administrator, Billing Administrator, Support Administrator, Security Administrator, Read-only Analyst. Default permissions are in `platform_role_permissions` and can be edited by the Super Owner (Platform Settings › Roles & permissions). `admins.manage` is reserved for the Super Owner.
+
+## Database objects
+
+Migrations (apply in order):
+
+1. `20261218090000_radx_control_center_core.sql` – roles, permissions, admins, settings, bootstrap codes, audit chain, login attempts, API request log, rate limits, security events/scans, account-separation triggers, gateway secrets in Vault, gate/login helpers.
+2. `20261218090100_radx_control_center_events.sql` – school `account_status` + suspension (restrictive RLS on school tables, `get_platform_notice()`), `platform_events` (idempotency keys), notifications (+ realtime), requests (links existing registration/subscription requests, no copies), usage rollups, limits, payments + webhook events, email templates/logs, integrations registry, service health, dependency scans, school locations, collectors and pg_cron jobs.
+3. `20261218090200_radx_control_center_rpcs.sql` – the `cc_*` functions used by the app (only executable by `authenticated`, and only useful through the gateway).
+
+pg_cron jobs: `radx-platform-collector` (every minute: events from AI usage, uploads, new users, SMS; scheduled alerts; event → notification with retries; daily usage rollup), `radx-platform-retention` (daily), `radx-platform-health` (every 10 minutes, calls the Edge Function), `radx-platform-email-dispatch` (every 2 minutes, only when emails are queued).
+
+Tests: `supabase/tests/control-center/run.sh` against a throwaway local Postgres (applies the migrations twice to prove they are idempotent, then ~45 checks).
+
+## Edge Functions
+
+| Function | JWT verification | Purpose |
+|---|---|---|
+| `platform-admin` | off (own auth) | The only API of the Control Center. Login, MFA flows, every page, admin management, health checks, dependency scan, geocoding, email dispatch. |
+| `platform-payments-webhook` | off (signature) | Razorpay webhook. Verifies the HMAC signature, stores the event once (idempotent), updates `platform_payments`, emits `payment.succeeded` / `payment.failed`. Payments are never marked paid from the browser. |
+
+## Missing external dependencies (integration-ready, nothing is faked)
+
+| Feature | Needs (Supabase Edge Function secrets) | Without it |
+|---|---|---|
+| Email delivery | `RESEND_API_KEY`, `RADX_EMAIL_FROM` | Emails stay queued and show "not configured". |
+| Payments | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` + webhook URL `…/functions/v1/platform-payments-webhook` in Razorpay | No payments or revenue are shown (plan prices are also not set yet). |
+| Deployment status | `VERCEL_API_TOKEN` (optional `VERCEL_TEAM_ID`) | Frontends are checked by HTTP only. |
+| Backups list | `SUPABASE_MANAGEMENT_TOKEN` | Database page says backups need this token. |
+| Allowed origins | `RADX_CONTROL_URL` / `RADX_CONTROL_ORIGINS` | Defaults to `https://radx-control.vercel.app` and localhost:5174. |
+
+Dependency advisories use OSV.dev and maps use OpenStreetMap (no keys). WhatsApp per-school credentials remain in the WhatsApp module (Control Center shows status only, never secrets).
+
+## Acadamix changes
+
+* Settings › **RADX Support**: the school Admin can send requests to RADX and read replies (`submit_platform_request`, `list_my_platform_requests`, `add_platform_request_message`).
+* A banner shows RADX maintenance notices and a suspended-school notice (`get_platform_notice`). Suspension blocks school data through RLS but deletes nothing.
+
+## Go-live checklist
+
+1. Apply the three migrations to the Supabase project.
+2. Deploy `platform-admin` and `platform-payments-webhook` with JWT verification off.
+3. Supabase Auth: make sure TOTP MFA is enabled.
+4. Create a Vercel project with Root Directory `apps/control-center`, env `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; set `RADX_CONTROL_URL` secret to its URL if it is not `https://radx-control.vercel.app`.
+5. Create a one-time bootstrap code (stored hashed):
+   `insert into public.platform_bootstrap_codes(code_hash, expires_at) values (encode(extensions.digest('<code>','sha256'),'hex'), now() + interval '72 hours');`
+   Open `/setup`, use a **new** email that is not a school account, then enroll MFA.
+6. Add the external secrets above when the accounts are ready.
+
+## Local development
+
+```
+cd apps/control-center
+cp .env.example .env.local   # fill VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY
+npm install && npm run dev   # http://localhost:5174
+```

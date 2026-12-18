@@ -329,6 +329,7 @@ body,.app-shell{background:var(--ax-bg);color:var(--ax-text)}
 .inline-notice>button{border:0;background:transparent;color:inherit;opacity:.7;padding:2px;cursor:pointer}
 .notice-success{background:var(--ax-surface-soft);border-color:var(--ax-border);color:var(--ax-success)}
 .notice-warning{background:color-mix(in srgb,var(--ax-warning) 13%,transparent);border-color:color-mix(in srgb,var(--ax-warning) 40%,transparent);color:var(--ax-warning)}
+.notice-error{background:color-mix(in srgb,var(--ax-danger) 12%,transparent);border-color:color-mix(in srgb,var(--ax-danger) 40%,transparent);color:var(--ax-danger)}
 .notice-empty{font-size:11px;color:var(--ax-muted);margin:0}
 .notice-empty button{border:0;background:none;color:var(--ax-text);font-weight:750;cursor:pointer}
 .notice-demo-row{display:flex;align-items:center;justify-content:space-between;gap:16px}

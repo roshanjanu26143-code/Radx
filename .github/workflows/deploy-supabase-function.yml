@@ -11,6 +11,8 @@ on:
         type: choice
         options:
           - acadamix-ai
+          - platform-admin
+          - platform-payments-webhook
 
 permissions:
   contents: read
@@ -43,7 +45,7 @@ jobs:
         run: |
           case "${{ inputs.function }}" in
             # These functions verify the caller's JWT themselves.
-            acadamix-ai) FLAGS="--no-verify-jwt" ;;
+            acadamix-ai|platform-admin|platform-payments-webhook) FLAGS="--no-verify-jwt" ;;
             *) FLAGS="" ;;
           esac
           supabase functions deploy "${{ inputs.function }}" --project-ref "$PROJECT_REF" $FLAGS
