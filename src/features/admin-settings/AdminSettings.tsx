@@ -9,11 +9,12 @@ import RolesPermissions from './RolesPermissions'
 import DataStorage from './DataStorage'
 import PlanSubscription from './PlanSubscription'
 import AuditLog from './AuditLog'
+import RadxSupport from './RadxSupport'
 import './AdminSettings.css'
 
 const AiSettings = lazy(() => import('../ai-assistant/AiSettings'))
 
-export const SETTINGS_SECTIONS = ['School Profile', 'Common Setup', 'Users & Passwords', 'Roles & Permissions', 'Data & Storage', 'Current Plan & Subscription', 'Audit Log', 'Notifications', 'QR Attendance Passwords', 'AI Assistant Settings'] as const
+export const SETTINGS_SECTIONS = ['School Profile', 'Common Setup', 'Users & Passwords', 'Roles & Permissions', 'Data & Storage', 'Current Plan & Subscription', 'Audit Log', 'Notifications', 'QR Attendance Passwords', 'AI Assistant Settings', 'RADX Support'] as const
 export type SettingsSection = typeof SETTINGS_SECTIONS[number]
 
 export type NoticeTone = 'success' | 'warning' | 'error' | 'info'
@@ -30,6 +31,7 @@ const SECTION_INTRO: Record<string, { eyebrow: string; text: string }> = {
   'Audit Log': { eyebrow: 'SECURITY & COMPLIANCE', text: 'Append-only record of administrative activity.' },
   'Notifications': { eyebrow: 'NOTIFICATIONS', text: 'Notification preferences for this school.' },
   'QR Attendance Passwords': { eyebrow: 'ATTENDANCE SECURITY', text: 'Teacher QR attendance passwords.' },
+  'RADX Support': { eyebrow: 'RADX SUPPORT', text: 'Send requests to the RADX platform team and follow their replies.' },
   'AI Assistant Settings': { eyebrow: 'AI ASSISTANT', text: 'Set up Acadamix AI for this school: access, capabilities, documents, usage and health.' },
 }
 
@@ -106,6 +108,7 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
   else if (section === 'Data & Storage') body = <DataStorage {...shared} onNavigate={onNavigate} />
   else if (section === 'Current Plan & Subscription') body = <PlanSubscription {...shared} />
   else if (section === 'Audit Log') body = <AuditLog {...shared} />
+  else if (section === 'RADX Support') body = <RadxSupport {...shared} />
   else if (section === 'AI Assistant Settings') body = <Suspense fallback={<div className="ax-card ax-skeleton">Loading AI settings…</div>}><AiSettings schoolId={schoolId} schoolName={tenant?.school_name || schoolName} pushNotice={pushNotice} onOpenAssistant={() => onOpenAssistant?.()} /></Suspense>
   else body = children
 
