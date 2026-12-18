@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react'
-import {Check, Clipboard, Copy, Crosshair, Eye, EyeOff, Footprints, History, LayoutTemplate, Lock, RotateCw, Trash2, Unlock, X} from 'lucide-react'
+import {Check, Clipboard, Copy, Crosshair, Eye, EyeOff, History, LayoutTemplate, Lock, RotateCw, Trash2, Unlock, X} from 'lucide-react'
 import {addFloor, duplicateBuilding, duplicateObjects, duplicateRoom, furnishRoom, placeAsset} from '../actions'
 import {deleteSelection} from './commands'
 import {floorElevation, levelOf} from '../geometry'
@@ -10,6 +10,7 @@ import type {SchoolDesign} from '../types'
 export function ContextMenu() {
   const menu = useDesign(s => s.menu)
   const design = useDesign(s => s.design)
+  const mode = useDesign(s => s.mode)
   const {set, change, select, notify, focusOn} = useDesign.getState()
   useEffect(() => {
     if (!menu) return
@@ -18,7 +19,7 @@ export function ContextMenu() {
     window.addEventListener('keydown', close)
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', close) }
   }, [menu, set])
-  if (!menu) return null
+  if (!menu || mode !== 'design') return null
   const t = menu.target
   const level = Math.max(0, useDesign.getState().level)
   const items: {label: string; icon: typeof Copy; run: () => void; danger?: boolean}[] = []
@@ -39,7 +40,6 @@ export function ContextMenu() {
     if (r) items.push(
       {label: 'Furnish as classroom', icon: LayoutTemplate, run: () => { if (design.objects.some(o => o.roomId === r.id) && !window.confirm('Replace the furniture in this room?')) return; change(d => furnishRoom(d, r.id, 'bench2')) }},
       {label: 'Duplicate room', icon: Copy, run: () => { let res: ReturnType<typeof duplicateRoom> = ''; change(d => { res = duplicateRoom(d, r.id, levelOf(design, r)) }); if (typeof res !== 'string') select(res) }},
-      {label: 'Walk in', icon: Footprints, run: () => set({walk: true, level: levelOf(design, r)})},
       {label: 'Focus', icon: Crosshair, run: () => focusOn(r.x, r.z, floorElevation(design.buildings.find(b => b.id === r.buildingId), r.floorId), Math.max(r.width, r.depth))},
       {label: 'Delete room', icon: Trash2, danger: true, run: () => deleteSelection([t])},
     )
@@ -63,10 +63,7 @@ const ONBOARD_KEY = 'acadamix-school-design-onboarding'
 export function Onboarding({onSave}: {onSave: () => void}) {
   const design = useDesign(s => s.design)
   const lastSavedAt = useDesign(s => s.lastSavedAt)
-  const mode = useDesign(s => s.mode)
   const [hidden, setHidden] = useState(() => localStorage.getItem(ONBOARD_KEY) === 'done')
-  const [simSeen, setSimSeen] = useState(() => localStorage.getItem(ONBOARD_KEY + '-sim') === '1')
-  useEffect(() => { if (mode === 'simulation' && !simSeen) { localStorage.setItem(ONBOARD_KEY + '-sim', '1'); setSimSeen(true) } }, [mode, simSeen])
   const {set, change, notify, select} = useDesign.getState()
   const firstBuilding = design.buildings[0]
   const firstRoom = design.rooms.find(r => r.type === 'classroom') ?? design.rooms[0]
@@ -78,7 +75,6 @@ export function Onboarding({onSave}: {onSave: () => void}) {
     {label: 'Add furniture', done: design.objects.some(o => o.roomId), hint: 'Furnish a classroom or drag benches in.', run: () => { if (!firstRoom) { notify('Draw a room first.'); return } change(d => furnishRoom(d, firstRoom.id, 'bench2')); select({kind: 'room', id: firstRoom.id}) }},
     {label: 'Assign standards & sections', done: design.rooms.some(r => r.standard), hint: 'Select a classroom and choose its standard.', run: () => { if (firstRoom) { select({kind: 'room', id: firstRoom.id}); set({level: levelOf(design, firstRoom)}) } }},
     {label: 'Save design', done: !!lastSavedAt, hint: 'Saving also links rooms to Seat Allotment.', run: onSave},
-    {label: 'Open simulation', done: simSeen, hint: 'See saved exam seating in 3D.', run: () => set({mode: 'simulation', level: -1, selection: []})},
   ]
   const doneCount = steps.filter(s => s.done).length
   if (hidden) return null

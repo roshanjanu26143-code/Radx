@@ -178,7 +178,7 @@ export default function SeatAllotment({schoolId, academicYear, notify}: {schoolI
   const generate = async () => {
     if (locked) { notify('Seating for ' + examName + ' is published. Open a revision first.'); return }
     if (!examName || !selectedStandards.length) { notify('Select an exam and at least one standard.'); return }
-    if (!usableRooms.length) { notify('No exam room has benches yet. Place benches in Simulation Mode → School Design and save.'); return }
+    if (!usableRooms.length) { notify('No exam room has benches yet. Set up benches in School Plan → 3D Exam Seating and save.'); return }
     if (teacherAssignments.length && !eligibleTeachers.length) { notify('No teachers are allotted to the selected standards. Complete Teacher Allotment first.'); return }
     if (sessions.some(s => s.exams.some(e => !e.start_time || !e.end_time))) { notify('Every selected standard exam must have a start and end time before seat allotment.'); return }
     const threshold = Math.max(0, Math.min(100, Number(minAttendance) || 0))

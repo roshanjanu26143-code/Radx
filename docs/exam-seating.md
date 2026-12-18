@@ -18,7 +18,16 @@ The school designs the classroom; the seating engine reads that design. Nothing 
    - While published, `save_school_exam_seat_plan` and direct writes (trigger) are refused. `open_school_exam_seat_revision` (exam managers, reason required, audited) unlocks changes; the published snapshot stays until the next publish.
    - Published exams are displayed and printed from the snapshot, and School Design changes since then are listed.
 
+## 3D Exam Seating page (School Plan → 3D Exam Seating)
+The same School Design in 3D, set up for one exam session at a time (`src/features/school-design/seating.ts`, `ui/SeatingPanel.tsx`, `scene/SeatingLayer.tsx`). It replaced the old first-person Simulation Mode game.
+1. **Dataset**: pick an exam and its date/time. The papers of that slot come from `school_exam_schedules`; their students are the enrolled students whose standard (`joining_standard`, else `standard`) and section match.
+2. **Rooms**: tick the classrooms / halls used for the session.
+3. **Benches**: *Auto* replaces the benches of the ticked rooms with an even grid facing the board (a blackboard is added on the north wall when the room has none), either just enough seats for the session or every ticked room full. With shared benches, "just enough" lays out at least one bench per student of the largest group so the mixing rule can hold. *Manual* adds benches by clicking in the room, drags / resizes / rotates them, Del deletes, R turns 90°.
+4. **Students**: *Auto* runs the Seat Allotment engine on the ticked rooms. *Manual*: pick a student (list or 3D) and click a free (green) seat; clicking another student swaps. Students are coloured by paper.
+5. **Save** stores the design, syncs rooms to `school_exam_rooms` and writes the session's seats with `save_school_exam_seat_plan` as a draft. Invigilators, slips and publishing stay in Academic → Seat Allotment.
+
 ## Tests
-- `npm run test:seating`: engine, model, print planning and the School Design round trip (22 tests).
+- `npm run test:seating`: engine, model, print planning and the School Design round trip (30 tests, including the 3D Exam Seating logic).
 - `supabase/tests/exam-seating/run.sh`: SQL suite on scratch Postgres 16 (22 checks).
 - `tests/harness/seating.html` (via `npx vite`): the page against an in-memory database built from three School Design rooms.
+- `tests/harness/school-plan.html` (via `npx vite`, `?editor` for the School Design editor): the 3D Exam Seating page against an in-memory database with empty classrooms.

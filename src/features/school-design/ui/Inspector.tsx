@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Copy, Crosshair, Eye, EyeOff, Footprints, Lock, Unlock, Group, LayoutTemplate, Plus, RotateCw, Rows3, Trash2, Ungroup, Wand2} from 'lucide-react'
+import {AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Copy, Crosshair, Eye, EyeOff, Lock, Unlock, Group, LayoutTemplate, Plus, RotateCw, Rows3, Trash2, Ungroup, Wand2} from 'lucide-react'
 import {addFloor, alignObjects, applyTemplate, arrangeRows, autoBenches, deleteEntities, duplicateBuilding, duplicateFloor, duplicateObjects, duplicateRoom, furnishRoom, removeTopFloor, rotateBuilding90, saveTemplate, updateTemplateFromRoom} from '../actions'
 import {assetOf, isSeatingBench} from '../assets'
 import {benchCapacity, benchNumbersFor, roomCapacity, roomBenchesOf} from '../examSync'
@@ -199,7 +199,6 @@ function RoomInspector({r, standards, strengths}: {r: Room; standards: StandardO
     </Section>
     <div className="sd-actions sd-actions-main">
       <button type="button" onClick={() => { set({level: lvl}); focusOn(r.x, r.z, floorElevation(b, r.floorId), Math.max(r.width, r.depth)) }}><Crosshair size={13}/> Focus</button>
-      <button type="button" onClick={() => { set({level: lvl, walk: true}) }}><Footprints size={13}/> Walk in</button>
       <button type="button" onClick={() => { let res: ReturnType<typeof duplicateRoom> = ''; change(d => { res = duplicateRoom(d, r.id, lvl) }); if (typeof res === 'string') notify(res); else select(res) }}><Copy size={13}/> Duplicate</button>
       <button type="button" className="is-danger" onClick={() => deleteSelection([{kind: 'room', id: r.id}])}><Trash2 size={13}/> Delete</button>
     </div>

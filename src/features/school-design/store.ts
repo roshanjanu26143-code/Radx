@@ -5,7 +5,7 @@ import type {DesignObject, GizmoMode, SchoolDesign, Selection, Tool, ViewPreset}
 const HISTORY_LIMIT = 80
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'local' | 'error'
-export type AppMode = 'design' | 'simulation'
+export type AppMode = 'design' | 'seating'
 
 /** Live feedback while dragging: guide lines, measurement labels and collisions (world metres). */
 export interface DragInfo {
@@ -33,7 +33,6 @@ interface DesignState {
   view: '3d' | '2d'
   preset: ViewPreset
   presetNonce: number
-  walk: boolean
   gizmo: GizmoMode
   snap: boolean
   grid: number
@@ -41,6 +40,8 @@ interface DesignState {
   cutaway: boolean
   labels: boolean
   mode: AppMode
+  /** exam seating page: benches can be added, moved and deleted */
+  benchEdit: boolean
   clipboard: DesignObject[]
   toast: string
   menu: ContextMenuState | null
@@ -83,7 +84,6 @@ export const useDesign = create<DesignState>((set, get) => ({
   view: '3d',
   preset: 'perspective',
   presetNonce: 0,
-  walk: false,
   gizmo: 'select',
   snap: true,
   grid: 0.5,
@@ -91,6 +91,7 @@ export const useDesign = create<DesignState>((set, get) => ({
   cutaway: true,
   labels: true,
   mode: 'design',
+  benchEdit: false,
   clipboard: [],
   toast: '',
   menu: null,

@@ -6,6 +6,8 @@ import {diffLayouts, parseRoom, roomSeatCapacity, seatCode, seatsInFillOrder, to
 import {planChartPages} from '../src/features/exam-seating/printLayout'
 import {benchLayout, benchNumbersFor, roomCapacity, roomFront, roomMeta} from '../src/features/school-design/examSync'
 import {furnishClassroom, makeBuilding, makeObject, makeRoom, newDesign} from '../src/features/school-design/defaults'
+import {autoBenches, autoSeat, seatsNeeded, benchGridFacing, cleanPlan, planFromSaved, placeStudent, seatRows, seatSpots, sessionCohorts, sessionKey, usableSeats} from '../src/features/school-design/seating'
+import type {ExamData, ExamSchedule, StudentInfo} from '../src/features/school-design/examSync'
 
 let passed = 0
 const test = (name: string, fn: () => void) => { try { fn(); passed++; console.log('PASS', name) } catch (e) { console.error('FAIL', name); throw e } }
@@ -196,5 +198,82 @@ test('front of the room follows the board position', () => {
   design.objects.push(makeObject('whiteboard', r2.x + 3.9, r2.z, {roomId: r2.id, rotation: 90}))
   assert.equal(roomFront(design, r2), 'east')
 })
+
+// ---------- 3D Exam Seating page: auto benches, auto / manual seating, save round-trip ----------
+{
+  const d = newDesign()
+  const b = makeBuilding(d, 0, 0, 40, 14, 1); d.buildings.push(b)
+  const hall = makeRoom(d, b, b.floors[0].id, '101', 'classroom', -8, 0, 10, 9); d.rooms.push(hall)
+  const side = makeRoom(d, b, b.floors[0].id, '102', 'classroom', 6, 0, 8, 7); d.rooms.push(side)
+  const inside = (r: typeof hall, x: number, z: number) => Math.abs(x - r.x) <= r.width / 2 && Math.abs(z - r.z) <= r.depth / 2
+  const mk = (id: string, std: string, sec: string, n: number): StudentInfo[] => Array.from({length: n}, (_, i) => ({person_id: id + (i + 1), full_name: id + ' ' + (i + 1), roll: String(i + 1), standard: std, section: sec}))
+  const schedules: ExamSchedule[] = [
+    {id: 'p9', academic_year: '2026-27', exam_name: 'Term 1', standard_name: 'Std 9', section_name: 'A', subject_name: 'Maths', exam_date: '2027-01-10', start_time: '09:30:00', end_time: '12:30:00'},
+    {id: 'p10', academic_year: '2026-27', exam_name: 'Term 1', standard_name: '10', section_name: 'A', subject_name: 'Science', exam_date: '2027-01-10', start_time: '09:30:00', end_time: '12:30:00'},
+  ]
+  const studentsList = [...mk('n', '9', 'A', 23), ...mk('t', 'Std 10', 'a', 20)]
+  const data: ExamData = {schedules, seats: [], students: new Map(studentsList.map(s => [s.person_id, s])), examRooms: new Map()}
+  const session = sessionKey(schedules[0])
+
+  test('session dataset matches students to papers by standard and section', () => {
+    const cohorts = sessionCohorts(data, 'Term 1', session)
+    assert.deepEqual(cohorts.map(c => c.students.length), [23, 20])
+  })
+  test('auto bench grid faces the room front and stays inside the room', () => {
+    for (const [front, rot] of [['north', 0], ['south', 180], ['east', 270], ['west', 90]] as const) {
+      const g = benchGridFacing(hall, front, 'bench2', 'exam')
+      assert.ok(g.length > 4, front)
+      assert.ok(g.every(o => o.rotation === rot && inside(hall, o.x, o.z) && o.roomId === hall.id), front)
+    }
+  })
+  test('auto benches: just enough seats for the session, board added, room opened for exams', () => {
+    const need = seatsNeeded(sessionCohorts(data, 'Term 1', session), 'standard', 2)
+    assert.equal(need, 46) // 23 Std 9 students need a bench each to keep standards apart
+    assert.equal(seatsNeeded(sessionCohorts(data, 'Term 1', session), 'none', 2), 43)
+    const res = autoBenches(d, [hall.id, side.id], 'bench2', 'exam', need)
+    assert.equal(res.seats, 46)
+    assert.equal(res.short, 0)
+    assert.ok(d.objects.some(o => o.roomId === hall.id && o.asset === 'blackboard'))
+    assert.ok(hall.examAvailable)
+    assert.equal(usableSeats(d, hall) + usableSeats(d, side), res.seats)
+    assert.ok(seatSpots(d, [hall, side]).every(s => inside(s.roomId === hall.id ? hall : side, s.x, s.z)))
+  })
+  test('auto benches report the shortfall when rooms are too small', () => {
+    const d2 = structuredClone(d)
+    const res = autoBenches(d2, [d2.rooms[1].id], 'desk_single', 'exam', 500)
+    assert.ok(res.short > 0)
+  })
+  let plan = autoSeat(d, [hall.id, side.id], sessionCohorts(data, 'Term 1', session), 'standard')
+  test('auto seating seats everyone once, one student per seat, standards kept apart on a bench', () => {
+    assert.equal(plan.plan.length, 43); assert.equal(plan.unseated, 0)
+    assert.equal(new Set(plan.plan.map(p => p.benchId + '#' + p.seat)).size, 43)
+    assert.equal(plan.sameBench, 0)
+  })
+  test('manual move swaps with the student on the target seat', () => {
+    const [a, bb] = plan.plan
+    const next = placeStudent(plan.plan, a, bb)
+    assert.equal(next.find(p => p.studentId === a.studentId)!.benchId + next.find(p => p.studentId === a.studentId)!.seat, bb.benchId + bb.seat)
+    assert.equal(next.find(p => p.studentId === bb.studentId)!.benchId + next.find(p => p.studentId === bb.studentId)!.seat, a.benchId + a.seat)
+    assert.equal(next.length, plan.plan.length)
+  })
+  test('deleting a bench unseats its students', () => {
+    const gone = plan.plan[0].benchId
+    const d2 = structuredClone(d); d2.objects = d2.objects.filter(o => o.id !== gone)
+    const kept = cleanPlan(d2, plan.plan)
+    assert.ok(kept.length < plan.plan.length && !kept.some(p => p.benchId === gone))
+  })
+  test('saved rows come back onto the same benches and seats', () => {
+    hall.examRoomId = 'exam-hall'; side.examRoomId = 'exam-side'
+    const rows = seatRows(d, plan.plan, schedules)
+    assert.ok(Array.isArray(rows))
+    if (!Array.isArray(rows)) return
+    assert.equal(rows.length, 43)
+    assert.ok(rows.every(r => r.seat_ref.startsWith('BLK-') && r.start_time === '09:30'))
+    const back = planFromSaved(d, {...data, seats: rows}, 'Term 1', session)
+    assert.equal(back.lost, 0)
+    const key = (p: {studentId: string; benchId: string; seat: number}) => p.studentId + '@' + p.benchId + '#' + p.seat
+    assert.deepEqual(back.plan.map(key).sort(), plan.plan.map(key).sort())
+  })
+}
 
 console.log('\n' + passed + ' tests passed (with School Design round-trip)')

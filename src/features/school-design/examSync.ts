@@ -193,7 +193,7 @@ export async function loadExamData(schoolId: string): Promise<ExamData> {
   for (const row of (p.data ?? []) as {person_id: string; full_name: string; details: Record<string, string> | null}[]) {
     const det = row.details ?? {}
     students.set(row.person_id, {person_id: row.person_id, full_name: row.full_name, roll: String(det.roll_number || det.admission_number || row.person_id),
-      standard: String(det.standard || det.joining_standard || ''), section: String(det.section || '')})
+      standard: String(det.joining_standard || det.standard || ''), section: String(det.section || '')})
   }
   return {
     schedules: (s.data ?? []) as ExamSchedule[], seats: (a.data ?? []) as SeatAssignment[], students,

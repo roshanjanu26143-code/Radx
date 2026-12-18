@@ -114,9 +114,9 @@ function roomHoles(room: Room, side: Side, length: number): Hole[] {
   return holes
 }
 
-interface FloorViewProps { b: Building; floor: Floor; elevation: number; mode: 'full' | 'ghost' | 'edit'; cutaway: number | null; rooms: Room[]; design: SchoolDesign; showLabels: boolean; selectedRoomIds: Set<string>; onRoom: (r: Room, e: ThreeEvent<MouseEvent>) => void; onRoomMenu: (r: Room, e: ThreeEvent<MouseEvent>) => void; onBuilding: (e: ThreeEvent<MouseEvent>) => void; onBuildingMenu: (e: ThreeEvent<MouseEvent>) => void; selected: boolean; showRooms: boolean; ceiling?: boolean }
+interface FloorViewProps { b: Building; floor: Floor; elevation: number; mode: 'full' | 'ghost' | 'edit'; cutaway: number | null; rooms: Room[]; design: SchoolDesign; showLabels: boolean; selectedRoomIds: Set<string>; onRoom: (r: Room, e: ThreeEvent<MouseEvent>) => void; onRoomMenu: (r: Room, e: ThreeEvent<MouseEvent>) => void; onBuilding: (e: ThreeEvent<MouseEvent>) => void; onBuildingMenu: (e: ThreeEvent<MouseEvent>) => void; selected: boolean; showRooms: boolean }
 
-const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, rooms, design, showLabels, selectedRoomIds, onRoom, onRoomMenu, onBuilding, onBuildingMenu, selected, showRooms, ceiling = false}: FloorViewProps) {
+const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, rooms, design, showLabels, selectedRoomIds, onRoom, onRoomMenu, onBuilding, onBuildingMenu, selected, showRooms}: FloorViewProps) {
   const ghost = mode === 'ghost'
   const wallH = cutaway ?? floor.height
   const exterior = useMemo(() => SIDES.map(side => {
@@ -125,11 +125,6 @@ const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, r
   }), [b, floor])
   const slabMap = ghost ? undefined : repeated('concrete', b.width, b.depth, 3)
   return <group>
-    {/* first person: a painted ceiling under the slab above (no light leaks, no bare concrete) */}
-    {ceiling && <mesh position={[b.x, elevation + floor.height - 0.21, b.z]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
-      <planeGeometry args={[b.width - 0.05, b.depth - 0.05]}/>
-      <meshStandardMaterial color="#F6F3EC" roughness={0.95} emissive="#3B3833" emissiveIntensity={0.35}/>
-    </mesh>}
     <mesh position={[b.x, elevation - 0.1, b.z]} receiveShadow={!ghost} castShadow={!ghost} onPointerDown={ghost ? undefined : onBuilding} onContextMenu={ghost ? undefined : onBuildingMenu} raycast={ghost ? () => null : undefined}>
       <boxGeometry args={[b.width, 0.2, b.depth]}/>
       {ghost ? <primitive object={material(b.color, 'matte', {opacity: 0.12})} attach="material"/> : <meshStandardMaterial map={slabMap} color={selected ? '#F6D9A8' : '#E4E0D6'} roughness={0.9}/>}
@@ -175,7 +170,7 @@ function Roof({b, elevation, onClick, onMenu, selected}: {b: Building; elevation
  * Draws every building for the active level:
  * level -1 = whole campus with roofs; level n = that floor editable, others ghosted or hidden.
  */
-export function BuildingLayer({walk}: {walk: boolean}) {
+export function BuildingLayer() {
   const design = useDesign(s => s.design)
   const level = useDesign(s => s.level)
   const ghostOn = useDesign(s => s.ghost)
@@ -191,9 +186,9 @@ export function BuildingLayer({walk}: {walk: boolean}) {
   const selectedBuildings = useMemo(() => new Set(selection.filter(s => s.kind === 'building').map(s => s.id)), [selection])
   const pickable = tool === 'select'
   const labelList = useMemo<Label[]>(() => {
-    if (!labels || walk) return []
-    if (level < 0) return mode === 'simulation' ? [] : design.buildings.map(b => ({id: 'b-' + b.id, kind: 'building' as const, x: b.x, y: buildingHeight(b) + 1.2, z: b.z, title: b.name, sub: b.code + ' · ' + b.floors.length + ' floor' + (b.floors.length > 1 ? 's' : '')}))
-    if (mode === 'simulation') return []
+    if (!labels) return []
+    if (level < 0) return mode === 'seating' ? [] : design.buildings.map(b => ({id: 'b-' + b.id, kind: 'building' as const, x: b.x, y: buildingHeight(b) + 1.2, z: b.z, title: b.name, sub: b.code + ' · ' + b.floors.length + ' floor' + (b.floors.length > 1 ? 's' : '')}))
+    if (mode === 'seating') return []
     const out: Label[] = []
     for (const b of design.buildings) {
       const f = b.floors.find(x => x.level === level); if (!f) continue
@@ -206,7 +201,7 @@ export function BuildingLayer({walk}: {walk: boolean}) {
       }
     }
     return out
-  }, [design, level, labels, walk, mode, selectedRoomIds])
+  }, [design, level, labels, mode, selectedRoomIds])
   usePublishLabels('buildings', labelList)
   return <group>{design.buildings.map(b => {
     const floors = sortedFloors(b)
@@ -220,19 +215,19 @@ export function BuildingLayer({walk}: {walk: boolean}) {
       const elevation = y
       y += f.height
       let fmode: 'full' | 'ghost' | 'edit' | 'hidden'
-      if (level < 0 || walk) fmode = 'full'
+      if (level < 0) fmode = 'full'
       else if (!hasLevel) fmode = ghostOn ? 'ghost' : f.level === 0 ? 'full' : 'hidden'
       else if (f.level === level) fmode = 'edit'
       else if (f.level < level) fmode = ghostOn ? 'ghost' : 'hidden'
       else fmode = 'hidden'
       if (fmode === 'hidden') return null
-      const showRooms = fmode === 'edit' || walk || mode === 'simulation'
-      const cut = fmode === 'edit' && cutawayOn && !walk && view === '3d' ? 1.3 : fmode === 'edit' && view === '2d' ? 1.3 : null
+      const showRooms = fmode === 'edit' || mode === 'seating'
+      const cut = fmode === 'edit' && cutawayOn && view === '3d' ? 1.3 : fmode === 'edit' && view === '2d' ? 1.3 : null
       return <FloorView key={f.id} b={b} floor={f} elevation={elevation} mode={fmode === 'edit' ? 'edit' : fmode} cutaway={cut} design={design}
-        rooms={design.rooms.filter(r => r.floorId === f.id)} showLabels={labels && fmode === 'edit' && !walk} selectedRoomIds={selectedRoomIds}
-        onRoom={onRoom} onRoomMenu={onRoomMenu} onBuilding={onBuilding} onBuildingMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)} showRooms={showRooms} ceiling={walk}/>
+        rooms={design.rooms.filter(r => r.floorId === f.id)} showLabels={labels && fmode === 'edit'} selectedRoomIds={selectedRoomIds}
+        onRoom={onRoom} onRoomMenu={onRoomMenu} onBuilding={onBuilding} onBuildingMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)} showRooms={showRooms}/>
     })
-    const showRoof = (level < 0 || walk) && mode !== 'simulation'
+    const showRoof = level < 0 && mode !== 'seating'
     return <group key={b.id}>
       {parts}
       {showRoof && <Roof b={b} elevation={buildingHeight(b)} onClick={onBuilding} onMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)}/>}
