@@ -10,7 +10,7 @@ const LINKS: [string, string, string][] = [
 ]
 export default function WebsitePage() {
   const { can } = useAuth(); const links = LINKS.filter(([, , perm]) => can(perm)); const releases = can('releases.read')
-  return <div className="subs"><nav className="subnav" aria-label="Website and application releases">{links.map(([to, label]) => <NavLink key={to} to={`/website/${to}`} className={({ isActive }) => (isActive ? 'active' : '')}>{label}</NavLink>)}</nav>
+  return <div className="subs"><nav className="subnav wrap" aria-label="Website and application releases">{links.map(([to, label]) => <NavLink key={to} to={`/website/${to}`} className={({ isActive }) => (isActive ? 'active' : '')}>{label}</NavLink>)}</nav>
     <Routes>
       <Route path="content" element={<Content />} /><Route path="content/:key" element={<PageEditor />} /><Route path="products" element={<Product />} /><Route path="settings" element={<WebsiteSettings />} />
       {releases && <><Route path="downloads" element={<Downloads />} /><Route path="versions" element={<Versions />} /><Route path="versions/:id" element={<ReleaseDetail />} /><Route path="notes" element={<Notes />} /><Route path="channels" element={<Channels />} />

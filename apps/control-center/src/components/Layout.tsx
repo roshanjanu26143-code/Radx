@@ -18,7 +18,7 @@ export const NAV: { to: string; label: string; icon: typeof Gauge; perm: string;
   { to: '/subscriptions', label: 'Subscription Management', icon: Package, perm: 'billing.read', group: 'Business' },
   { to: '/billing', label: 'Payments & Billing', icon: CreditCard, perm: 'billing.read', group: 'Business' },
   { to: '/campus-safety', label: 'Campus Safety', icon: Cctv, perm: 'safety.read', group: 'Business' },
-  { to: '/website', label: 'Website & Releases', icon: Globe, perm: 'website.read', group: 'Business' },
+  { to: '/website', label: 'Website & Application Releases', icon: Globe, perm: 'website.read', group: 'Business' },
   { to: '/emails', label: 'Emails', icon: Mail, perm: 'emails.read', group: 'Business' },
   { to: '/connectors', label: 'Connectors', icon: Plug, perm: 'connectors.read', group: 'Business' },
   { to: '/requests', label: 'Requests', icon: Inbox, perm: 'requests.read', group: 'Operations' },
