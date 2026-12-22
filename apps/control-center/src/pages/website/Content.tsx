@@ -19,6 +19,9 @@ const LABELS: Record<string, string> = { image: 'Picture', image_alt: 'Picture d
 const label = (k: string) => LABELS[k] ?? titleCase(k).replace(/ (\w)/g, (_, c) => ` ${c.toLowerCase()}`)
 /** Shape of a new row in a list, by list name. Lists of plain text get an empty text. */
 const EMPTY: Record<string, Json> = { capabilities: { title: '', text: '', image: null }, benefits: { title: '', text: '' }, installation: { title: '', text: '' }, requirements: { label: '', value: '' }, troubleshooting: { q: '', a: '' }, faq: { q: '', a: '' }, sections: { title: '', body: '' }, points: '' }
+/** The database does not keep the order of fields, so the form shows them in the order of the page. */
+const ORDER = ['title', 'q', 'label', 'lead', 'description', 'body', 'text', 'a', 'value', 'points', 'image', 'image_alt', 'hero', 'overview', 'explorer', 'capabilities', 'benefits', 'security', 'subscription', 'support', 'no_stable', 'verify', 'installation', 'requirements', 'troubleshooting', 'faq', 'contact', 'sections']
+const rank = (k: string) => (ORDER.indexOf(k) + 1 || 99)
 const useSite = () => useApi<Site>('website.get')
 const State = ({ q }: { q: ReturnType<typeof useSite> }) => (q.error ? <ErrorState error={q.error} retry={q.reload} /> : <Loading />)
 const ReadOnly = () => <Note>Your role can read the website content but not change it.</Note>
@@ -40,7 +43,7 @@ function Edit({ name, value, onChange, site, reload }: { name: string; value: Js
   return <Field label={label(name)}>{long ? <textarea rows={3} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} /> : <input value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />}</Field>
 }
 function EditObject({ value, onChange, site, reload }: { value: Obj; onChange: (v: Obj) => void; site: Site; reload: () => void }) {
-  return <div className="stack">{Object.entries(value).map(([k, v]) => <Edit key={k} name={k} value={v} onChange={(x) => onChange({ ...value, [k]: x })} site={site} reload={reload} />)}</div>
+  return <div className="stack">{Object.entries(value).sort(([a], [b]) => rank(a) - rank(b)).map(([k, v]) => <Edit key={k} name={k} value={v} onChange={(x) => onChange({ ...value, [k]: x })} site={site} reload={reload} />)}</div>
 }
 function ImageField({ value, onChange, site, reload }: { value: string | null; onChange: (v: string | null) => void; site: Site; reload: () => void }) {
   const [open, setOpen] = useState(false)

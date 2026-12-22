@@ -4,6 +4,8 @@ import { ChannelTag, PageHead } from '@/components/ui'
 import { acadamix, getSite, pageMeta } from '@/lib/content'
 import { day, fileSize } from '@/lib/format'
 
+/** Made for every visit, so a withdrawn version disappears at once. */
+export const dynamic = 'force-dynamic'
 export const generateMetadata = () => pageMeta('versions', '/versions', 'Version history | RADX Acadamix', { title: 'Version history | RADX Acadamix', description: 'Every public version of RADX Acadamix for Windows, with its date, size, checksum and release notes.' })
 export default async function Versions() {
   const s = await getSite(); const p = acadamix(s); const list = p?.releases ?? []

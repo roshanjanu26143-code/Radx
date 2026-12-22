@@ -8,7 +8,7 @@ RADX Control Center ("Website & Application Releases")          GitHub Actions "
 Postgres: website_*, release_*, app_releases   +   private bucket radx-releases, public bucket radx-website
         │
         ▼ radx-site edge function: published information only
-        ├─> apps/website    public website, pages refresh once a minute
+        ├─> apps/website    public website; release pages are always current, other pages refresh once a minute
         └─> apps/desktop    RADX Acadamix for Windows: update check, verified update
 ```
 
@@ -47,7 +47,7 @@ Nothing about a version, price or download address is written in the website or 
 2. Try it on a Windows 10 and a Windows 11 computer. For Stable, open Properties, Digital Signatures.
 3. Control Center: Version Management, New version, upload both files, details, notes, Move to Testing, Confirm signature, Publish or Schedule.
 
-If a version is bad: Withdraw it. The website and the update check fall back to the newest remaining version straight away (cached pages within about a minute). An app never installs an older version by itself: people uninstall and install the earlier one, and no school data is on the computer.
+If a version is bad: Withdraw it. The website and the update check fall back to the newest remaining version straight away (the home page after about a minute, and the download itself is refused at once). An app never installs an older version by itself: people uninstall and install the earlier one, and no school data is on the computer.
 
 ## Going live
 

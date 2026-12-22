@@ -6,6 +6,8 @@ import { ChannelTag, PageHead, Preparing } from '@/components/ui'
 import { acadamix, getSite, pageMeta, type Release } from '@/lib/content'
 import { day, fileSize } from '@/lib/format'
 
+/** Made for every visit, so a withdrawn version disappears at once. */
+export const dynamic = 'force-dynamic'
 export const generateMetadata = () => pageMeta('download', '/download', 'Download RADX Acadamix')
 export default async function Download() {
   const s = await getSite(); const c = s.pages.download?.content; const p = acadamix(s); if (!c || !p) return <Preparing />

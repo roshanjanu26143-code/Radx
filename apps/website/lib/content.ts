@@ -31,13 +31,15 @@ const read = (url: string) => new Promise<string>((resolve, reject) => {
   req.on('timeout', () => req.destroy(new Error('Content server did not answer in time'))); req.on('error', reject)
 })
 
-/** Published content, refreshed about once a minute. If the server fails later, visitors keep the last good page. */
+let lastGood: Site | null = null
+/** Published content. If the server does not answer, visitors see the last good answer this server had. */
 export const getSite = cache(async (): Promise<Site> => {
   try {
-    return JSON.parse(await read(`${API}/content`))
+    return (lastGood = JSON.parse(await read(`${API}/content`)) as Site)
   } catch (e) {
     // A build must not fail because the content server is not reachable yet; the page fills itself on the next refresh.
     if (process.env.NEXT_PHASE === 'phase-production-build') { console.warn('RADX content is not available during this build:', e instanceof Error ? e.message : e); return EMPTY }
+    if (lastGood) return lastGood
     throw e
   }
 })
