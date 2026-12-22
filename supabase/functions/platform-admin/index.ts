@@ -740,6 +740,7 @@ Deno.serve(async (req: Request) => {
     let result: unknown;
     if (RPC[action]) {
       result = await callRpc(client, RPC[action].fn, pickParams(RPC[action].params, params));
+      if (action === "website.get") result = { ...(result as Record<string, unknown>), media_base: `${URL_}/storage/v1/object/public/radx-website/` };
     } else if (action === "admins.create") {
       need("admins.manage");
       const email = str(params.email, 320).toLowerCase();
