@@ -25,12 +25,12 @@ export function BillingPage() {
   const { can } = useAuth()
   const { data: d, error, loading, reload } = useApi<any>('billing.overview')
   const [tab, setTab] = useState('subscriptions')
-  const [dlg, setDlg] = useState<null | { kind: 'plan'; plan: any } | { kind: 'discount' } | { kind: 'revoke'; discount: any } | { kind: 'review'; req: any; decision: string }>(null)
+  const [dlg, setDlg] = useState<null | { kind: 'discount' } | { kind: 'revoke'; discount: any } | { kind: 'review'; req: any; decision: string }>(null)
   const [form, setForm] = useState<Record<string, any>>({})
   const action = (a: string, params: Record<string, unknown>) => async (reason: string) => { await api('billing.action', { p_action: a, p_params: params, p_reason: reason }); reload() }
   return (
     <>
-      <PageHeader title="Payments & Billing" description="Plans, subscriptions and verified payments. Revenue counts only provider-verified payments." />
+      <PageHeader title="Payments & Billing" description="Plans, subscriptions and verified payments. Revenue counts only provider-verified payments." actions={<Link className="btn btn-primary" to="/subscriptions">Subscription Management</Link>} />
       <ErrorState error={error} retry={reload} />
       {loading && !d ? <Loading /> : d && <>
         <div className="kpis">
@@ -44,17 +44,13 @@ export function BillingPage() {
           <Kpi label="Payment provider" value={<Badge value={d.provider?.status ?? 'unknown'} label={title(d.provider?.status ?? 'unknown')} />} hint={d.provider?.detail} />
         </div>
         {d.provider?.status !== 'connected' && <Note tone="warn">Razorpay is not connected yet. Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET as Edge Function secrets and point the Razorpay webhook to /functions/v1/platform-payments-webhook. Until then no payment is recorded and revenue stays ₹0.</Note>}
-        <Tabs value={tab} onChange={setTab} tabs={[{ id: 'subscriptions', label: 'Subscriptions' }, { id: 'plans', label: 'Plans' }, { id: 'payments', label: 'Payments' }, { id: 'requests', label: 'Upgrade requests' }, { id: 'discounts', label: 'Discounts' }, { id: 'webhooks', label: 'Webhook log' }]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ id: 'subscriptions', label: 'Subscriptions' }, { id: 'payments', label: 'Payments' }, { id: 'requests', label: 'Upgrade requests' }, { id: 'discounts', label: 'Discounts' }, { id: 'webhooks', label: 'Webhook log' }]} />
         {tab === 'subscriptions' && <Card><DataTable rows={d.subscriptions} searchKeys={['school_name', 'school_id', 'plan_code']} exportName="subscriptions" columns={[
           { key: 'school_name', label: 'School', render: (r) => <Link to={`/schools/${r.school_id}`}>{r.school_name}</Link> }, { key: 'plan_code', label: 'Plan' },
           { key: 'effective_status', label: 'Status', render: (r) => <Badge value={r.effective_status} /> },
           { key: 'trial_ends_at', label: 'Trial ends', render: (r) => fmtDate(r.trial_ends_at) }, { key: 'subscription_ends_at', label: 'Subscription ends', render: (r) => fmtDate(r.subscription_ends_at) },
           { key: 'price_inr', label: 'Price', render: (r) => (r.price_inr === null ? <span className="muted">not set</span> : `${fmtInr(r.price_inr)} / ${title(r.billing_period)}`) }]} />
           <Note>Change, extend, suspend or reactivate a subscription from the school's page (Subscription tab).</Note></Card>}
-        {tab === 'plans' && <div className="grid-2">{d.plans.map((p: any) => <Card key={p.code} title={`${p.name} (${p.code})`} subtitle={p.description} actions={can('billing.manage') && <button className="btn btn-sm" onClick={() => { setForm({ ...p, storage_gb: p.storage_limit_bytes ? p.storage_limit_bytes / 1073741824 : '', features: (p.features ?? []).join('\n') }); setDlg({ kind: 'plan', plan: p }) }}>Edit</button>}>
-          <ul className="list"><li><span>Price</span><strong>{p.price_inr === null ? 'Not configured' : `${fmtInr(p.price_inr)} / ${title(p.billing_period)}`}</strong></li><li><span>Trial</span><span>{p.trial_days ? `${p.trial_days} days` : '—'}</span></li>
-            <li><span>Storage limit</span><span>{p.storage_limit_bytes ? fmtBytes(p.storage_limit_bytes) : 'Not configured'}</span></li><li><span>User limit</span><span>{p.user_limit ?? 'Not configured'}</span></li><li><span>Schools on plan</span><span>{p.schools} ({p.active} active)</span></li></ul>
-          {p.features?.length > 0 && <p className="small muted">{p.features.join(' · ')}</p>}</Card>)}</div>}
         {tab === 'payments' && <Card>{d.payments.length ? <DataTable rows={d.payments} exportName="payments" searchKeys={['school_name', 'invoice_no', 'provider_payment_id']} columns={[
           { key: 'created_at', label: 'Date', render: (r) => fmtDate(r.created_at, true) }, { key: 'school_name', label: 'School', render: (r) => r.school_id ? <Link to={`/schools/${r.school_id}`}>{r.school_name}</Link> : <span className="muted">Unlinked</span> },
           { key: 'amount', label: 'Amount', align: 'right', render: (r) => fmtInr(r.amount) }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'kind', label: 'For', render: (r) => title(r.kind) },
@@ -69,20 +65,6 @@ export function BillingPage() {
           <Note>Discounts are authorised records for invoicing; they are applied when an order is created with the payment provider.</Note></Card>}
         {tab === 'webhooks' && <Card>{d.webhooks.length ? <DataTable rows={d.webhooks} columns={[{ key: 'received_at', label: 'Received', render: (r) => fmtDate(r.received_at, true) }, { key: 'event_type', label: 'Event' }, { key: 'signature_valid', label: 'Signature', render: (r) => <Badge value={r.signature_valid ? 'verified' : 'rejected'} /> }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'error', label: 'Error' }]} /> : <Empty title="No webhooks received" />}</Card>}
       </>}
-      {dlg?.kind === 'plan' && <ActionDialog title={`Edit ${dlg.plan.name}`} confirmLabel="Save plan" onClose={() => setDlg(null)}
-        onConfirm={action('update_plan', { code: dlg.plan.code, name: form.name, description: form.description, price_inr: form.price_inr === '' || form.price_inr === null ? null : Number(form.price_inr), billing_period: form.billing_period, trial_days: form.trial_days === '' || form.trial_days === null ? null : Number(form.trial_days), storage_limit_bytes: form.storage_gb ? Math.round(Number(form.storage_gb) * 1073741824) : null, user_limit: form.user_limit === '' || form.user_limit === null ? null : Number(form.user_limit), features: String(form.features ?? '').split('\n').map((x) => x.trim()).filter(Boolean) })}
-        description="Changes apply to every school on this plan (limits and what schools see in Plan & Subscription).">
-        <div className="grid-2 tight">
-          <label className="field"><span>Name</span><input value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-          <label className="field"><span>Price (₹)</span><input type="number" min={0} value={form.price_inr ?? ''} onChange={(e) => setForm({ ...form, price_inr: e.target.value })} /></label>
-          <label className="field"><span>Billing period</span><select value={form.billing_period ?? 'yearly'} onChange={(e) => setForm({ ...form, billing_period: e.target.value })}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="half_yearly">Half-yearly</option><option value="yearly">Yearly</option></select></label>
-          <label className="field"><span>Trial days</span><input type="number" min={0} value={form.trial_days ?? ''} onChange={(e) => setForm({ ...form, trial_days: e.target.value })} /></label>
-          <label className="field"><span>Storage limit (GB)</span><input type="number" min={0} value={form.storage_gb ?? ''} onChange={(e) => setForm({ ...form, storage_gb: e.target.value })} /></label>
-          <label className="field"><span>User limit</span><input type="number" min={0} value={form.user_limit ?? ''} onChange={(e) => setForm({ ...form, user_limit: e.target.value })} /></label>
-        </div>
-        <label className="field"><span>Description</span><input value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
-        <label className="field"><span>Features (one per line)</span><textarea rows={4} value={form.features} onChange={(e) => setForm({ ...form, features: e.target.value })} /></label>
-      </ActionDialog>}
       {dlg?.kind === 'discount' && d && <ActionDialog title="Authorise a discount" confirmLabel="Create discount" onClose={() => setDlg(null)} onConfirm={action('create_discount', { school_id: form.school_id, kind: form.kind, value: Number(form.value), valid_until: form.valid_until || null })}>
         <div className="grid-2 tight">
           <label className="field"><span>School</span><select value={form.school_id} onChange={(e) => setForm({ ...form, school_id: e.target.value })}>{d.subscriptions.map((s: any) => <option key={s.school_id} value={s.school_id}>{s.school_name}</option>)}</select></label>

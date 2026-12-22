@@ -270,8 +270,8 @@ input[type="checkbox"] { min-height: auto; accent-color: var(--brand); }
 .barlist-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; }
 .barlist-label { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .barlist-value { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-2); }
-.barlist-track { grid-column: 1 / -1; height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; }
-.barlist-fill { height: 100%; background: var(--series-1); border-radius: 4px; }
+.barlist-track { grid-column: 1 / -1; order: 3; height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; }
+.barlist-fill { display: block; height: 100%; background: var(--series-1); border-radius: 4px; }
 
 /* health strip */
 .hstrip { display: flex; flex-direction: column; gap: 6px; }
@@ -342,3 +342,60 @@ input[type="checkbox"] { min-height: auto; accent-color: var(--brand); }
 .input-icon { position: relative; display: block; }
 .input-icon > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
 .input-icon > input { width: 100%; padding-left: 34px; }
+
+/* Subscription Management: RADX orange (#CC5803 #E2711D #FF9505 #FFB627 #FFC971). Buttons use #C25303 so white text keeps 4.5:1. */
+.subs { --brand: #c25303; --brand-ink: #fff; --brand-soft: #fff0df; --series-1: #cc5803; --series-2: #257de0; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+[data-theme="dark"] .subs { --brand: #ff9505; --brand-ink: #1c0f00; --brand-soft: #35210a; --series-1: #e2711d; --series-2: #338ced; }
+.subnav { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border); padding-bottom: 8px; scrollbar-width: thin; }
+.subnav a { padding: 7px 12px; border-radius: 8px; color: var(--text-2); font-weight: 550; white-space: nowrap; }
+.subnav a:hover { background: var(--surface-2); text-decoration: none; }
+.subnav a.active { background: var(--brand-soft); color: var(--brand); }
+.subs .block { display: block; }
+.subs fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.subs .kpis.two { grid-template-columns: 1fr 1fr; }
+.subs .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.subs .filters .search { position: relative; flex: 1 1 220px; max-width: 360px; }
+.subs .filters .search input { width: 100%; padding-left: 32px; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.plan-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.plan-card.recommended { border-color: var(--brand); }
+.plan-card header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.plan-card h2 { font-size: 16px; margin-bottom: 4px; }
+.plan-card p { margin: 0; }
+.plan-card footer { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; align-items: center; }
+.plan-price { font-size: 14px; font-variant-numeric: tabular-nums; }
+.subs .spacer { flex: 1; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chip { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--brand-soft); color: var(--text); }
+.chip-warn { background: var(--warn-soft); color: var(--warn); }
+.chip-off { background: var(--surface-2); color: var(--text-3); }
+.subs .link { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; cursor: pointer; }
+.price-rows { display: flex; flex-direction: column; margin-bottom: 14px; }
+.price-row { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.price-row.off { color: var(--text-3); }
+.price-fields { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+.price-fields .field { width: 150px; }
+.price-note { flex-basis: 100%; }
+.money-input { position: relative; display: block; }
+.money-input i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-style: normal; }
+.money-input input { width: 100%; padding-left: 26px; }
+.money-input input[aria-invalid="true"] { border-color: var(--bad); }
+.feature-grid { columns: 2 380px; column-gap: 14px; }
+.feature-module { break-inside: avoid; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+.feature-module header { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; }
+.feature-module header h3 { font-size: 14px; margin-right: auto; }
+.feature-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--border); cursor: pointer; }
+.feature-row strong { display: block; font-weight: 550; }
+.feature-kind { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+.limit-grid { display: flex; flex-direction: column; margin-bottom: 12px; }
+.limit-row { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; align-items: center; }
+.limit-row .row { display: flex; gap: 8px; align-items: center; }
+.limit-row input[type="number"] { width: 140px; }
+.action-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.action-list button { text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; }
+.action-list button:hover { border-color: var(--brand); }
+.action-list small { display: block; }
+.subs .diff { margin: 0; padding: 10px 10px 10px 26px; background: var(--surface-2); border-radius: 8px; font-size: 13px; }
+.subs .between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.compare th:first-child, .compare td:first-child { position: sticky; left: 0; background: var(--surface); }
+@media (max-width: 860px) { .price-row { grid-template-columns: 1fr; } .feature-kind { grid-column: 2; } .subs .page-header { flex-direction: column; } }

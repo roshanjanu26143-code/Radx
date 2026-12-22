@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity, BarChart3, Bell, Boxes, Building2, Cpu, CreditCard, Database, FileText, Gauge, HardDrive, LayoutDashboard, LogOut, Mail,
-  Map as MapIcon, Menu, Moon, Plug, Search, Settings, ShieldAlert, Sun, Users, Wrench, Inbox,
+  Map as MapIcon, Menu, Moon, Package, Plug, Search, Settings, ShieldAlert, Sun, Users, Wrench, Inbox,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { api } from '../lib/api'
@@ -15,6 +15,7 @@ export const NAV: { to: string; label: string; icon: typeof Gauge; perm: string;
   { to: '/database', label: 'Database', icon: Database, perm: 'database.read', group: 'Infrastructure' },
   { to: '/storage', label: 'Storage', icon: HardDrive, perm: 'storage.read', group: 'Infrastructure' },
   { to: '/ai', label: 'AI & Agents', icon: Cpu, perm: 'ai.read', group: 'Infrastructure' },
+  { to: '/subscriptions', label: 'Subscription Management', icon: Package, perm: 'billing.read', group: 'Business' },
   { to: '/billing', label: 'Payments & Billing', icon: CreditCard, perm: 'billing.read', group: 'Business' },
   { to: '/emails', label: 'Emails', icon: Mail, perm: 'emails.read', group: 'Business' },
   { to: '/connectors', label: 'Connectors', icon: Plug, perm: 'connectors.read', group: 'Business' },
