@@ -1,3 +1,4 @@
+import { allowFeature } from '../subscription/entitlements'
 // Seat Allotment driven by the saved School Design.
 // Rooms, benches and seats come only from school_exam_rooms (written by School Design on save). The engine seats
 // students on real seats, invigilator charts and slips are drawn from the same records, and published seating is
@@ -286,6 +287,7 @@ export default function SeatAllotment({schoolId, academicYear, notify}: {schoolI
   const printCtx: PrintContext = {schoolName, examName, academicYear: examYear, status, duties: new Map(dutySlots.map(d => { const id = (duties[d.key] || emptyDuty()).invigilator_person_id; return [d.key, people.find(p => p.person_id === id)?.full_name || ''] }))}
   useEffect(() => {
     if (!printMode) return
+    if (!allowFeature('school_design.seating_prints')) { setPrintMode(''); return }
     document.body.classList.add('xs-printing')
     const done = () => { document.body.classList.remove('xs-printing'); setPrintMode('') }
     window.addEventListener('afterprint', done, {once: true})

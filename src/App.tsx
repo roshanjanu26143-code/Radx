@@ -15,6 +15,9 @@ import {
   ShieldCheck, Sparkles, Users, Wallet, X, Mail, LockKeyhole, Building2,
   Eye, EyeOff, BadgeCheck, CircleAlert, Armchair,
 } from 'lucide-react'
+import { LockedDialog, LockedFeature, SubscriptionNotice } from './features/subscription/FeatureGate'
+import { featureForPage, isLocked, useEntitlements } from './features/subscription/entitlements'
+import PlanChooser from './features/subscription/PlanChooser'
 import DepthHero from './features/depth3d/DepthHero'
 
 const MobileQRAttendance = lazy(() => import('./components/MobileQRAttendance'))
@@ -46,7 +49,7 @@ const schoolNavigation: NavItem[] = [
  {label:'Finance',icon:Wallet,children:['Finance','Fees','Fees Structure','Pending Fees']},
  {label:'AI',icon:Sparkles,children:['AI Assistant']},
  {label:'Connectors',icon:Activity,children:['WhatsApp','SMS','OpenCV','GPS - Bus']},
- {label:'Settings',icon:Settings,children:['School Profile','Common Setup','Users & Passwords','Roles & Permissions','Data & Storage','Current Plan & Subscription','Audit Log','Notifications','QR Attendance Passwords','AI Assistant Settings','RADX Support']},
+ {label:'Settings',icon:Settings,children:['School Profile','Common Setup','Users & Passwords','Roles & Permissions','Data & Storage','Subscription & Billing','Audit Log','Notifications','QR Attendance Passwords','AI Assistant Settings','RADX Support']},
  {label:'School Plan',icon:Armchair,children:['3D Exam Seating','School Design']},
 ]
 const DEFAULT_HIGHER_SECONDARY_GROUPS=['BIO-MAT','COMPUTER SCIENCE','COMMERCE','PURE SCIENCE','BUSINESS MATHS']
@@ -65,7 +68,7 @@ const pageDisplayName=(page:string)=>({'Timetable':'Timetable','Exam Schedules':
 const ADMIN_ONLY_GROUPS=['Settings','School Plan']
 const rolePageOptions = schoolNavigation.filter(group=>!ADMIN_ONLY_GROUPS.includes(group.label)).flatMap(group=>group.children
  .map(child=>({parent:group.label,child,label:pageDisplayName(child)})))
-const readNavigationFromUrl=()=>{const params=new URLSearchParams(window.location.search);const requestedParent=params.get('tab')||'Overview';const group=schoolNavigation.find(item=>item.label===requestedParent)||schoolNavigation[0];const requestedChild=params.get('page')||group.children[0];const requestedView=params.get('view')||'Academic';const views=['Academic','Finance','Transportation','Attendance report'];return {parent:group.label,child:group.children.includes(requestedChild)?requestedChild:group.children[0],view:views.includes(requestedView)?requestedView:'Academic'}}
+const readNavigationFromUrl=()=>{const params=new URLSearchParams(window.location.search);const requestedParent=params.get('tab')||'Overview';const group=schoolNavigation.find(item=>item.label===requestedParent)||schoolNavigation[0];const requestedChild=params.get('page')==='Current Plan & Subscription'?'Subscription & Billing':params.get('page')||group.children[0];const requestedView=params.get('view')||'Academic';const views=['Academic','Finance','Transportation','Attendance report'];return {parent:group.label,child:group.children.includes(requestedChild)?requestedChild:group.children[0],view:views.includes(requestedView)?requestedView:'Academic'}}
 export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,teacherPersonId}:{onSignOut:()=>void;schoolName:string;schoolId:string;userRole:string;allowedPages:string[];teacherPersonId:string|null}) {
  const [activeParent,setActiveParent]=useState(()=>readNavigationFromUrl().parent),[activeChild,setActiveChild]=useState(()=>readNavigationFromUrl().child)
  const [dashboardView,setDashboardView]=useState(()=>readNavigationFromUrl().view),[mobileOpen,setMobileOpen]=useState(false)
@@ -304,6 +307,10 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
  const updateRoleUserStatus=async(user:RoleUserRow)=>{const next=user.status==='active'?'suspended':'active';const {error}=await supabase.from('school_user_roles').update({status:next,updated_at:new Date().toISOString()}).eq('school_id',schoolId).eq('id',user.id);if(error){notify('Could not update account: '+error.message);return}await loadRoleUsers();notify('Account '+next+'.')}
  const removeRoleUser=(user:RoleUserRow)=>setPendingRoleRemoval(user)
  const confirmRemoveRoleUser=async()=>{if(!pendingRoleRemoval)return;const user=pendingRoleRemoval;const {error}=await supabase.from('school_user_roles').delete().eq('school_id',schoolId).eq('id',user.id);if(error){notify('Could not remove role user: '+error.message);return}setPendingRoleRemoval(null);await loadRoleUsers();notify('Role assignment removed. The Auth account remains.')}
+ const entitlements=useEntitlements(schoolId)
+ const openPlans=()=>navigateTo('Settings','Subscription & Billing')
+ const pageFeature=featureForPage(activeParent,activeChild)
+ const pageLocked=!!pageFeature&&isLocked(entitlements,pageFeature)
  const dashboard=()=> <OverviewDashboard schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} onNavigate={(parent,child)=>navigateTo(parent,child)}/>
  const content=()=>{
   if(activeParent==='Overview')return dashboard()
@@ -362,7 +369,7 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
  <div className="vertical-nav-layout"><nav className="parent-tabs" aria-label="Main modules">{visibleNavigation.map(item=>{const Icon=item.icon;const isActive=activeParent===item.label;return <button key={item.label} type="button" aria-label={item.label} title={item.label} aria-current={isActive?'page':undefined} aria-expanded={isActive} className={'parent-tab '+(isActive?'active':'')} onClick={()=>selectParent(item)}><Icon size={19}/><span>{item.label}</span><ChevronRight className="nav-chevron" size={15}/></button>})}</nav><section className="child-navigation" aria-label={activeParent+' pages'}><div className="child-navigation-heading"><span>MODULE PAGES</span><b>{activeParent}</b><small>Choose a page to open</small></div><div className="child-tabs">{currentParent.children.filter(child=>userRole==='Admin'||allowedPages.includes(child)).map((child,index)=><button key={child} type="button" aria-current={activeChild===child?'page':undefined} className={'child-tab '+(activeChild===child?'active':'')} onClick={()=>selectChild(currentParent,child)}><span className="child-tab-index">{String(index+1).padStart(2,'0')}</span><span className="child-tab-label">{pageDisplayName(child)}</span>{activeChild===child&&<Check size={15}/>}</button>)}</div></section></div>
  <div className="sidebar-bottom vertical-sidebar-bottom"><div className="sidebar-user"><div className="user-avatar">AD</div><div className="user-copy"><b>{userRole}</b><span>{userRole==='Admin'?'School administrator':'School team member'}</span></div></div><button className="sidebar-signout" onClick={onSignOut}><LogOut size={16}/><span>Sign out</span></button></div><div className="sidebar-resize-handle" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={280} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={startSidebarResize} onPointerMove={resizeSidebar} onPointerUp={()=>setSidebarResizing(false)} onPointerCancel={()=>setSidebarResizing(false)} onKeyDown={handleSidebarResizeKey} title="Resize sidebar: 200–280px · drag or use arrow keys"/></aside>
  <main className="main-area vertical-main-area"><header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={()=>setMobileOpen(true)}><Menu size={20}/></button><div className="breadcrumb">ACADAMIX <ChevronRight size={14}/><span>{activeParent}</span><ChevronRight size={14}/><b>{pageDisplayName(activeChild)}</b></div></div><div className="topbar-right"><div className="search-box"><Search size={17}/><input placeholder="Search this workspace..."/></div><button type="button" className="theme-toggle" onClick={()=>setTheme(current=>current==='light'?'dark':'light')} aria-label={theme==='light'?'Switch to dark mode':'Switch to light mode'} title={theme==='light'?'Dark mode':'Light mode'}>{theme==='light'?<Moon size={16}/>:<Sun size={16}/>}<span>{theme==='light'?'Dark':'Light'}</span></button><div className="top-profile"><div className="user-avatar small">{userRole.slice(0,1)}</div><span>{userRole}</span></div></div></header>
- <div className="page-content vertical-page-content"><div className="workspace-page-heading"><div><span className="section-eyebrow">{activeParent.toUpperCase()}</span><h1>{pageDisplayName(activeChild)}</h1><p>{activeParent==='Overview'?'Your school workspace at a glance.':'Manage '+pageDisplayName(activeChild).toLowerCase().replace(/\bai\b/g,'AI')+' for '+(schoolName||'your school')+'.'}</p></div><span className="school-id-badge">{schoolId}</span></div><Suspense fallback={null}><PlatformNotice schoolId={schoolId}/></Suspense>{!workspaceLoaded&&!workspaceLoadError&&<div className="inline-notice notice-neutral" role="status"><Activity size={16}/><div><b>Loading school data</b><p>Fetching your saved records and settings.</p></div></div>}{workspaceLoadError&&<div className="inline-notice notice-warning" role="alert"><CircleAlert size={16}/><div><b>School data sync issue</b><p>{workspaceLoadError}</p></div></div>}<Suspense fallback={<section className="workspace-panel page-loading" aria-busy="true"><p>Loading…</p></section>}>{content()}</Suspense><footer className="footer"><span>© 2026 AI ACADAMIX</span><span>Powered by RADX</span><span className="footer-status"><i/> School workspace</span></footer></div></main>{schoolId&&userRole!=='Teacher'&&<Suspense fallback={null}><AiLauncher schoolId={schoolId} schoolName={schoolName} hidden={(activeParent==='AI'&&activeChild==='AI Assistant')||activeChild==='AI Assistant Settings'} onOpenSettings={userRole==='Admin'?()=>navigateTo('Settings','AI Assistant Settings'):undefined}/></Suspense>}<ConfirmDialog open={!!pendingRoleRemoval} title="Remove role assignment?" message={pendingRoleRemoval ? ('Remove '+pendingRoleRemoval.email+' from this school workspace? Their Auth account will remain, but this school role will be removed.') : ''} confirmLabel="Remove role" onConfirm={confirmRemoveRoleUser} onCancel={()=>setPendingRoleRemoval(null)}/></div>
+ <div className="page-content vertical-page-content"><div className="workspace-page-heading"><div><span className="section-eyebrow">{activeParent.toUpperCase()}</span><h1>{pageDisplayName(activeChild)}</h1><p>{activeParent==='Overview'?'Your school workspace at a glance.':'Manage '+pageDisplayName(activeChild).toLowerCase().replace(/\bai\b/g,'AI')+' for '+(schoolName||'your school')+'.'}</p></div><span className="school-id-badge">{schoolId}</span></div><Suspense fallback={null}><PlatformNotice schoolId={schoolId}/></Suspense>{activeChild!=='Subscription & Billing'&&<SubscriptionNotice e={entitlements} isAdmin={userRole==='Admin'} onOpen={openPlans}/>}<LockedDialog planName={entitlements?.plan_name||'current'} isAdmin={userRole==='Admin'} onPlans={openPlans}/>{!workspaceLoaded&&!workspaceLoadError&&<div className="inline-notice notice-neutral" role="status"><Activity size={16}/><div><b>Loading school data</b><p>Fetching your saved records and settings.</p></div></div>}{workspaceLoadError&&<div className="inline-notice notice-warning" role="alert"><CircleAlert size={16}/><div><b>School data sync issue</b><p>{workspaceLoadError}</p></div></div>}<Suspense fallback={<section className="workspace-panel page-loading" aria-busy="true"><p>Loading…</p></section>}>{pageLocked&&pageFeature?<LockedFeature feature={pageFeature} planName={entitlements?.plan_name||'current'} isAdmin={userRole==='Admin'} onPlans={openPlans}/>:content()}</Suspense><footer className="footer"><span>© 2026 AI ACADAMIX</span><span>Powered by RADX</span><span className="footer-status"><i/> School workspace</span></footer></div></main>{schoolId&&userRole!=='Teacher'&&<Suspense fallback={null}><AiLauncher schoolId={schoolId} schoolName={schoolName} hidden={(activeParent==='AI'&&activeChild==='AI Assistant')||activeChild==='AI Assistant Settings'} onOpenSettings={userRole==='Admin'?()=>navigateTo('Settings','AI Assistant Settings'):undefined}/></Suspense>}<ConfirmDialog open={!!pendingRoleRemoval} title="Remove role assignment?" message={pendingRoleRemoval ? ('Remove '+pendingRoleRemoval.email+' from this school workspace? Their Auth account will remain, but this school role will be removed.') : ''} confirmLabel="Remove role" onConfirm={confirmRemoveRoleUser} onCancel={()=>setPendingRoleRemoval(null)}/></div>
 }
 
 type NoticeTone='success'|'info'|'warning'|'danger'
@@ -512,7 +519,7 @@ function AuthScreen() {
   const [termsOpen, setTermsOpen] = useState(false)
   const [setupComplete, setSetupComplete] = useState<{ plan: string; trialEndsAt: string | null; status: string } | null>(null)
   const [setupSaving, setSetupSaving] = useState(false)
-  const [selectedPlan, setSelectedPlan] = useState('BASIC')
+  const [trialDays, setTrialDays] = useState<number | null>(null)
   const [schoolDetails, setSchoolDetails] = useState({ address_line_1: '', address_line_2: '', pincode: '', city_town: '', state: '', school_started_year: '', student_strength: '', bus_count: '', staff_count: '', teacher_count: '' })
 
   useEffect(() => {
@@ -810,12 +817,11 @@ function AuthScreen() {
             staff_count: Number(schoolDetails.staff_count),
             teacher_count: Number(schoolDetails.teacher_count),
           },
-          plan_code: selectedPlan,
         },
       })
       if (error) throw error
       if (!data?.success) throw new Error(data?.error || 'School setup could not be saved.')
-      setSetupComplete({ plan: selectedPlan, trialEndsAt: data.trial_ends_at || null, status: data.plan_status })
+      setSetupComplete({ plan: data.plan_code || '', trialEndsAt: data.trial_ends_at || null, status: data.plan_status })
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'School setup could not be saved. Please retry.')
     } finally {
@@ -997,8 +1003,8 @@ function AuthScreen() {
             {registrationResult ? <>
               {setupComplete ? <>
                 <h2>School setup completed</h2>
-                <p className="auth-subtitle">Your school details and plan selection have been saved.</p>
-                <div className="school-id-info school-id-success"><BadgeCheck size={19}/><div><b>{registrationResult.schoolName}</b><span>School ID · {registrationResult.schoolId}</span><code>{setupComplete.plan} PLAN</code>{setupComplete.plan === 'BASIC' && setupComplete.trialEndsAt ? <span>14-day free trial ends on {new Date(setupComplete.trialEndsAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })}.</span> : <span>Payment is not connected yet. You can complete payment when billing is enabled.</span>}</div></div>
+                <p className="auth-subtitle">Your school details have been saved.</p>
+                <div className="school-id-info school-id-success"><BadgeCheck size={19}/><div><b>{registrationResult.schoolName}</b><span>School ID · {registrationResult.schoolId}</span>{setupComplete.status === 'trial' && setupComplete.trialEndsAt ? <span>Your free trial is active until {new Date(setupComplete.trialEndsAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })}.</span> : <span>Choose a plan in Settings, Subscription &amp; Billing after you log in.</span>}</div></div>
                 {registrationResult.needsEmailConfirmation && <p className="role-hint">Check your Admin email and confirm your account before logging in.</p>}
                 <button className="auth-submit" type="button" onClick={() => { setSchoolId(registrationResult.schoolId); setSchoolName(registrationResult.schoolName); setEmail(registrationResult.adminEmail); setRegistrationResult(null); setSetupComplete(null); setSetupStep('details'); setMode('login'); setSchoolStatus('idle') }}>Continue to log in <ArrowRight size={17}/></button>
               </> : setupStep === 'details' ? <>
@@ -1015,16 +1021,10 @@ function AuthScreen() {
                   <button className="auth-submit" type="submit">Continue to plans <ArrowRight size={17}/></button>
                 </form>
               </> : <>
-                <h2>Choose your school plan</h2>
-                <AppStepper steps={[{title:'Admin account',description:'User information'},{title:'School details',description:'Address and strength'},{title:'Plan',description:'Trial or subscription'}]} current={2}/><p className="auth-subtitle">Compare the available plans. BASIC includes a 14-day free trial. Payment is not required now.</p>
-                <div className="plan-selection-grid">
-                  <button type="button" className={`plan-option basic-plan ${selectedPlan === 'BASIC' ? 'chosen' : ''}`} onClick={() => setSelectedPlan('BASIC')}><span className="plan-tag">14 DAYS FREE</span><b>BASIC</b><strong>Free trial</strong><span>Full BASIC access for 14 days.</span><i>{selectedPlan === 'BASIC' ? 'Selected' : 'Choose BASIC'}</i></button>
-                  <button type="button" className={`plan-option ${selectedPlan === 'PRO' ? 'chosen' : ''}`} onClick={() => setSelectedPlan('PRO')}><span className="plan-tag muted-plan-tag">DETAILS LATER</span><b>PRO</b><strong>Coming soon</strong><span>PRO plan details will be announced later.</span><i>{selectedPlan === 'PRO' ? 'Selected' : 'Choose PRO'}</i></button>
-                  <button type="button" className={`plan-option ${selectedPlan === 'PREMIUM' ? 'chosen' : ''}`} onClick={() => setSelectedPlan('PREMIUM')}><span className="plan-tag">PAID PLAN</span><b>PREMIUM</b><strong>Premium plan</strong><span>For schools that need a larger plan.</span><i>{selectedPlan === 'PREMIUM' ? 'Selected' : 'Choose PREMIUM'}</i></button>
-                  <button type="button" className={`plan-option ${selectedPlan === 'CUSTOM' ? 'chosen' : ''}`} onClick={() => setSelectedPlan('CUSTOM')}><span className="plan-tag">FLEXIBLE</span><b>CUSTOM</b><strong>Custom plan</strong><span>Plan configuration for your school.</span><i>{selectedPlan === 'CUSTOM' ? 'Selected' : 'Choose CUSTOM'}</i></button>
-                </div>
-                <p className="plan-payment-note">No payment gateway is connected. If you select a paid plan, it will be saved as pending payment. You can complete payment later.</p>
-                <div className="plan-actions"><button type="button" className="plan-back-button" onClick={() => setSetupStep('details')}>Back to details</button><LoadingButton className="auth-submit" onClick={saveSchoolSetup} disabled={setupSaving}>{selectedPlan === 'BASIC' ? 'Start 14-day free trial' : 'Save plan for later'} <ArrowRight size={17}/></LoadingButton></div>
+                <h2>Start your free trial</h2>
+                <AppStepper steps={[{title:'Admin account',description:'User information'},{title:'School details',description:'Address and strength'},{title:'Plan',description:'Trial or subscription'}]} current={2}/><p className="auth-subtitle">Try Acadamix with your own school data first. Payment is not required now.</p>
+                <PlanChooser onTrial={setTrialDays}/>
+                <div className="plan-actions"><button type="button" className="plan-back-button" onClick={() => setSetupStep('details')}>Back to details</button><LoadingButton className="auth-submit" onClick={saveSchoolSetup} disabled={setupSaving}>{trialDays ? `Start ${trialDays}-day free trial` : 'Finish setup'} <ArrowRight size={17}/></LoadingButton></div>
               </>}
             </> : registrationPending ? <>
               <h2>Finishing registration</h2>

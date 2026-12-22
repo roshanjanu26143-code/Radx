@@ -1,3 +1,4 @@
+import { allowFeature } from '../subscription/entitlements'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {Armchair, Box, Camera, ChevronDown, Download, Expand, FileJson, History, LayoutDashboard, Loader2, Minimize, Move3d, PencilRuler, Redo2, RotateCw, Save, School, Settings2, Undo2, Upload} from 'lucide-react'
 import {duplicateObjects, moveEntity, placeAsset} from './actions'
@@ -287,11 +288,12 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
   const overlay: SeatOverlay | undefined = seatingOverlay ?? classOverlay
   const editing = s.mode === 'design'
   const setView = (view: '2d' | '3d') => {
+    if (view === '3d' && !allowFeature('school_design.view_3d')) return
     if (view === s.view) return
     s.set({view, inspect: null, tool: s.tool === 'pan' || s.tool === 'measure' ? 'select' : s.tool, ...(view === '3d' ? {preset: 'perspective' as const, presetNonce: Date.now()} : {gizmo: 'select' as const})})
   }
   const saveText = s.saveState === 'saving' ? 'Saving…' : s.saveState === 'error' ? 'Save failed' : s.lastSavedAt ? (s.saveState === 'local' ? 'Saved on device ' : 'Saved ') + timeLabel(s.lastSavedAt) : 'Not saved yet'
-  const setPreset = (p: ViewPreset) => s.set({preset: p, presetNonce: Date.now(), view: '3d', inspect: null})
+  const setPreset = (p: ViewPreset) => allowFeature('school_design.view_3d') && s.set({preset: p, presetNonce: Date.now(), view: '3d', inspect: null})
 
   return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + ' is-' + s.mode + '-mode'} ref={rootRef}>
     <header className="sd-toolbar" role="toolbar" aria-label="School Design toolbar">

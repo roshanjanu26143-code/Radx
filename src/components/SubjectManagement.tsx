@@ -1,3 +1,4 @@
+import { allowFeature } from '../features/subscription/entitlements'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileSpreadsheet, FileText, Info, Layers, Pencil, Plus, Printer, RotateCcw, Search, Sparkles, Trash2, X, XCircle } from 'lucide-react'
@@ -321,7 +322,7 @@ export default function SubjectManagement({ schoolId, schoolName = '', academicY
     {deleting && <DeleteDialog summary={deleting} saving={saving} onClose={() => setDeleting(null)} onArchive={() => void archiveSummary(deleting, false)} onDelete={() => void archiveSummary(deleting, true)}/>}
     {exportOpen && <ExportDialog standards={standards} groups={groups} years={years} academicYear={academicYear} allRows={allRows} lastResult={lastResult} toExportRows={toExportRows}
       onClose={() => setExportOpen(false)}
-      onExport={(format, rows, scope, year) => { exportSubjects(format, rows, { schoolName: schoolName || 'School', academicYear: year, scope }, 'subjects-' + year + '-' + scope.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)); setExportOpen(false); notify('success', 'Downloaded ' + rows.length + ' subjects as ' + format.toUpperCase() + '.') }}
+      onExport={(format, rows, scope, year) => { if (!allowFeature('reports.exports')) return; exportSubjects(format, rows, { schoolName: schoolName || 'School', academicYear: year, scope }, 'subjects-' + year + '-' + scope.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)); setExportOpen(false); notify('success', 'Downloaded ' + rows.length + ' subjects as ' + format.toUpperCase() + '.') }}
       notify={notify}/>}
     {printRows && createPortal(<div className="sm-print-root"><PrintDocument schoolName={schoolName} academicYear={academicYear} scope={printRows.scope} rows={printRows.rows}/></div>, document.body)}
   </div>

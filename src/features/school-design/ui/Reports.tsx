@@ -1,3 +1,4 @@
+import { allowFeature } from '../../subscription/entitlements'
 import {useEffect, useMemo, useState} from 'react'
 import {ClipboardList, FileSpreadsheet, LayoutTemplate, Printer, Users, X} from 'lucide-react'
 import {buildWorkbook} from '../../../utils/xlsx'
@@ -53,6 +54,7 @@ export default function ReportsDialog({schoolId, schoolName, onClose}: {schoolId
   }, [printing])
 
   const excel = () => {
+    if (!allowFeature('school_design.seating_prints')) return
     const sheets = kind === 'students' ? [studentSheet(info, records)] : kind === 'invigilator' ? invigilatorSheets(info, rooms) : [roomSheet(info, rooms), seatSheet(info, rooms)]
     const slug = [st.exam, KINDS.find(k => k.id === kind)!.title, date].join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '-')
     download(slug + '.xlsx', new Blob([buildWorkbook(sheets)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))
@@ -69,7 +71,7 @@ export default function ReportsDialog({schoolId, schoolName, onClose}: {schoolId
         {kind === 'students' && <label className="sd-field"><span>Class</span><select value={cls} onChange={e => setCls(e.target.value)}><option value="">All classes</option>{classes.map(c => <option key={c}>{c}</option>)}</select></label>}
       </div>
       <div className="sd-actions sd-report-actions">
-        <button type="button" className="is-primary" disabled={!records.length || printing} onClick={() => setPrinting(true)}><Printer size={13}/> Print or save as PDF</button>
+        <button type="button" className="is-primary" disabled={!records.length || printing} onClick={() => { if (allowFeature('school_design.seating_prints')) setPrinting(true) }}><Printer size={13}/> Print or save as PDF</button>
         <button type="button" disabled={!records.length} onClick={excel}><FileSpreadsheet size={13}/> Download Excel</button>
         <span className="sd-hint">To get a PDF, choose “Save as PDF” in the print window.</span>
       </div>

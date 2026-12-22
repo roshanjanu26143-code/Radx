@@ -7,14 +7,14 @@ import CommonSetup, { type SessionSettingsProps } from './CommonSetup'
 import UsersPasswords, { type PageOption, type PersonOption } from './UsersPasswords'
 import RolesPermissions from './RolesPermissions'
 import DataStorage from './DataStorage'
-import PlanSubscription from './PlanSubscription'
 import AuditLog from './AuditLog'
 import RadxSupport from './RadxSupport'
 import './AdminSettings.css'
 
+const Billing = lazy(() => import('../subscription/Billing'))
 const AiSettings = lazy(() => import('../ai-assistant/AiSettings'))
 
-export const SETTINGS_SECTIONS = ['School Profile', 'Common Setup', 'Users & Passwords', 'Roles & Permissions', 'Data & Storage', 'Current Plan & Subscription', 'Audit Log', 'Notifications', 'QR Attendance Passwords', 'AI Assistant Settings', 'RADX Support'] as const
+export const SETTINGS_SECTIONS = ['School Profile', 'Common Setup', 'Users & Passwords', 'Roles & Permissions', 'Data & Storage', 'Subscription & Billing', 'Audit Log', 'Notifications', 'QR Attendance Passwords', 'AI Assistant Settings', 'RADX Support'] as const
 export type SettingsSection = typeof SETTINGS_SECTIONS[number]
 
 export type NoticeTone = 'success' | 'warning' | 'error' | 'info'
@@ -27,7 +27,7 @@ const SECTION_INTRO: Record<string, { eyebrow: string; text: string }> = {
   'Users & Passwords': { eyebrow: 'USER ACCESS', text: 'Teacher and staff logins, app access and secure password resets.' },
   'Roles & Permissions': { eyebrow: 'ROLES & PERMISSIONS', text: 'Choose which app pages each role can open.' },
   'Data & Storage': { eyebrow: 'DATA & STORAGE', text: 'Actual file storage used by this school and available upgrades.' },
-  'Current Plan & Subscription': { eyebrow: 'SUBSCRIPTION', text: 'Current plan, validity period and limits.' },
+  'Subscription & Billing': { eyebrow: 'SUBSCRIPTION', text: 'Your plan, usage, payments and invoices.' },
   'Audit Log': { eyebrow: 'SECURITY & COMPLIANCE', text: 'Append-only record of administrative activity.' },
   'Notifications': { eyebrow: 'NOTIFICATIONS', text: 'Notification preferences for this school.' },
   'QR Attendance Passwords': { eyebrow: 'ATTENDANCE SECURITY', text: 'Teacher QR attendance passwords.' },
@@ -86,10 +86,11 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
     if (!tenant) return []
     const list: Notice[] = []
     const plan = planState(tenant)
-    if (plan.expired) list.push({ id: 'plan-expired', tone: 'error', title: plan.isTrial ? 'Free trial expired' : 'Subscription expired', body: `Expired on ${plan.end ? plan.end.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' }) : '—'}. Your school data is preserved.`, action: { label: 'View plans', section: 'Current Plan & Subscription' }, sticky: true })
-    else if (plan.daysLeft !== null && plan.daysLeft <= 7) list.push({ id: 'plan-soon', tone: 'warning', title: `${plan.isTrial ? 'Trial' : 'Subscription'} expires in ${plan.daysLeft} day${plan.daysLeft === 1 ? '' : 's'}`, action: { label: 'View details', section: 'Current Plan & Subscription' }, sticky: true })
+    if (section === 'Subscription & Billing') return list
+    if (plan.expired) list.push({ id: 'plan-expired', tone: 'error', title: plan.isTrial ? 'Free trial expired' : 'Subscription expired', body: `Expired on ${plan.end ? plan.end.toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' }) : '—'}. Your school data is preserved.`, action: { label: 'View plans', section: 'Subscription & Billing' }, sticky: true })
+    else if (plan.daysLeft !== null && plan.daysLeft <= 7) list.push({ id: 'plan-soon', tone: 'warning', title: `${plan.isTrial ? 'Trial' : 'Subscription'} expires in ${plan.daysLeft} day${plan.daysLeft === 1 ? '' : 's'}`, action: { label: 'View details', section: 'Subscription & Billing' }, sticky: true })
     return list
-  }, [tenant])
+  }, [tenant, section])
 
   if (userRole !== 'Admin') {
     return <section className="workspace-panel ax-settings-restricted"><ShieldCheck size={28} /><h2>Settings are restricted</h2><p>Only the school Admin can open Settings.</p></section>
@@ -106,7 +107,7 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
   else if (section === 'Users & Passwords') body = <UsersPasswords {...shared} people={people} pageOptions={pageOptions} roleDefaults={effectiveDefaults} />
   else if (section === 'Roles & Permissions') body = <RolesPermissions {...shared} pageOptions={pageOptions} roleDefaults={roleDefaults} />
   else if (section === 'Data & Storage') body = <DataStorage {...shared} onNavigate={onNavigate} />
-  else if (section === 'Current Plan & Subscription') body = <PlanSubscription {...shared} />
+  else if (section === 'Subscription & Billing') body = <Suspense fallback={<div className="ax-card ax-skeleton">Loading your subscription…</div>}><Billing schoolId={schoolId} pushNotice={pushNotice} /></Suspense>
   else if (section === 'Audit Log') body = <AuditLog {...shared} />
   else if (section === 'RADX Support') body = <RadxSupport {...shared} />
   else if (section === 'AI Assistant Settings') body = <Suspense fallback={<div className="ax-card ax-skeleton">Loading AI settings…</div>}><AiSettings schoolId={schoolId} schoolName={tenant?.school_name || schoolName} pushNotice={pushNotice} onOpenAssistant={() => onOpenAssistant?.()} /></Suspense>

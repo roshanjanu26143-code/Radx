@@ -1,3 +1,4 @@
+import { allowFeature } from '../features/subscription/entitlements'
 import { useMemo, useState } from 'react'
 import { Download, Filter } from 'lucide-react'
 
@@ -32,6 +33,7 @@ export default function AcademicDownloadFilters({rows,columns,filename,dateField
   return true
  }),[rows,yearField,dateField,fromYear,toYear,dateFrom,dateTo,standard,section,search,columns])
  const download=()=>{
+  if (!allowFeature('reports.exports')) return
   if(!filtered.length)return
   const csv=[columns.map(column=>csvCell(column.label)).join(','),...filtered.map(row=>columns.map(column=>csvCell(row[column.key])).join(','))].join('\\r\\n')
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const anchor=document.createElement('a');anchor.href=url;anchor.download=filename.endsWith('.csv')?filename:filename+'.csv';anchor.click();URL.revokeObjectURL(url)
