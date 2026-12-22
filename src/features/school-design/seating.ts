@@ -4,11 +4,11 @@
 // so the logic can be tested without a browser.
 
 import {create} from 'zustand'
-import {allocateSession, type CohortIn, type MixRule} from '../exam-seating/engine'
+import {allocateSession, spacedSeats, type AllocOptions, type AllocResult, type CohortIn, type MixRule} from '../exam-seating/engine'
 import {parseRoom, seatCode, type SeatingRoom} from '../exam-seating/model'
 import {assetOf, isSeatingBench} from './assets'
 import {makeObject} from './defaults'
-import {benchCapacity, benchLayout, roomBenchesOf, roomFront, roomMeta, type ExamData, type ExamSchedule, type StudentInfo} from './examSync'
+import {benchAvailableSeats, benchCapacity, benchLayout, isTeachingBoard, misplacedBenches, roomBenchesOf, roomFront, roomMeta, type DutyRow, type ExamData, type ExamSchedule, type StudentInfo} from './examSync'
 import {floorElevation, levelOf, roomCode, roomTypeCanHostExams} from './geometry'
 import type {DesignObject, Room, SchoolDesign, Side} from './types'
 
@@ -88,19 +88,19 @@ export function seatingRoomOf(d: SchoolDesign, room: Room): SeatingRoom {
   return parseRoom({id: room.id, room_name: roomCode(d, room), capacity: 0, bench_layout: layout, design_meta: roomMeta(d, room, layout)})
 }
 
-export interface SeatSpot { roomId: string; benchId: string; seat: number; x: number; y: number; z: number; available: boolean }
+export interface SeatSpot { roomId: string; benchId: string; seat: number; x: number; y: number; z: number; available: boolean; reserved: boolean }
 /** Every seat of every bench in the rooms, in world metres. */
 export function seatSpots(d: SchoolDesign, rooms: Room[]): SeatSpot[] {
   const out: SeatSpot[] = []
   for (const room of rooms) {
     const b = d.buildings.find(x => x.id === room.buildingId)
     const y = floorElevation(b, room.floorId)
-    for (const entry of benchLayout(d, room)) for (const s of entry.seats) out.push({roomId: room.id, benchId: entry.objectId, seat: s.seat, x: room.x + s.xm, y, z: room.z + s.zm, available: s.available})
+    for (const entry of benchLayout(d, room)) for (const s of entry.seats) out.push({roomId: room.id, benchId: entry.objectId, seat: s.seat, x: room.x + s.xm, y, z: room.z + s.zm, available: s.available, reserved: !!s.reserved})
   }
   return out
 }
 
-export const usableSeats = (d: SchoolDesign, room: Room) => roomBenchesOf(d, room.id).reduce((n, b) => n + (b.unavailable ? 0 : benchCapacity(b) - (b.unavailableSeats ?? []).filter(s => s <= benchCapacity(b)).length), 0)
+export const usableSeats = (d: SchoolDesign, room: Room) => roomBenchesOf(d, room.id).reduce((n, b) => n + benchAvailableSeats(b), 0)
 
 // ---------- automatic bench layout ----------
 
@@ -150,7 +150,7 @@ export function autoBenches(d: SchoolDesign, roomIds: string[], asset: BenchAsse
   for (const id of roomIds) {
     const room = d.rooms.find(r => r.id === id)
     if (!room || remaining <= 0) continue
-    if (!d.objects.some(o => o.roomId === room.id && /board/.test(o.asset) && o.asset !== 'notice_board'))
+    if (!d.objects.some(o => o.roomId === room.id && isTeachingBoard(o.asset)))
       d.objects.push(makeObject('blackboard', room.x, round(room.z - room.depth / 2 + 0.12), {buildingId: room.buildingId, floorId: room.floorId, roomId: room.id, width: Math.min(3.6, room.width * 0.5)}))
     const front = roomFront(d, room)
     const limit = Number.isFinite(remaining) ? Math.ceil(remaining / perBench) : Infinity
@@ -171,17 +171,69 @@ export function autoBenches(d: SchoolDesign, roomIds: string[], asset: BenchAsse
 /** Bench number → bench object id for a room, from the same layout the sync writes. */
 const benchIdsByNumber = (d: SchoolDesign, room: Room) => new Map(benchLayout(d, room).map(b => [b.benchNumber, b.objectId]))
 
-export interface AutoSeatResult { plan: PlanSeat[]; unseated: number; capacity: number; sameBench: number }
+/** Which groups may share a room. */
+export type RoomPolicy = 'mixed' | 'standard' | 'section'
+export interface SeatRules { rule: MixRule; roomPolicy: RoomPolicy; maxPerBench: number; minSpacing: number }
+export const DEFAULT_RULES: SeatRules = {rule: 'standard', roomPolicy: 'mixed', maxPerBench: 0, minSpacing: 0}
+
+/** Room as the engine may use it: benches that overlap another bench or cross a wall are left out. */
+function safeRoomOf(d: SchoolDesign, room: Room): {room: SeatingRoom; skipped: number} {
+  const bad = misplacedBenches(d, room), parsed = seatingRoomOf(d, room)
+  return {room: {...parsed, benches: parsed.benches.filter(b => !b.objectId || !bad.has(b.objectId))}, skipped: bad.size}
+}
+/** Seats the rules leave usable in a room. */
+export const seatsUnderRules = (d: SchoolDesign, room: Room, rules: Pick<SeatRules, 'maxPerBench' | 'minSpacing'>) => spacedSeats(safeRoomOf(d, room).room, rules).length
+
+export interface AutoSeatResult { plan: PlanSeat[]; unseated: number; capacity: number; sameBench: number; skippedBenches: number }
 /** Seats every student of the session on the chosen rooms' real seats, keeping the mixing rule. */
-export function autoSeat(d: SchoolDesign, roomIds: string[], cohorts: SessionCohort[], rule: MixRule): AutoSeatResult {
-  const rooms = roomIds.map(id => d.rooms.find(r => r.id === id)).filter((r): r is Room => !!r)
-  const seatingRooms = rooms.map(r => seatingRoomOf(d, r))
+export function autoSeat(d: SchoolDesign, roomIds: string[], cohorts: SessionCohort[], rules: MixRule | SeatRules): AutoSeatResult {
+  const r: SeatRules = typeof rules === 'string' ? {...DEFAULT_RULES, rule: rules} : rules
+  const rooms = roomIds.map(id => d.rooms.find(x => x.id === id)).filter((x): x is Room => !!x)
+  const safe = rooms.map(x => safeRoomOf(d, x))
+  const seatingRooms = safe.map(x => x.room)
   const input: CohortIn[] = cohorts.filter(c => c.students.length).map(c => ({key: c.schedule.id, subject: c.schedule.subject_name, standard: c.schedule.standard_name, section: c.schedule.section_name,
     students: c.students.map(s => ({id: s.person_id, name: s.full_name, roll: s.roll}))}))
-  const res = allocateSession(seatingRooms, input, {rule, neighbourDistance: 0.9, useSpareSeats: true})
-  const ids = new Map(rooms.map(r => [r.id, benchIdsByNumber(d, r)]))
-  const plan = res.allocations.map(a => ({scheduleId: a.cohortKey, studentId: a.studentId, roomId: a.roomId, benchId: ids.get(a.roomId)?.get(a.benchNumber) ?? '', seat: a.seat})).filter(p => p.benchId)
-  return {plan, unseated: res.unseated.length, capacity: res.capacity, sameBench: res.conflicts.filter(c => c.sameBench).length}
+  const opts: AllocOptions = {rule: r.rule, neighbourDistance: 0.9, useSpareSeats: true, maxPerBench: r.maxPerBench, minSpacing: r.minSpacing}
+  const seatsIn = new Map(seatingRooms.map(x => [x.id, spacedSeats(x, opts).length]))
+  const capacity = [...seatsIn.values()].reduce((a, b) => a + b, 0)
+  const parts: AllocResult[] = []
+  if (r.roomPolicy === 'mixed') parts.push(allocateSession(seatingRooms, input, opts))
+  else {
+    // one standard (or section) per room: biggest group first, in the smallest free room that holds it, else the largest ones
+    const groups = new Map<string, CohortIn[]>()
+    input.forEach(c => { const k = norm(c.standard) + (r.roomPolicy === 'section' ? '|' + norm(c.section) : ''); groups.set(k, [...(groups.get(k) ?? []), c]) })
+    const size = (list: CohortIn[]) => list.reduce((n, c) => n + c.students.length, 0)
+    const free = [...seatingRooms]
+    for (const list of [...groups.values()].sort((a, b) => size(b) - size(a))) {
+      const mine: SeatingRoom[] = []
+      let need = size(list)
+      while (need > 0 && free.length) {
+        const by = free.map(x => ({x, n: seatsIn.get(x.id)!})).filter(q => q.n > 0)
+        if (!by.length) break
+        const pick = by.filter(q => q.n >= need).sort((a, b) => a.n - b.n)[0] ?? by.sort((a, b) => b.n - a.n)[0]
+        mine.push(pick.x); free.splice(free.indexOf(pick.x), 1); need -= pick.n
+      }
+      parts.push(allocateSession(mine, list, opts))
+    }
+  }
+  const ids = new Map(rooms.map(x => [x.id, benchIdsByNumber(d, x)]))
+  const plan = parts.flatMap(p => p.allocations).map(a => ({scheduleId: a.cohortKey, studentId: a.studentId, roomId: a.roomId, benchId: ids.get(a.roomId)?.get(a.benchNumber) ?? '', seat: a.seat})).filter(p => p.benchId)
+  return {plan, unseated: parts.reduce((n, p) => n + p.unseated.length, 0), capacity, sameBench: parts.reduce((n, p) => n + p.conflicts.filter(c => c.sameBench).length, 0), skippedBenches: safe.reduce((n, x) => n + x.skipped, 0)}
+}
+
+const mins = (t: string | null) => { const [h, m] = (t ?? '').split(':').map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null }
+const clash = (a: {start_time: string | null; end_time: string | null}, b: {start_time: string | null; end_time: string | null}) => {
+  const a0 = mins(a.start_time), a1 = mins(a.end_time), b0 = mins(b.start_time), b1 = mins(b.end_time)
+  return a0 === null || a1 === null || b0 === null || b1 === null || (a0 < b1 && b0 < a1)
+}
+/** Design rooms another paper already uses at an overlapping time: room id -> what uses it. */
+export function busyRooms(d: SchoolDesign, data: ExamData, exam: string, session: string): Map<string, string> {
+  const mine = data.schedules.filter(s => s.exam_name === exam && sessionKey(s) === session)
+  const out = new Map<string, string>()
+  if (!mine.length) return out
+  const ids = new Set(mine.map(s => s.id)), rooms = new Map(d.rooms.filter(r => r.examRoomId).map(r => [r.examRoomId!, r.id])), names = new Map(data.schedules.map(s => [s.id, s.exam_name]))
+  for (const s of data.seats) if (!ids.has(s.exam_schedule_id) && s.exam_date === mine[0].exam_date && clash(s, mine[0]) && rooms.has(s.room_id)) out.set(rooms.get(s.room_id)!, names.get(s.exam_schedule_id) ?? 'another exam')
+  return out
 }
 
 /** Saved seat rows of the session, placed on the design's benches. Rows whose room or bench is not in the design are counted, not kept. */
@@ -246,8 +298,11 @@ export function seatRows(d: SchoolDesign, plan: PlanSeat[], schedules: ExamSched
   const bySchedule = new Map(schedules.map(s => [s.id, s]))
   const layouts = new Map<string, {room: SeatingRoom; byObject: Map<string, ReturnType<typeof benchLayout>[number]>}>()
   const rows: SeatRow[] = []
+  const bad = new Map<string, Set<string>>()
   for (const p of plan) {
     const room = d.rooms.find(r => r.id === p.roomId)
+    if (room && !bad.has(room.id)) bad.set(room.id, misplacedBenches(d, room))
+    if (room && bad.get(room.id)!.has(p.benchId)) return 'A bench in ' + roomCode(d, room) + ' overlaps another bench or a wall and has students on it. Move the bench or the students first.'
     if (!room?.examRoomId) return 'Room ' + (room ? roomCode(d, room) : '?') + ' is not linked to Seat Allotment yet. Save again.'
     if (!layouts.has(room.id)) layouts.set(room.id, {room: seatingRoomOf(d, room), byObject: new Map(benchLayout(d, room).map(b => [b.objectId, b]))})
     const {room: sr, byObject} = layouts.get(room.id)!
@@ -277,7 +332,16 @@ export interface SeatingState {
   picked: string | null
   /** room shown in the details panel */
   focusRoomId: string
-  rule: MixRule
+  rules: SeatRules
+  /** papers of the session that are not seated here */
+  excluded: string[]
+  /** invigilators changed on this page and not saved yet: design room id -> teacher id ('' = none) */
+  duties: Record<string, string>
+  /** text typed in the student search */
+  search: string
+  /** seat clicked last, shown in the details panel */
+  seatSel: {benchId: string; seat: number} | null
+  busy: '' | 'publish' | 'revise'
   benchAsset: BenchAsset
   spacing: Spacing
   benchMode: 'auto' | 'manual'
@@ -286,9 +350,75 @@ export interface SeatingState {
 }
 export const useSeating = create<SeatingState>(set => ({
   data: null, loading: false, error: '', exam: '', session: '', roomIds: [], plan: [], dirty: false, picked: null, focusRoomId: '',
-  rule: 'standard', benchAsset: 'bench2', spacing: 'exam', benchMode: 'auto', studentMode: 'auto', set: p => set(p),
+  rules: DEFAULT_RULES, excluded: [], duties: {}, search: '', seatSel: null, busy: '', benchAsset: 'bench2', spacing: 'exam', benchMode: 'auto', studentMode: 'auto', set: p => set(p),
 }))
 
 /** Colour per paper (standard + section), so mixing is visible in 3D. */
 const PALETTE = ['#2563EB', '#DC2626', '#059669', '#D97706', '#7C3AED', '#DB2777', '#0891B2', '#65A30D', '#9333EA', '#EA580C']
 export const cohortColor = (cohorts: SessionCohort[], scheduleId: string) => PALETTE[Math.max(0, cohorts.findIndex(c => c.schedule.id === scheduleId)) % PALETTE.length]
+
+/** Papers seated in the open session (unticked ones left out). */
+export const activeCohorts = (st: Pick<SeatingState, 'data' | 'exam' | 'session' | 'excluded'>): SessionCohort[] =>
+  st.data && st.exam && st.session ? sessionCohorts(st.data, st.exam, st.session).filter(c => !st.excluded.includes(c.schedule.id)) : []
+
+/** Newest publication of the exam; seats are read-only while it is 'published'. */
+export function publicationOf(st: Pick<SeatingState, 'data' | 'exam'>) {
+  const year = st.data?.schedules.find(s => s.exam_name === st.exam)?.academic_year
+  return st.data?.publications?.find(p => p.exam_name === st.exam && p.academic_year === year) ?? null
+}
+export const isPublished = (st: Pick<SeatingState, 'data' | 'exam'>) => publicationOf(st)?.status === 'published'
+
+// ---------- invigilators ----------
+
+const session3 = (key: string) => { const [date, start, end] = key.split('|'); return {exam_date: date, start_time: start || null, end_time: end || null} }
+const savedDuty = (st: Pick<SeatingState, 'data' | 'exam' | 'session'>, examRoomId?: string) => {
+  const s = session3(st.session)
+  return examRoomId ? st.data?.duties?.find(x => x.room_id === examRoomId && x.exam_name === st.exam && x.exam_date === s.exam_date && (x.start_time ?? '').slice(0, 5) === (s.start_time ?? '')) : undefined
+}
+/** Teacher on duty in a room for the open session: the unsaved choice, else the saved one. */
+export function invigilatorOf(st: Pick<SeatingState, 'data' | 'exam' | 'session' | 'duties'>, room: Room): string {
+  return room.id in st.duties ? st.duties[room.id] : savedDuty(st, room.examRoomId)?.invigilator_person_id ?? ''
+}
+/** Teachers already on duty somewhere else at an overlapping time. */
+export function busyTeachers(st: Pick<SeatingState, 'data' | 'exam' | 'session'>): Set<string> {
+  const s = session3(st.session)
+  return new Set((st.data?.duties ?? []).filter(x => x.exam_date === s.exam_date && clash(x, s) && !(x.exam_name === st.exam && (x.start_time ?? '').slice(0, 5) === (s.start_time ?? '')) && x.invigilator_person_id).map(x => x.invigilator_person_id!))
+}
+/** One free teacher per room, those with the fewest duties so far first. Rooms that already have someone keep them. */
+export function assignInvigilators(st: Pick<SeatingState, 'data' | 'exam' | 'session' | 'duties'>, rooms: Room[]): Record<string, string> {
+  const busy = busyTeachers(st), count = new Map<string, number>()
+  st.data?.duties?.forEach(x => { if (x.invigilator_person_id) count.set(x.invigilator_person_id, (count.get(x.invigilator_person_id) ?? 0) + 1) })
+  const next = {...st.duties}, taken = new Set(rooms.map(r => invigilatorOf(st, r)).filter(Boolean))
+  const pool = (st.data?.teachers ?? []).filter(t => !busy.has(t.person_id) && !taken.has(t.person_id)).sort((a, b) => (count.get(a.person_id) ?? 0) - (count.get(b.person_id) ?? 0) || a.full_name.localeCompare(b.full_name))
+  for (const r of rooms) if (!invigilatorOf(st, r) && pool.length) next[r.id] = pool.shift()!.person_id
+  return next
+}
+/** Duty rows to save. The other people already on a duty row are kept. */
+export function dutyRows(d: SchoolDesign, st: Pick<SeatingState, 'data' | 'exam' | 'session' | 'duties'>, roomIds: string[]): DutyRow[] {
+  const s = session3(st.session)
+  if (!s.start_time || !s.end_time) return []
+  return roomIds.map(id => d.rooms.find(r => r.id === id)).filter((r): r is Room => !!r?.examRoomId && (r.id in st.duties || !!savedDuty(st, r.examRoomId))).map(r => {
+    const old = savedDuty(st, r.examRoomId)
+    return {room_id: r.examRoomId!, exam_date: s.exam_date, start_time: s.start_time!, end_time: s.end_time!, exam_name: st.exam, invigilator_person_id: invigilatorOf(st, r) || null,
+      standard_coordinator_person_id: old?.standard_coordinator_person_id ?? null, exam_supervisor_person_id: old?.exam_supervisor_person_id ?? null, rounds_staff_person_id: old?.rounds_staff_person_id ?? null, cleaner_person_id: old?.cleaner_person_id ?? null}
+  })
+}
+
+// ---------- rows for screens and reports ----------
+
+export interface SeatRecord { studentId: string; name: string; admission: string; roll: string; standard: string; section: string; subject: string; roomId: string; room: string; roomName: string; benchId: string; bench: string; seat: number; scheduleId: string }
+/** The plan with names: one record per seated student, in room, bench, seat order. */
+export function seatRecords(d: SchoolDesign, plan: PlanSeat[], data: ExamData): SeatRecord[] {
+  const schedules = new Map(data.schedules.map(s => [s.id, s])), rooms = new Map(d.rooms.map(r => [r.id, r])), labels = new Map<string, {label: string; order: number}>()
+  for (const id of new Set(plan.map(p => p.roomId))) { const r = rooms.get(id); if (r) benchLayout(d, r).forEach(b => labels.set(b.objectId, {label: b.label, order: b.benchNumber})) }
+  return plan.map(p => {
+    const s = data.students.get(p.studentId), e = schedules.get(p.scheduleId), r = rooms.get(p.roomId)
+    return {studentId: p.studentId, name: s?.full_name ?? p.studentId, admission: s?.admission ?? p.studentId, roll: s?.roll ?? '', standard: e?.standard_name ?? s?.standard ?? '', section: e?.section_name ?? s?.section ?? '', subject: e?.subject_name ?? '',
+      roomId: p.roomId, room: r ? roomCode(d, r) : '', roomName: r?.name ?? '', benchId: p.benchId, bench: labels.get(p.benchId)?.label ?? '', seat: p.seat, scheduleId: p.scheduleId}
+  }).sort((a, b) => a.room.localeCompare(b.room, undefined, {numeric: true}) || (labels.get(a.benchId)?.order ?? 0) - (labels.get(b.benchId)?.order ?? 0) || a.seat - b.seat)
+}
+/** Matches a search on name, admission number or roll. */
+export const matchesStudent = (s: Pick<StudentInfo, 'full_name' | 'admission' | 'roll' | 'person_id'>, q: string) => {
+  const t = q.trim().toLowerCase()
+  return !!t && [s.full_name, s.admission ?? '', s.roll, s.person_id].some(v => v.toLowerCase().includes(t))
+}

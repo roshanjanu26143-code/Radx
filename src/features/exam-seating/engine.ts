@@ -15,6 +15,10 @@ export interface AllocOptions {
   neighbourDistance: number
   /** leave a real seat empty instead of seating two same-key students together, while spare seats remain */
   useSpareSeats: boolean
+  /** most students on one bench, spread along it (0 or unset = every seat) */
+  maxPerBench?: number
+  /** smallest distance between any two students in metres (0 or unset = no limit) */
+  minSpacing?: number
 }
 export interface Allocation {
   cohortKey: string; studentId: string; roomId: string; benchNumber: number; seat: number
@@ -26,6 +30,28 @@ export const DEFAULT_OPTIONS: AllocOptions = {rule: 'standard', neighbourDistanc
 
 export const mixKey = (rule: MixRule, c: Pick<CohortIn, 'subject' | 'standard' | 'section' | 'key'>) =>
   rule === 'subject' ? 'sub:' + c.subject.trim().toLowerCase() : rule === 'standard' ? 'std:' + c.standard.trim().toLowerCase() : rule === 'class' ? 'cls:' + c.standard.trim().toLowerCase() + '|' + c.section.trim().toLowerCase() : 'paper:' + c.key
+
+/** Seats of a room the spacing rules allow, front to back. */
+export function spacedSeats(room: SeatingRoom, opts: Pick<AllocOptions, 'maxPerBench' | 'minSpacing'>) {
+  let list = seatsInFillOrder(room)
+  const per = opts.maxPerBench ?? 0
+  if (per > 0) {
+    const keep = new Set<string>()
+    for (const b of room.benches) {
+      const seats = list.filter(x => x.bench === b).map(x => x.seat.seat).sort((p, q) => p - q)
+      if (seats.length <= per) seats.forEach(s => keep.add(b.benchNumber + '#' + s))
+      else for (let i = 0; i < per; i++) keep.add(b.benchNumber + '#' + seats[per === 1 ? 0 : Math.round(i * (seats.length - 1) / (per - 1))])
+    }
+    list = list.filter(x => keep.has(x.bench.benchNumber + '#' + x.seat.seat))
+  }
+  const gap = opts.minSpacing ?? 0
+  if (gap > 0) {
+    const used: typeof list = []
+    for (const x of list) if (used.every(u => Math.hypot(u.seat.xm - x.seat.xm, u.seat.zm - x.seat.zm) >= gap - 1e-6)) used.push(x)
+    list = used
+  }
+  return list
+}
 
 interface Node { key: string; room: SeatingRoom; bench: BenchRec; seat: SeatRec }
 
@@ -50,7 +76,7 @@ export function neighbours(room: SeatingRoom, distance: number): Map<string, {ke
 export function allocateSession(rooms: SeatingRoom[], cohorts: CohortIn[], opts: AllocOptions = DEFAULT_OPTIONS): AllocResult {
   const queues = cohorts.map(c => ({c, mix: mixKey(opts.rule, c), left: [...c.students]}))
   const total = queues.reduce((s, q) => s + q.left.length, 0)
-  const order: Node[] = rooms.flatMap(room => seatsInFillOrder(room).map(x => ({key: slotKey({roomId: room.id, benchNumber: x.bench.benchNumber, seat: x.seat.seat}), room, bench: x.bench, seat: x.seat})))
+  const order: Node[] = rooms.flatMap(room => spacedSeats(room, opts).map(x => ({key: slotKey({roomId: room.id, benchNumber: x.bench.benchNumber, seat: x.seat.seat}), room, bench: x.bench, seat: x.seat})))
   const capacity = order.length
   const adj = new Map<string, {key: string; sameBench: boolean}[]>()
   rooms.forEach(r => neighbours(r, opts.neighbourDistance).forEach((v, k) => adj.set(k, v)))

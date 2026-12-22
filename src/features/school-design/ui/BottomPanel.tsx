@@ -68,7 +68,7 @@ function Hierarchy() {
         </li>
       })}</ul>}
     </li>)}
-    {!design.buildings.length && <li className="sd-empty">No buildings yet. Drag a “Building block” from the asset library onto the campus.</li>}
+    {!design.buildings.length && <li className="sd-empty">No buildings yet. Draw a room on the plan and its building is created around it.</li>}
   </ul>
 }
 
@@ -143,7 +143,7 @@ function Warnings() {
 
 export default function BottomPanel({strengths}: {strengths: Map<string, number>}) {
   const [tab, setTab] = useState<Tab>('rooms')
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   const design = useDesign(s => s.design)
   const warnings = useMemo(() => validateDesign(design), [design])
   const errors = warnings.filter(w => w.level === 'error').length

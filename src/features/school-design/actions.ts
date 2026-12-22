@@ -1,7 +1,9 @@
 import {assetOf, tintedTexture} from './assets'
 import {benchGrid, furnishClassroom, makeBuilding, makeObject, makeRoom} from './defaults'
-import {containsPoint, elevationAtLevel, floorAtLevel, floorName, locate, nextBuildingCode, nextRoomNumber, objectFootprint, snapTo, uid} from './geometry'
-import type {Building, DesignObject, RoomTemplate, SchoolDesign, Selection} from './types'
+import {containsPoint, elevationAtLevel, floorAtLevel, floorName, locate, nextBuildingCode, nextRoomNumber, objectFootprint, rectsOverlap, snapTo, uid} from './geometry'
+import {fitBuilding, isDoor, makeOpeningsEditable} from './openings'
+import {isOpening, isWallHung, smartPlace} from './snapping'
+import type {Building, DesignObject, RoomTemplate, RoomType, SchoolDesign, Selection} from './types'
 
 /** Every pure edit below mutates the draft passed in by store.change(). */
 
@@ -30,7 +32,10 @@ export function placeAsset(d: SchoolDesign, key: string, x: number, z: number, l
   const lvl = Math.max(0, level)
   if (a.special === 'room') {
     const b = d.buildings.find(bb => containsPoint(bb, x, z))
-    if (!b) return 'Place rooms inside a building. Add a building block first.'
+    if (!b) {
+      // open ground: the room starts (or extends) a building, like a drawn room
+      return drawRoom(d, x - a.w / 2, z - a.d / 2, x + a.w / 2, z + a.d / 2, level, a.roomType)
+    }
     const floor = floorAtLevel(b, lvl)
     if (!floor) return b.name + ' has no ' + floorName(lvl) + '. Add the floor first.'
     const w = Math.min(a.w, b.width - b.wallThickness * 2), dep = Math.min(a.d, b.depth - b.wallThickness * 2)
@@ -38,32 +43,55 @@ export function placeAsset(d: SchoolDesign, key: string, x: number, z: number, l
     const cz = Math.min(Math.max(z, b.z - b.depth / 2 + dep / 2 + b.wallThickness), b.z + b.depth / 2 - dep / 2 - b.wallThickness)
     const room = makeRoom(d, b, floor.id, nextRoomNumber(d, b.id, lvl), a.roomType ?? 'classroom', cx, cz, w, dep)
     d.rooms.push(room)
+    makeOpeningsEditable(d, room)
     return {kind: 'room', id: room.id}
   }
   const where = locate(d, x, z, lvl)
   const b = d.buildings.find(bb => bb.id === where.buildingId)
   const floor = b?.floors.find(f => f.id === where.floorId)
   const o = makeObject(key, x, z, {...where, height: a.fullHeight && floor ? floor.height : a.h, ...(a.texture ? {texture: a.texture as DesignObject['texture'], ...(tintedTexture(a.texture) ? {} : {color: '#FFFFFF'})} : {})})
+  // doors and windows go into the nearest wall, boards onto it
+  if (isOpening(key) || isWallHung(key)) {
+    const p = smartPlace(d, o, x, z, lvl, {smart: true, collisions: false})
+    o.x = p.x; o.z = p.z
+    if (p.rotation !== undefined) o.rotation = p.rotation
+    Object.assign(o, {buildingId: undefined, floorId: undefined, roomId: undefined}, locate(d, o.x, o.z, lvl))
+    const room = d.rooms.find(r => r.id === o.roomId)
+    // a new door swings into its room
+    if (room && isDoor(key)) o.rotation = o.rotation % 180 === 0 ? (o.z < room.z ? 0 : 180) : (o.x < room.x ? 90 : 270)
+  }
   d.objects.push(o)
   markRoomCustomized(d, o.roomId)
   return {kind: 'object', id: o.id}
 }
 
-export function drawRoom(d: SchoolDesign, x1: number, z1: number, x2: number, z2: number, level: number): Selection | string {
+export function drawRoom(d: SchoolDesign, x1: number, z1: number, x2: number, z2: number, level: number, type: RoomType = 'classroom'): Selection | string {
   const width = Math.abs(x2 - x1), depth = Math.abs(z2 - z1)
   if (width < 2 || depth < 2) return 'Rooms must be at least 2 m × 2 m.'
   const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2
-  const b = d.buildings.find(bb => containsPoint(bb, cx, cz))
-  if (!b) return 'Draw rooms inside a building.'
   const lvl = Math.max(0, level)
+  let b = d.buildings.find(bb => containsPoint(bb, cx, cz))
+  if (!b) {
+    // no building here: extend a nearby one that follows its rooms, else start a new building around the room
+    const gap = (bb: Building) => Math.max(Math.abs(cx - bb.x) - (bb.width + width) / 2, Math.abs(cz - bb.z) - (bb.depth + depth) / 2)
+    b = d.buildings.filter(bb => bb.fitRooms && floorAtLevel(bb, lvl) && gap(bb) < 6).sort((p, q) => gap(p) - gap(q))[0]
+    if (!b) {
+      if (lvl > 0) return 'There is no building under this spot on ' + floorName(lvl) + '. Draw the ground floor room first.'
+      b = makeBuilding(d, cx, cz, width + 0.5, depth + 0.5, 1)
+      b.fitRooms = true; b.plainWalls = true
+      d.buildings.push(b)
+    }
+  }
   const floor = floorAtLevel(b, lvl)
   if (!floor) return b.name + ' has no ' + floorName(lvl) + '.'
-  const room = makeRoom(d, b, floor.id, nextRoomNumber(d, b.id, lvl), 'classroom', cx, cz, width, depth)
+  const room = makeRoom(d, b, floor.id, nextRoomNumber(d, b.id, lvl), type, cx, cz, width, depth)
   d.rooms.push(room)
+  makeOpeningsEditable(d, room)
+  fitBuilding(d, b.id)
   return {kind: 'room', id: room.id}
 }
 
-export function drawWall(d: SchoolDesign, x1: number, z1: number, x2: number, z2: number, level: number): Selection | string {
+export function drawWall(d: SchoolDesign, x1: number, z1: number, x2: number, z2: number, level: number, thickness = 0.2): Selection | string {
   const length = Math.hypot(x2 - x1, z2 - z1)
   if (length < 0.5) return 'Drag further to draw a wall.'
   const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2
@@ -71,7 +99,7 @@ export function drawWall(d: SchoolDesign, x1: number, z1: number, x2: number, z2
   const b = d.buildings.find(bb => bb.id === where.buildingId)
   const floor = b?.floors.find(f => f.id === where.floorId)
   const rotation = -Math.atan2(z2 - z1, x2 - x1) * 180 / Math.PI
-  const o = makeObject('wall', cx, cz, {...where, width: length, rotation, height: floor?.height ?? 3.2})
+  const o = makeObject('wall', cx, cz, {...where, width: length, depth: thickness, rotation, height: floor?.height ?? 3.2})
   d.objects.push(o)
   return {kind: 'object', id: o.id}
 }
@@ -89,6 +117,7 @@ export function moveEntity(d: SchoolDesign, s: Selection, x: number, z: number, 
     const dx = x - r.x, dz = z - r.z
     r.x = x; r.z = z
     d.objects.filter(o => o.roomId === r.id).forEach(o => { o.x += dx; o.z += dz })
+    fitBuilding(d, r.buildingId)
   } else {
     const o = d.objects.find(v => v.id === s.id); if (!o) return
     o.x = x; o.z = z
@@ -136,10 +165,15 @@ export function duplicateRoom(d: SchoolDesign, roomId: string, level: number): S
   const r = d.rooms.find(v => v.id === roomId); if (!r) return 'Room not found.'
   const b = d.buildings.find(v => v.id === r.buildingId)!
   const copy = {...structuredClone(r), id: uid('room'), examRoomId: undefined, codeOverride: undefined, number: nextRoomNumber(d, b.id, Math.max(0, level)), x: r.x + r.width}
-  if (copy.x + copy.width / 2 > b.x + b.width / 2) { copy.x = r.x; copy.z = r.z + r.depth }
+  // next free place to the right; buildings with a fixed outline continue below instead
+  const taken = () => d.rooms.some(o => o.floorId === copy.floorId && rectsOverlap(o, copy))
+  while (taken()) copy.x += r.width
+  if (!b.fitRooms && copy.x + copy.width / 2 > b.x + b.width / 2) { copy.x = r.x; copy.z = r.z + r.depth }
   copy.name = copy.name.replace(/\d+$/, '') + copy.number
+  copy.standard = ''; copy.section = ''
   d.rooms.push(copy)
   d.objects.filter(o => o.roomId === r.id).forEach(o => d.objects.push({...structuredClone(o), id: uid('obj'), x: o.x + copy.x - r.x, z: o.z + copy.z - r.z, roomId: copy.id, benchNumber: undefined}))
+  fitBuilding(d, b.id)
   return {kind: 'room', id: copy.id}
 }
 
@@ -207,7 +241,7 @@ export function rotateBuilding90(d: SchoolDesign, buildingId: string) {
   b.entranceSide = sideTurn[b.entranceSide]
   d.rooms.filter(r => r.buildingId === b.id).forEach(r => {
     const p = turn(r.x, r.z); r.x = p.x; r.z = p.z;[r.width, r.depth] = [r.depth, r.width]
-    r.doorSide = sideTurn[r.doorSide]; if (r.windowSide !== 'none') r.windowSide = sideTurn[r.windowSide]
+    if (r.doorSide !== 'none') r.doorSide = sideTurn[r.doorSide]; if (r.windowSide !== 'none') r.windowSide = sideTurn[r.windowSide]
   })
   d.objects.filter(o => o.buildingId === b.id).forEach(o => { const p = turn(o.x, o.z); o.x = p.x; o.z = p.z; o.rotation = (o.rotation - 90) % 360 })
 }

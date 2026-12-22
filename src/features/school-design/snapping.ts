@@ -1,5 +1,6 @@
 import {assetOf} from './assets'
 import {floorElevation, locate, roomCode} from './geometry'
+import {roomWall} from './openings'
 import type {DesignObject, SchoolDesign} from './types'
 import type {DragInfo} from './store'
 
@@ -11,6 +12,8 @@ import type {DragInfo} from './store'
 
 const OPENINGS = new Set(['door', 'double_door', 'sliding_door', 'window', 'ventilator', 'gate', 'side_gate'])
 export const isOpening = (key: string) => OPENINGS.has(key) || assetOf(key).category === 'Doors & Windows'
+
+export const isWallHung = (key: string) => key === 'blackboard' || key === 'whiteboard' || key === 'smartboard' || key === 'notice_board'
 
 /** Objects that take up floor space and should not overlap each other. */
 export function isSolid(o: DesignObject): boolean {
@@ -39,7 +42,7 @@ function wallSegments(d: SchoolDesign, buildingId: string | undefined, floorId: 
   const b = d.buildings.find(x => x.id === buildingId)
   if (b) {
     rectSides(b.x, b.z, b.width, b.depth, b.wallThickness / 2, b.name + ' outer wall')
-    d.rooms.filter(r => r.floorId === floorId).forEach(r => rectSides(r.x, r.z, r.width, r.depth, 0.07, roomCode(d, r) + ' wall'))
+    d.rooms.filter(r => r.floorId === floorId).forEach(r => rectSides(r.x, r.z, r.width, r.depth, roomWall(r) / 2, roomCode(d, r) + ' wall'))
   }
   d.objects.filter(o => (o.asset === 'wall' || o.asset === 'boundary_wall') && o.floorId === floorId && o.buildingId === buildingId).forEach(o => {
     const t = o.rotation * Math.PI / 180, hx = Math.cos(t) * o.width / 2, hz = -Math.sin(t) * o.width / 2
@@ -67,6 +70,23 @@ export function smartPlace(d: SchoolDesign, o: DesignObject, x: number, z: numbe
   // a piece of furniture stays in its room unless the cursor is inside another room
   const room = d.rooms.find(r => r.id === where.roomId) ?? d.rooms.find(r => r.id === o.roomId)
 
+  // boards turn to face the room and sit flat against the wall they are dragged to
+  function hangOnWall(): boolean {
+    const r = room!, w = roomWall(r), edge = w + o.depth / 2
+    const gaps = [{d: z - (r.z - r.depth / 2), rot: 0}, {d: r.z + r.depth / 2 - z, rot: 180}, {d: x - (r.x - r.width / 2), rot: 90}, {d: r.x + r.width / 2 - x, rot: 270}].sort((a, c) => a.d - c.d)
+    const g = gaps[0]
+    if (g.d > 1) return false
+    if (g.rot === 0) z = r.z - r.depth / 2 + edge
+    if (g.rot === 180) z = r.z + r.depth / 2 - edge
+    if (g.rot === 90) x = r.x - r.width / 2 + edge
+    if (g.rot === 270) x = r.x + r.width / 2 - edge
+    const half = Math.max(0, (g.rot % 180 ? r.depth : r.width) / 2 - w - o.width / 2)
+    if (g.rot % 180) z = Math.min(r.z + half, Math.max(r.z - half, z)); else x = Math.min(r.x + half, Math.max(r.x - half, x))
+    rotation = g.rot
+    info.labels.push({x, z, text: 'On ' + roomCode(d, r) + ' wall'})
+    return true
+  }
+
   if (opts.smart && isOpening(o.asset)) {
     // doors and windows sit on the nearest wall line, facing along it
     let best: (ReturnType<typeof nearestOnSegment> & {seg: Segment}) | null = null
@@ -79,13 +99,19 @@ export function smartPlace(d: SchoolDesign, o: DesignObject, x: number, z: numbe
       const half = o.width / 2 / best.len
       const t = best.len > o.width ? Math.max(half, Math.min(1 - half, best.t)) : best.t
       x = best.seg.x1 + (best.seg.x2 - best.seg.x1) * t; z = best.seg.z1 + (best.seg.z2 - best.seg.z1) * t
-      rotation = ((Math.round(best.angle) % 360) + 360) % 360
+      // keep the side a door swings to
+      const along = ((Math.round(best.angle) % 360) + 360) % 360, flipped = (along + 180) % 360
+      const turn = (a: number) => Math.abs(((o.rotation - a) % 360 + 540) % 360 - 180)
+      rotation = turn(along) <= turn(flipped) ? along : flipped
       info.labels.push({x, z, text: 'On ' + best.seg.label})
     }
+  } else if (opts.smart && room && isWallHung(o.asset) && hangOnWall()) {
+    // placed by hangOnWall
   } else if (opts.smart && o.asset !== 'wall' && !assetOf(o.asset).surface) {
     const {hx, hz} = halfExtents(o)
     // keep furniture inside its room (or inside the building) instead of in the walls
-    const box = room ? {l: room.x - room.width / 2 + 0.07, r: room.x + room.width / 2 - 0.07, t: room.z - room.depth / 2 + 0.07, b: room.z + room.depth / 2 - 0.07}
+    const wt = room ? roomWall(room) : 0
+    const box = room ? {l: room.x - room.width / 2 + wt, r: room.x + room.width / 2 - wt, t: room.z - room.depth / 2 + wt, b: room.z + room.depth / 2 - wt}
       : b ? {l: b.x - b.width / 2 + b.wallThickness, r: b.x + b.width / 2 - b.wallThickness, t: b.z - b.depth / 2 + b.wallThickness, b: b.z + b.depth / 2 - b.wallThickness} : null
     if (box && box.r - box.l > hx * 2 && box.b - box.t > hz * 2) {
       x = Math.min(box.r - hx, Math.max(box.l + hx, x))

@@ -207,8 +207,8 @@ export function mergeExamRooms(design: SchoolDesign, rows: ExamRoomRow[]): {desi
       if (!benches.length) room.manualCapacity = row.capacity
       const grid = benchGrid(room, 'bench2')
       benches.forEach((bench, i) => {
-        const cap = Number(bench.capacity) === 3 ? 3 : Number(bench.capacity) === 1 ? 1 : 2
-        const asset = cap === 3 ? 'bench3' : cap === 1 ? 'desk_single' : 'bench2'
+        const cap = Math.min(6, Math.max(1, Math.floor(Number(bench.capacity)) || 2))
+        const asset = cap >= 3 ? 'bench3' : cap === 1 ? 'desk_single' : 'bench2'
         const a = assetOf(asset)
         let x: number, z: number
         if (typeof bench.xm === 'number' && typeof bench.zm === 'number') { x = room.x + bench.xm; z = room.z + bench.zm }

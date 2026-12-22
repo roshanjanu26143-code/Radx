@@ -7,7 +7,12 @@ import {planChartPages} from '../src/features/exam-seating/printLayout'
 import {benchLayout, benchNumbersFor, roomCapacity, roomFront, roomMeta} from '../src/features/school-design/examSync'
 import {furnishClassroom, makeBuilding, makeObject, makeRoom, newDesign} from '../src/features/school-design/defaults'
 import {autoBenches, autoSeat, seatsNeeded, benchGridFacing, cleanPlan, planFromSaved, placeStudent, seatRows, seatSpots, sessionCohorts, sessionKey, usableSeats} from '../src/features/school-design/seating'
-import type {ExamData, ExamSchedule, StudentInfo} from '../src/features/school-design/examSync'
+import {autoSeat as seatWithRules, busyRooms, DEFAULT_RULES, dutyRows, assignInvigilators, seatRecords, seatsUnderRules} from '../src/features/school-design/seating'
+import {misplacedBenches, type ExamData, type ExamSchedule, type StudentInfo} from '../src/features/school-design/examSync'
+import {allotRoom, arrangeClass, autoAllot, classCapacity, classPlan, placeInClass, releaseRoom, roomChoices, sectionList} from '../src/features/school-design/classAllotment'
+import {makeOpeningsEditable, openingsOnFloor, resizeRoom, roomSideHoles, SIDES} from '../src/features/school-design/openings'
+import {roomReports} from '../src/features/school-design/seatReports'
+import {buildWorkbook, sheetNames} from '../src/utils/xlsx'
 
 let passed = 0
 const test = (name: string, fn: () => void) => { try { fn(); passed++; console.log('PASS', name) } catch (e) { console.error('FAIL', name); throw e } }
@@ -273,6 +278,101 @@ test('front of the room follows the board position', () => {
     assert.equal(back.lost, 0)
     const key = (p: {studentId: string; benchId: string; seat: number}) => p.studentId + '@' + p.benchId + '#' + p.seat
     assert.deepEqual(back.plan.map(key).sort(), plan.plan.map(key).sort())
+  })
+}
+
+// ---- workspace: rules, publication data, class allotment, openings, reports ----
+{
+  const fresh = () => {
+    const d = newDesign('Rules'), b = makeBuilding(d, 0, 0, 60, 14, 1); d.buildings.push(b)
+    const rooms = ['101', '102', '103'].map((n, i) => { const r = makeRoom(d, b, b.floors[0].id, n, 'classroom', -16 + i * 14, 0, 10, 9); r.examAvailable = true; r.examRoomId = 'exam-' + n; d.rooms.push(r); return r })
+    autoBenches(d, rooms.map(r => r.id), 'bench2', 'exam', null)
+    return {d, rooms}
+  }
+  const kids = (std: string, n: number): StudentInfo[] => Array.from({length: n}, (_, i) => ({person_id: std + '-' + (i + 1), full_name: std + ' ' + (i + 1), roll: String(i + 1), standard: std, section: 'A', admission: 'ADM' + std + (i + 1)} as StudentInfo))
+  const all = [...kids('S1', 12), ...kids('S2', 11), ...kids('S3', 10)]
+  const paper = (std: string, over: Partial<ExamSchedule> = {}): ExamSchedule => ({id: 'p-' + std, academic_year: '2026-2027', exam_name: 'Mid', standard_name: std, section_name: 'A', subject_name: 'Maths', exam_date: '2026-12-28', start_time: '09:30:00', end_time: '12:30:00', ...over} as ExamSchedule)
+  const schedules = ['S1', 'S2', 'S3'].map(x => paper(x)), session = sessionKey(schedules[0])
+  const data = {schedules, students: new Map(all.map(x => [x.person_id, x])), seats: [], duties: [], teachers: ['T1', 'T2'].map(person_id => ({person_id, full_name: person_id})), publications: null} as unknown as ExamData
+  const cohorts = sessionCohorts(data, 'Mid', session)
+  test('rule: at most one student per bench', () => {
+    const {d, rooms} = fresh(), res = seatWithRules(d, rooms.map(r => r.id), cohorts, {...DEFAULT_RULES, maxPerBench: 1})
+    assert.equal(res.plan.length, 33); assert.equal(new Set(res.plan.map(p => p.benchId)).size, 33)
+  })
+  test('rule: spacing keeps the asked distance between any two students', () => {
+    const {d, rooms} = fresh(), res = seatWithRules(d, rooms.map(r => r.id), cohorts, {...DEFAULT_RULES, rule: 'none', minSpacing: 1.5})
+    const spots = new Map(seatSpots(d, rooms).map(s => [s.benchId + '#' + s.seat, s])), at = res.plan.map(p => spots.get(p.benchId + '#' + p.seat)!)
+    at.forEach((a, i) => at.slice(i + 1).forEach(b => { if (a.roomId === b.roomId) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 1.5 - 0.011, 'students closer than 1.5 m') }))
+    assert.ok(seatsUnderRules(d, rooms[0], {maxPerBench: 0, minSpacing: 1.5}) < usableSeats(d, rooms[0]))
+  })
+  test('rule: one standard per room', () => {
+    const {d, rooms} = fresh(), res = seatWithRules(d, rooms.map(r => r.id), cohorts, {...DEFAULT_RULES, rule: 'none', roomPolicy: 'standard'})
+    assert.equal(res.unseated, 0)
+    rooms.forEach(r => assert.ok(new Set(res.plan.filter(p => p.roomId === r.id).map(p => p.scheduleId)).size <= 1))
+  })
+  test('reserved seats stay free and are not counted', () => {
+    const {d, rooms} = fresh(), bench = d.objects.find(o => o.roomId === rooms[0].id && o.asset === 'bench2')!, before = usableSeats(d, rooms[0])
+    bench.reservedSeats = [1]
+    assert.equal(usableSeats(d, rooms[0]), before - 1)
+    assert.ok(!seatWithRules(d, rooms.map(r => r.id), cohorts, 'none').plan.some(p => p.benchId === bench.id && p.seat === 1))
+  })
+  test('overlapping benches are found, skipped and refused on save', () => {
+    const {d, rooms} = fresh(), benches = d.objects.filter(o => o.roomId === rooms[0].id && o.asset === 'bench2')
+    benches[1].x = benches[0].x + 0.2; benches[1].z = benches[0].z
+    assert.ok(misplacedBenches(d, rooms[0]).size > 0)
+    const bad = [...misplacedBenches(d, rooms[0])][0], res = seatWithRules(d, rooms.map(r => r.id), cohorts, 'none')
+    assert.ok(!res.plan.some(p => p.benchId === bad))
+    assert.equal(typeof seatRows(d, [{roomId: rooms[0].id, benchId: bad, seat: 1, studentId: 'S1-1', scheduleId: 'p-S1'}], schedules), 'string')
+  })
+  test('a room used by another exam at an overlapping time is busy', () => {
+    const {d, rooms} = fresh()
+    const seat = {exam_schedule_id: 'other', student_person_id: 'x', room_id: 'exam-101', bench_number: 1, seat_number: 1, exam_date: '2026-12-28', start_time: '11:00:00', end_time: '13:00:00'}
+    const other = paper('S9', {id: 'other', exam_name: 'Practical', start_time: '11:00:00', end_time: '13:00:00'})
+    assert.deepEqual([...busyRooms(d, {...data, schedules: [...schedules, other], seats: [seat]} as unknown as ExamData, 'Mid', session).keys()], [rooms[0].id])
+    const later = {...seat, start_time: '14:00:00', end_time: '16:00:00'}
+    assert.equal(busyRooms(d, {...data, schedules: [...schedules, {...other, start_time: '14:00:00', end_time: '16:00:00'}], seats: [later]} as unknown as ExamData, 'Mid', session).size, 0)
+  })
+  test('invigilators: no teacher in two rooms at once, saved duty roles are carried over', () => {
+    const {d, rooms} = fresh(), st = {data, exam: 'Mid', session, duties: {}}, duties = assignInvigilators(st, rooms), given = Object.values(duties).filter(Boolean)
+    assert.equal(given.length, 2); assert.equal(new Set(given).size, 2)
+    const old = {room_id: 'exam-101', exam_date: '2026-12-28', start_time: '09:30:00', end_time: '12:30:00', exam_name: 'Mid', invigilator_person_id: 'T2', standard_coordinator_person_id: null, exam_supervisor_person_id: 'SUP', rounds_staff_person_id: null, cleaner_person_id: null}
+    const rows = dutyRows(d, {...st, data: {...data, duties: [old]} as unknown as ExamData, duties: {[rooms[0].id]: 'T1'}}, [rooms[0].id])
+    assert.equal(rows[0].invigilator_person_id, 'T1'); assert.equal(rows[0].exam_supervisor_person_id, 'SUP')
+  })
+  test('reports list every bench seat, whatever the bench size', () => {
+    const {d, rooms} = fresh(), big = d.objects.find(o => o.roomId === rooms[0].id && o.asset === 'bench2')!
+    d.objects = d.objects.filter(o => o === big || o.roomId !== rooms[0].id || o.asset !== 'bench2'); big.seats = 5; big.asset = 'bench3'; big.width = 2.85
+    const res = seatWithRules(d, rooms.map(r => r.id), cohorts, 'none'), rep = roomReports(d, seatRecords(d, res.plan, data), () => 'T1')
+    const r0 = rep.find(r => r.room.id === rooms[0].id)!
+    assert.equal(r0.perBench, 5); assert.equal(r0.lines[0].students.length, 5)
+    assert.equal(rep.reduce((n, r) => n + r.lines.flatMap(l => l.students).filter(Boolean).length, 0), res.plan.length)
+  })
+  test('class allotment: fitting rooms, seats, swap, move and release', () => {
+    const {d, rooms} = fresh(), s1 = all.filter(s => s.standard === 'S1')
+    const cap = classCapacity(d, rooms[0]); assert.ok(cap >= 12)
+    assert.ok(!roomChoices(d, cap + 100).some(c => c.fits))
+    allotRoom(d, rooms[0].id, 'S1', 'A', s1); arrangeClass(d, rooms[0], s1)
+    let plan = classPlan(d, rooms[0], s1); assert.equal(plan.length, 12); assert.equal(new Set(plan.map(p => p.benchId + '#' + p.seat)).size, 12)
+    const [a, b] = plan; placeInClass(d, plan, a.studentId, b.benchId, b.seat); plan = classPlan(d, rooms[0], s1)
+    const now = plan.find(p => p.studentId === a.studentId)!, other = plan.find(p => p.studentId === b.studentId)!
+    assert.deepEqual([now.benchId, now.seat, other.benchId, other.seat], [b.benchId, b.seat, a.benchId, a.seat])
+    allotRoom(d, rooms[1].id, 'S1', 'A', s1)
+    assert.equal(rooms[0].standard, ''); assert.equal(rooms[1].standard, 'S1')
+    releaseRoom(d, rooms[1].id); assert.equal(rooms[1].standard, '')
+    const list = sectionList(d, ['S1', 'S2', 'S3'].map(name => ({name, sections: ['A']})), all)
+    assert.equal(autoAllot(d, list).done, 3); assert.equal(new Set(d.rooms.map(r => r.standard)).size, 3)
+  })
+  test('built-in doors and windows become objects that cut the same holes', () => {
+    const {d, rooms} = fresh(), r = rooms[0], holes = () => SIDES.map(s => roomSideHoles(r, s, openingsOnFloor(d, r.floorId)).map(h => [+h.u0.toFixed(1), +h.u1.toFixed(1)]))
+    const before = holes(); assert.ok(before.flat().length > 1)
+    assert.ok(makeOpeningsEditable(d, r) > 1); assert.equal(r.doorSide, 'none'); assert.deepEqual(holes(), before)
+    const door = d.objects.find(o => o.asset === 'door' && o.roomId === r.id)!, gap = r.z + r.depth / 2 - door.z
+    resizeRoom(d, r, {x: r.x, z: r.z, width: r.width, depth: r.depth + 2})
+    assert.ok(Math.abs(r.z + r.depth / 2 - door.z - gap) < 0.02, 'door stays in its wall')
+  })
+  test('Excel: sheet names are valid and unique', () => {
+    assert.deepEqual(sheetNames(['A/B', 'A B', '']), ['A B', 'A B (2)', 'Sheet 3'])
+    assert.ok(buildWorkbook([{name: 'x', rows: [['a', 1]], header: 0}]).size > 500)
   })
 }
 

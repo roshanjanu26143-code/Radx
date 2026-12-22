@@ -1,7 +1,7 @@
 import {deleteEntities, duplicateBuilding, duplicateObjects, duplicateRoom} from '../actions'
-import {levelOf} from '../geometry'
+import {floorElevation, levelOf} from '../geometry'
 import {useDesign} from '../store'
-import type {Selection} from '../types'
+import type {Room, Selection} from '../types'
 
 /** Shared editor commands used by shortcuts, the properties panel and the context menu. */
 
@@ -54,4 +54,17 @@ export function selectAll() {
   if (!ids.length && st.level < 0) { st.set({selection: d.buildings.map(b => ({kind: 'building' as const, id: b.id}))}); return }
   st.set({selection: ids})
   st.notify(plural(ids.length, 'object') + ' selected.')
+}
+
+/** Opens the room's floor and centres the plan or the camera on it. */
+export function showRoom(room: Room) {
+  const st = useDesign.getState()
+  st.set({level: levelOf(st.design, room), inspect: null})
+  st.focusOn(room.x, room.z, floorElevation(st.design.buildings.find(b => b.id === room.buildingId), room.floorId), Math.max(room.width, room.depth))
+}
+
+/** Stands inside a room in the 3D view. */
+export function walkInside(room: Room) {
+  const st = useDesign.getState()
+  st.set({level: levelOf(st.design, room), view: '3d', inspect: room.id, tool: 'select', placing: null, selection: [], benchEdit: false, menu: null})
 }

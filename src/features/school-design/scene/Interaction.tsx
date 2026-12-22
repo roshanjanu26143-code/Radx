@@ -26,10 +26,17 @@ export const groundFromScreen = (x: number, y: number) => screenToGround?.(x, y)
 let screenRay: ((clientX: number, clientY: number) => Ray | null) | null = null
 let activeCamera: Camera | null = null
 let canvasEl: HTMLCanvasElement | null = null
+let planEl: SVGSVGElement | null = null
 export const rayFromScreen = (x: number, y: number) => screenRay?.(x, y) ?? null
 export const getCamera = () => activeCamera
 /** Inline cursor on the canvas; '' falls back to the tool cursor from CSS. */
-export const setCanvasCursor = (c: string) => { if (canvasEl) canvasEl.style.cursor = c }
+export const setCanvasCursor = (c: string) => { const el = planEl ?? canvasEl; if (el) el.style.cursor = c }
+
+/** The 2D plan answers screen -> ground while it is on screen. Returns the function that hands control back. */
+export function bridgePlan(el: SVGSVGElement, toGround: (clientX: number, clientY: number) => {x: number; z: number} | null) {
+  screenToGround = toGround; screenRay = null; planEl = el
+  return () => { if (screenToGround === toGround) screenToGround = null; if (planEl === el) planEl = null }
+}
 
 export function GroundBridge() {
   const {camera, gl} = useThree()
@@ -41,13 +48,15 @@ export function GroundBridge() {
       ray.setFromCamera(v, camera)
       return ray.ray
     }
-    screenRay = (cx, cy) => cast(cx, cy).clone()
-    screenToGround = (cx, cy) => {
+    const toRay = (cx: number, cy: number) => cast(cx, cy).clone()
+    const toGround = (cx: number, cy: number) => {
       const r = cast(cx, cy)
       const level = useDesign.getState().level
       const plane = new Plane(new Vector3(0, 1, 0), -activeElevation(level))
       return r.intersectPlane(plane, hit) ? {x: hit.x, z: hit.z} : null
     }
+    screenRay = toRay
+    screenToGround = toGround
     activeCamera = camera
     canvasEl = gl.domElement
     // test hook, only when localStorage['sd-debug'] is set: world -> screen projection and the store
@@ -57,7 +66,7 @@ export function GroundBridge() {
         return {x: rect.left + (p.x + 1) / 2 * rect.width, y: rect.top + (1 - p.y) / 2 * rect.height}
       }}
     }
-    return () => { screenToGround = null; screenRay = null }
+    return () => { if (screenToGround === toGround) screenToGround = null; if (screenRay === toRay) screenRay = null }
   }, [camera, gl])
   return null
 }
@@ -80,7 +89,7 @@ export function WorkPlane() {
   const [start, setStart] = useState<{x: number; z: number} | null>(null)
   const [hover, setHover] = useState<{x: number; z: number} | null>(null)
   const elevation = activeElevation(level)
-  const active = tool !== 'select'
+  const active = tool === 'room' || tool === 'wall' || tool === 'place'
   const measure = useMemo<Label[]>(() => {
     if (!active || !start || !hover) return []
     if (tool === 'room') return [{id: 'measure', kind: 'measure', x: (start.x + hover.x) / 2, y: elevation + 0.3, z: (start.z + hover.z) / 2, title: Math.abs(hover.x - start.x).toFixed(1) + ' m × ' + Math.abs(hover.z - start.z).toFixed(1) + ' m'}]
@@ -112,8 +121,8 @@ export function WorkPlane() {
     e.stopPropagation()
     const p = pt(e)
     let res: Selection | string = ''
-    if (tool === 'room') change(d => { res = drawRoom(d, start.x, start.z, p.x, p.z, level) })
-    if (tool === 'wall') change(d => { res = drawWall(d, start.x, start.z, p.x, p.z, level) })
+    if (tool === 'room') change(d => { res = drawRoom(d, start.x, start.z, p.x, p.z, level, useDesign.getState().roomType) })
+    if (tool === 'wall') change(d => { res = drawWall(d, start.x, start.z, p.x, p.z, level, useDesign.getState().wallThickness) })
     setStart(null)
     finish(res)
   }

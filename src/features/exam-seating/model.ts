@@ -4,7 +4,7 @@
 
 export type Side = 'north' | 'south' | 'east' | 'west'
 
-export interface SeatRec { seat: number; label: string; xm: number; zm: number; available: boolean }
+export interface SeatRec { seat: number; label: string; xm: number; zm: number; available: boolean; /** held back: automatic seating leaves it free */ reserved?: boolean }
 export interface BenchRec {
   benchNumber: number; label: string; capacity: number; available: boolean
   xm: number; zm: number; rotation: number; width: number; depth: number
@@ -77,6 +77,7 @@ export function parseRoom(row: ExamRoomRow): SeatingRoom {
         xm: saved && Number.isFinite(Number(saved.xm)) ? num(saved.xm) : Math.round((xm + p.x) * 100) / 100,
         zm: saved && Number.isFinite(Number(saved.zm)) ? num(saved.zm) : Math.round((zm + p.z) * 100) / 100,
         available: benchAvailable && saved?.available !== false,
+        ...(saved?.reserved === true ? {reserved: true} : {}),
       }
     })
     benches.push({benchNumber, label: str(b.label, String(benchNumber)), capacity, available: benchAvailable && seats.some(s => s.available),
@@ -113,8 +114,8 @@ export const slotKey = (s: SeatSlot) => s.roomId + '#' + s.benchNumber + '#' + s
 
 /** Every usable seat of a room. */
 export const availableSeats = (room: SeatingRoom) => room.benches.filter(b => b.available).flatMap(b => b.seats.filter(s => s.available).map(s => ({bench: b, seat: s})))
-/** Capacity = sum of available individual seats across valid benches. */
-export const roomSeatCapacity = (room: SeatingRoom) => availableSeats(room).length
+/** Capacity = sum of available, unreserved individual seats across valid benches. */
+export const roomSeatCapacity = (room: SeatingRoom) => availableSeats(room).filter(x => !x.seat.reserved).length
 
 // ---------- view coordinates: front of the room at the top ----------
 
@@ -140,7 +141,7 @@ export function benchPolygon(front: Side, b: BenchRec) {
 
 /** Seats in the order students fill a room: front rows first, then left to right. */
 export function seatsInFillOrder(room: SeatingRoom) {
-  return availableSeats(room).map(x => ({...x, view: toView(room.meta.front, x.seat.xm, x.seat.zm)}))
+  return availableSeats(room).filter(x => !x.seat.reserved).map(x => ({...x, view: toView(room.meta.front, x.seat.xm, x.seat.zm)}))
     .sort((a, b) => Math.round(a.view.v * 4) - Math.round(b.view.v * 4) || a.view.u - b.view.u || a.bench.benchNumber - b.bench.benchNumber || a.seat.seat - b.seat.seat)
 }
 

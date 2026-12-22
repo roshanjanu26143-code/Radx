@@ -60,24 +60,21 @@ export function ContextMenu() {
 }
 
 const ONBOARD_KEY = 'acadamix-school-design-onboarding'
-export function Onboarding({onSave}: {onSave: () => void}) {
+export function Onboarding({onSave, onAllot}: {onSave: () => void; onAllot: () => void}) {
   const design = useDesign(s => s.design)
   const lastSavedAt = useDesign(s => s.lastSavedAt)
   const [hidden, setHidden] = useState(() => localStorage.getItem(ONBOARD_KEY) === 'done')
-  const {set, change, notify, select} = useDesign.getState()
-  const firstBuilding = design.buildings[0]
-  const firstRoom = design.rooms.find(r => r.type === 'classroom') ?? design.rooms[0]
+  const {set, change, select} = useDesign.getState()
+  const room = design.rooms.find(r => r.type === 'classroom') ?? design.rooms[0]
   const steps: {label: string; done: boolean; hint: string; run: () => void}[] = [
-    {label: 'Create campus', done: !!design.name.trim(), hint: 'Name the campus and set the ground size in Properties.', run: () => select(null)},
-    {label: 'Create building', done: design.buildings.length > 0, hint: 'Pick “Building block” in the library, then click the campus.', run: () => { set({tool: 'place', placing: 'building', level: -1}); notify('Click on the campus to place a building block.') }},
-    {label: 'Add floors', done: design.buildings.some(b => b.floors.length > 1), hint: 'Each floor is edited on its own.', run: () => { if (!firstBuilding) { notify('Create a building first.'); return } let l = 0; change(d => { l = addFloor(d, firstBuilding.id) }); set({level: l}) }},
-    {label: 'Draw rooms', done: design.rooms.length > 0, hint: 'Use Draw room and drag inside a building.', run: () => { set({tool: 'room', level: Math.max(0, useDesign.getState().level)}); notify('Drag inside a building to draw a room.') }},
-    {label: 'Add furniture', done: design.objects.some(o => o.roomId), hint: 'Furnish a classroom or drag benches in.', run: () => { if (!firstRoom) { notify('Draw a room first.'); return } change(d => furnishRoom(d, firstRoom.id, 'bench2')); select({kind: 'room', id: firstRoom.id}) }},
-    {label: 'Assign standards & sections', done: design.rooms.some(r => r.standard), hint: 'Select a classroom and choose its standard.', run: () => { if (firstRoom) { select({kind: 'room', id: firstRoom.id}); set({level: levelOf(design, firstRoom)}) } }},
-    {label: 'Save design', done: !!lastSavedAt, hint: 'Saving also links rooms to Seat Allotment.', run: onSave},
+    {label: 'Draw a room', done: design.rooms.length > 0, hint: 'Drag from corner to corner. Its building, door and windows are added for you to change.', run: () => set({tool: 'room', placing: null, view: '2d', level: Math.max(0, useDesign.getState().level)})},
+    {label: 'Add furniture', done: design.objects.some(o => o.roomId && (o.seats ?? 0) > 0), hint: 'Fill a classroom with benches, or place them one by one.', run: () => { if (room) { change(d => furnishRoom(d, room.id, 'bench2')); set({level: levelOf(design, room)}); select({kind: 'room', id: room.id}) } }},
+    {label: 'Give classes a room', done: design.rooms.some(r => r.standard), hint: 'Choose a section and allot a classroom.', run: onAllot},
+    {label: 'Save the plan', done: !!lastSavedAt, hint: 'Saving also makes the rooms ready for exam seating.', run: onSave},
   ]
   const doneCount = steps.filter(s => s.done).length
   if (hidden) return null
+  if (doneCount === steps.length) return null
   const next = steps.findIndex(s => !s.done)
   return <div className="sd-onboarding" role="dialog" aria-label="Getting started">
     <header><b>Getting started</b><span>{doneCount}/{steps.length}</span><button type="button" aria-label="Hide guide" onClick={() => { localStorage.setItem(ONBOARD_KEY, 'done'); setHidden(true) }}><X size={14}/></button></header>

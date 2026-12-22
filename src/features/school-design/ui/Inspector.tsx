@@ -1,14 +1,15 @@
 import {useState} from 'react'
-import {AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Copy, Crosshair, Eye, EyeOff, Lock, Unlock, Group, LayoutTemplate, Plus, RotateCw, Rows3, Trash2, Ungroup, Wand2} from 'lucide-react'
-import {addFloor, alignObjects, applyTemplate, arrangeRows, autoBenches, deleteEntities, duplicateBuilding, duplicateFloor, duplicateObjects, duplicateRoom, furnishRoom, removeTopFloor, rotateBuilding90, saveTemplate, updateTemplateFromRoom} from '../actions'
+import {AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Copy, Crosshair, DoorOpen, Eye, EyeOff, FlipVertical2, Lock, Unlock, Group, LayoutTemplate, Plus, RotateCw, Rows3, Trash2, Ungroup, Wand2} from 'lucide-react'
+import {addFloor, alignObjects, applyTemplate, arrangeRows, autoBenches, deleteEntities, duplicateBuilding, duplicateFloor, duplicateObjects, duplicateRoom, furnishRoom, removeTopFloor, moveEntity, rotateBuilding90, saveTemplate, updateTemplateFromRoom} from '../actions'
 import {assetOf, isSeatingBench} from '../assets'
-import {benchCapacity, benchNumbersFor, roomCapacity, roomBenchesOf} from '../examSync'
+import {MAX_BENCH_SEATS, benchCapacity, benchNumbersFor, roomCapacity, roomBenchesOf} from '../examSync'
 import {floorElevation, floorName, levelOf, locate, roomCode, roomTypeCanHostExams, ROOM_TYPES, sortedFloors} from '../geometry'
+import {fitBuilding, isDoor, makeOpeningsEditable, resizeRoom, roomWall} from '../openings'
 import {useDesign} from '../store'
 import type {Building, DesignObject, Room, Side, WingSide} from '../types'
 import {validRoomNumber} from '../validation'
 import {ColorField, IconButton, NumField, Section, SelectField, TextField} from './fields'
-import {deleteSelection} from './commands'
+import {deleteSelection, walkInside} from './commands'
 
 export interface StandardOption { name: string; sections: string[] }
 
@@ -72,11 +73,13 @@ function BuildingInspector({b}: {b: Building}) {
       <div className="sd-grid2">
         <NumField label="Position X" unit="m" value={b.x} step={0.5} onChange={v => move(v, b.z)}/>
         <NumField label="Position Z" unit="m" value={b.z} step={0.5} onChange={v => move(b.x, v)}/>
-        <NumField label="Width" unit="m" value={b.width} min={4} max={300} step={0.5} onChange={v => upd(x => { x.width = v })}/>
-        <NumField label="Depth" unit="m" value={b.depth} min={4} max={300} step={0.5} onChange={v => upd(x => { x.depth = v })}/>
-        <NumField label="Wall thickness" unit="m" value={b.wallThickness} min={0.1} max={0.6} step={0.05} onChange={v => upd(x => { x.wallThickness = v })}/>
+        <NumField label="Width" unit="m" value={b.width} min={4} max={300} step={0.5} disabled={!!b.fitRooms} onChange={v => upd(x => { x.width = v })}/>
+        <NumField label="Depth" unit="m" value={b.depth} min={4} max={300} step={0.5} disabled={!!b.fitRooms} onChange={v => upd(x => { x.depth = v })}/>
+        <NumField label="Outer wall thickness" unit="m" value={b.wallThickness} min={0.1} max={0.6} step={0.05} onChange={v => change(d => { const x = d.buildings.find(y => y.id === b.id); if (x) { x.wallThickness = v; fitBuilding(d, x.id) } })}/>
         <SelectField label="Entrance side" value={b.entranceSide} options={SIDES} onChange={v => upd(x => { x.entranceSide = v })}/>
       </div>
+      <label className="sd-check"><input type="checkbox" checked={!!b.fitRooms} onChange={e => change(d => { const x = d.buildings.find(y => y.id === b.id); if (x) { x.fitRooms = e.target.checked || undefined; fitBuilding(d, x.id) } })}/><span>Outline follows the rooms</span></label>
+      <label className="sd-check"><input type="checkbox" checked={!b.plainWalls} onChange={e => upd(x => { x.plainWalls = !e.target.checked || undefined })}/><span>Automatic entrance and outside windows</span></label>
       <NumField label="Entrance position (0–1 along side)" value={b.entranceOffset} min={0.05} max={0.95} step={0.05} onChange={v => upd(x => { x.entranceOffset = v })}/>
       <div className="sd-grid2">
         <ColorField label="Wall colour" value={b.color} onChange={v => upd(x => { x.color = v })}/>
@@ -121,7 +124,9 @@ function RoomInspector({r, standards, strengths}: {r: Room; standards: StandardO
   const sectionOptions = standards.find(s => s.name === r.standard)?.sections ?? []
   const template = design.templates.find(t => t.id === r.templateId)
   const lvl = levelOf(design, r)
-  const move = (x: number, z: number) => change(d => { const t = d.rooms.find(v => v.id === r.id)!; const dx = x - t.x, dz = z - t.z; t.x = x; t.z = z; d.objects.filter(o => o.roomId === t.id).forEach(o => { o.x += dx; o.z += dz }) })
+  const move = (x: number, z: number) => change(d => moveEntity(d, {kind: 'room', id: r.id}, x, z, lvl))
+  const resize = (p: {width?: number; depth?: number}) => change(d => { const t = d.rooms.find(x => x.id === r.id); if (t) resizeRoom(d, t, {x: t.x, z: t.z, width: p.width ?? t.width, depth: p.depth ?? t.depth}) })
+  const builtIn = r.doorSide !== 'none' || r.windowSide !== 'none'
   return <>
     <Section title="Room" actions={<span className="sd-badge is-mono">{code}</span>}>
       <div className="sd-room-meta"><span>{b?.name ?? '—'}</span><span>{floor?.name ?? '—'}</span><span>{r.examRoomId ? 'Linked to exam rooms' : 'Not yet synced'}</span></div>
@@ -144,15 +149,16 @@ function RoomInspector({r, standards, strengths}: {r: Room; standards: StandardO
       <div className="sd-grid2">
         <NumField label="Position X" unit="m" value={r.x} step={0.25} onChange={v => move(v, r.z)}/>
         <NumField label="Position Z" unit="m" value={r.z} step={0.25} onChange={v => move(r.x, v)}/>
-        <NumField label="Width" unit="m" value={r.width} min={2} max={60} step={0.25} onChange={v => upd(x => { x.width = v; if (x.templateId) x.customized = true })}/>
-        <NumField label="Length" unit="m" value={r.depth} min={2} max={60} step={0.25} onChange={v => upd(x => { x.depth = v; if (x.templateId) x.customized = true })}/>
+        <NumField label="Width" unit="m" value={r.width} min={2} max={60} step={0.25} onChange={v => resize({width: v})}/>
+        <NumField label="Length" unit="m" value={r.depth} min={2} max={60} step={0.25} onChange={v => resize({depth: v})}/>
         <NumField label="Height" unit="m" value={floor?.height ?? 3.4} disabled title="Set by the floor-to-floor height" onChange={() => {}}/>
         <SelectField label="Floor finish" value={r.floorMaterial} options={[{value: 'tiles', label: 'Floor tiles'}, {value: 'wood', label: 'Wooden'}, {value: 'concrete', label: 'Concrete'}]} onChange={v => upd(x => { x.floorMaterial = v })}/>
-        <SelectField label="Door wall" value={r.doorSide} options={SIDES} onChange={v => upd(x => { x.doorSide = v })}/>
-        <NumField label="Door position" value={r.doorOffset} min={0.05} max={0.95} step={0.05} onChange={v => upd(x => { x.doorOffset = v })}/>
-        <SelectField label="Windows" value={r.windowSide} options={[...SIDES, {value: 'none' as const, label: 'No windows'}]} onChange={v => upd(x => { x.windowSide = v })}/>
+        <NumField label="Wall thickness" unit="m" value={roomWall(r)} min={0.05} max={0.6} step={0.01} onChange={v => upd(x => { x.wallThickness = v })}/>
         <ColorField label="Wall colour" value={r.wallColor} onChange={v => upd(x => { x.wallColor = v })}/>
       </div>
+      <p className="sd-hint">Floor area {(r.width * r.depth).toFixed(1)} m², inside {((r.width - 2 * roomWall(r)) * (r.depth - 2 * roomWall(r))).toFixed(1)} m².</p>
+      {builtIn ? <div className="sd-actions"><button type="button" onClick={() => { let n = 0; change(d => { const t = d.rooms.find(x => x.id === r.id); if (t) n = makeOpeningsEditable(d, t) }); notify(n + ' doors and windows can now be moved, resized or deleted one by one.') }}><DoorOpen size={13}/> Make doors and windows editable</button></div>
+        : <p className="sd-hint">Doors and windows are separate objects. Click one on the plan to change it.</p>}
     </Section>
     <Section title="Academic assignment">
       <div className="sd-grid2">
@@ -199,6 +205,7 @@ function RoomInspector({r, standards, strengths}: {r: Room; standards: StandardO
     </Section>
     <div className="sd-actions sd-actions-main">
       <button type="button" onClick={() => { set({level: lvl}); focusOn(r.x, r.z, floorElevation(b, r.floorId), Math.max(r.width, r.depth)) }}><Crosshair size={13}/> Focus</button>
+      <button type="button" onClick={() => walkInside(r)}><Eye size={13}/> Walk inside</button>
       <button type="button" onClick={() => { let res: ReturnType<typeof duplicateRoom> = ''; change(d => { res = duplicateRoom(d, r.id, lvl) }); if (typeof res === 'string') notify(res); else select(res) }}><Copy size={13}/> Duplicate</button>
       <button type="button" className="is-danger" onClick={() => deleteSelection([{kind: 'room', id: r.id}])}><Trash2 size={13}/> Delete</button>
     </div>
@@ -230,9 +237,9 @@ function ObjectInspector({o}: {o: DesignObject}) {
         <NumField disabled={!!o.locked} label="X" unit="m" value={o.x} step={0.1} onChange={v => upd(x => { x.x = v }, true)}/>
         <NumField disabled={!!o.locked} label="Y" unit="m" value={o.y} step={0.05} min={0} max={20} title="Height above the floor" onChange={v => upd(x => { x.y = v })}/>
         <NumField disabled={!!o.locked} label="Z" unit="m" value={o.z} step={0.1} onChange={v => upd(x => { x.z = v }, true)}/>
-        <NumField disabled={!!o.locked} label="Width" unit="m" value={o.width} min={0.05} max={200} step={0.05} onChange={v => upd(x => { x.width = v })}/>
+        <NumField disabled={!!o.locked} label={o.asset === 'wall' ? 'Length' : 'Width'} unit="m" value={o.width} min={0.05} max={200} step={0.05} onChange={v => upd(x => { x.width = v })}/>
         <NumField disabled={!!o.locked} label="Height" unit="m" value={o.height} min={0.02} max={60} step={0.05} onChange={v => upd(x => { x.height = v })}/>
-        <NumField disabled={!!o.locked} label="Depth" unit="m" value={o.depth} min={0.02} max={200} step={0.05} onChange={v => upd(x => { x.depth = v })}/>
+        <NumField disabled={!!o.locked} label={o.asset === 'wall' ? 'Thickness' : 'Depth'} unit="m" value={o.depth} min={0.02} max={200} step={0.05} onChange={v => upd(x => { x.depth = v })}/>
       </div>
       <div className="sd-grid2">
         <NumField disabled={!!o.locked} label="Rotation" unit="°" value={o.rotation} step={15} onChange={v => upd(x => { x.rotation = ((v % 360) + 360) % 360 })}/>
@@ -247,8 +254,8 @@ function ObjectInspector({o}: {o: DesignObject}) {
         <button type="button" className={o.hidden ? '' : 'is-on'} onClick={() => upd(x => { x.hidden = !x.hidden || undefined })} title="Show or hide this object in the scene">{o.hidden ? <EyeOff size={13}/> : <Eye size={13}/>} {o.hidden ? 'Hidden' : 'Visible'}</button>
         <button type="button" className={o.locked ? 'is-on' : ''} onClick={() => upd(x => { x.locked = !x.locked || undefined })} title="Locked objects cannot be moved, resized or deleted">{o.locked ? <Lock size={13}/> : <Unlock size={13}/>} {o.locked ? 'Locked' : 'Unlocked'}</button>
       </div>
-      {isSeatingBench(o.asset) && o.asset !== 'desk_single' && <SelectField label="Seats on bench" value={String(o.seats ?? 2) as '2' | '3'} options={[{value: '2', label: 'Two-seat'}, {value: '3', label: 'Three-seat'}]}
-        onChange={v => upd(x => { x.seats = Number(v); x.asset = v === '3' ? 'bench3' : 'bench2'; x.width = assetOf(x.asset).w })}/>}
+      {isSeatingBench(o.asset) && o.asset !== 'desk_single' && o.asset !== 'exam_chair_desk' && <SelectField label="Seats on bench" value={String(benchCapacity(o))} options={Array.from({length: MAX_BENCH_SEATS}, (_, i) => ({value: String(i + 1), label: i ? i + 1 + ' seats' : '1 seat'}))}
+        onChange={v => upd(x => { const n = Number(v); x.seats = n; x.asset = n >= 3 ? 'bench3' : 'bench2'; x.width = Math.round(Math.max(0.7, n * 0.55 + 0.1) * 100) / 100; x.unavailableSeats = x.unavailableSeats?.filter(s => s <= n); x.reservedSeats = x.reservedSeats?.filter(s => s <= n) })}/>}
       {isSeatingBench(o.asset) && <ExamBenchFields o={o} upd={upd}/>}
       <SelectField label="Room assignment" value={o.roomId ?? ''} options={[{value: '', label: b ? 'Corridor / no room' : 'Campus (outside buildings)'}, ...roomsOnFloor.map(r => ({value: r.id, label: roomCode(design, r) + ' · ' + r.name}))]}
         onChange={v => upd(x => { const target = design.rooms.find(r => r.id === v); if (target) { x.x = target.x; x.z = target.z; x.roomId = target.id; x.buildingId = target.buildingId; x.floorId = target.floorId } else x.roomId = undefined })}/>
@@ -256,6 +263,7 @@ function ObjectInspector({o}: {o: DesignObject}) {
     </Section>
     <div className="sd-actions sd-actions-main">
       <button type="button" disabled={!!o.locked} onClick={() => upd(x => { x.rotation = (x.rotation + 90) % 360 })}><RotateCw size={13}/> Rotate 90°</button>
+      {isDoor(o.asset) && <button type="button" disabled={!!o.locked} onClick={() => upd(x => { x.rotation = (x.rotation + 180) % 360 })}><FlipVertical2 size={13}/> Open the other way</button>}
       <button type="button" onClick={() => { let sel: ReturnType<typeof duplicateObjects> = []; change(d => { sel = duplicateObjects(d, [o], 0.6, 0.6, Math.max(0, level)) }); useDesign.getState().set({selection: sel}) }}><Copy size={13}/> Duplicate</button>
       <button type="button" className="is-danger" disabled={!!o.locked} title={o.locked ? 'Unlock to delete' : 'Delete (Delete key)'} onClick={() => deleteSelection([{kind: 'object', id: o.id}])}><Trash2 size={13}/> Delete</button>
     </div>
@@ -265,7 +273,8 @@ function ObjectInspector({o}: {o: DesignObject}) {
 /** Exam identity and availability of a seating bench: what Seat Allotment, charts and slips read. */
 function ExamBenchFields({o, upd}: {o: DesignObject; upd: (fn: (x: DesignObject) => void) => void}) {
   const seats = benchCapacity(o)
-  const off = new Set(o.unavailableSeats ?? [])
+  const off = new Set(o.unavailableSeats ?? []), held = new Set(o.reservedSeats ?? [])
+  const flip = (list: 'unavailableSeats' | 'reservedSeats', n: number) => upd(x => { const set = new Set(x[list] ?? []); if (set.has(n)) set.delete(n); else set.add(n); x[list] = set.size ? [...set].sort((a, b) => a - b) : undefined })
   return <div className="sd-exam-bench">
     <div className="sd-grid2">
       <TextField label="Bench ID (exam charts)" value={o.benchLabel ?? ''} placeholder={o.benchNumber ? String(o.benchNumber) : 'Set on save'} title="Shown as BENCH <ID> on invigilator charts and student slips. Empty = bench number."
@@ -275,7 +284,11 @@ function ExamBenchFields({o, upd}: {o: DesignObject; upd: (fn: (x: DesignObject)
     {!o.unavailable && seats > 1 && <div className="sd-seat-toggles" role="group" aria-label="Seats usable for exams">
       <span>Usable seats</span>
       {Array.from({length: seats}, (_, i) => i + 1).map(n => <button key={n} type="button" className={off.has(n) ? '' : 'is-on'} title={'Seat ' + n + ' of ' + seats + (off.has(n) ? ' · not used for exams' : ' · used for exams')}
-        onClick={() => upd(x => { const set = new Set(x.unavailableSeats ?? []); if (set.has(n)) set.delete(n); else set.add(n); x.unavailableSeats = set.size ? [...set].sort((a, b) => a - b) : undefined })}>Seat {n}</button>)}
+        onClick={() => flip('unavailableSeats', n)}>Seat {n}</button>)}
+    </div>}
+    {!o.unavailable && <div className="sd-seat-toggles is-reserve" role="group" aria-label="Reserved seats">
+      <span>Reserved</span>
+      {Array.from({length: seats}, (_, i) => i + 1).filter(n => !off.has(n)).map(n => <button key={n} type="button" aria-pressed={held.has(n)} className={held.has(n) ? 'is-on' : ''} title="Automatic seating leaves reserved seats free" onClick={() => flip('reservedSeats', n)}>Seat {n}</button>)}
     </div>}
   </div>
 }
