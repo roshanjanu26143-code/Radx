@@ -1,6 +1,6 @@
 import { allowFeature } from '../subscription/entitlements'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
-import {Armchair, Box, Camera, ChevronDown, Download, Expand, FileJson, History, LayoutDashboard, Loader2, Minimize, Move3d, PencilRuler, Redo2, RotateCw, Save, School, Settings2, Undo2, Upload} from 'lucide-react'
+import {Armchair, Box, Camera, Cctv, ChevronDown, Download, Expand, FileJson, History, LayoutDashboard, Loader2, Minimize, Move3d, PencilRuler, Redo2, RotateCw, Save, School, Settings2, Undo2, Upload} from 'lucide-react'
 import {duplicateObjects, moveEntity, placeAsset} from './actions'
 import {exportJson, exportPlanPng, exportPlanSvg, download} from './exportPlan'
 import {loadStudents, strengthsOf, syncExamRooms, type StudentInfo} from './examSync'
@@ -29,6 +29,12 @@ import {SeatingDetails, SeatingSidebar, reloadSeatingData, useSeatingOverlay} fr
 import ToolRail, {FloorTabs, pickTool, ToolOptions} from './ui/ToolRail'
 import {cleanPlan, dutyRows, isPublished, publicationOf, seatRows, sessionKey, useSeating} from './seating'
 import {supabase} from '../../lib/supabase'
+import {can, useCameras, useSafety} from '../campus-safety/store'
+import {Camera3DLayer, CameraPlanLayer} from '../campus-safety/CameraLayer'
+import CctvPanel from '../campus-safety/CctvPanel'
+import {useIncidentFocus} from '../campus-safety/CampusMap'
+import {useCctv} from '../campus-safety/cctv'
+import '../campus-safety/campus-safety.css'
 import './SchoolDesign.css'
 
 const timeLabel = (iso: string | null) => iso ? new Date(iso).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : ''
@@ -51,7 +57,7 @@ function Dropdown({label, icon, children, title}: {label: string; icon: React.Re
 
 const TABS: {mode: AppMode; label: string; icon: typeof Box}[] = [
   {mode: 'design', label: 'Floor plan', icon: PencilRuler}, {mode: 'rooms', label: 'Rooms', icon: LayoutDashboard},
-  {mode: 'class', label: 'Classroom allotment', icon: School}, {mode: 'seating', label: 'Exam seating', icon: Armchair},
+  {mode: 'class', label: 'Classroom allotment', icon: School}, {mode: 'seating', label: 'Exam seating', icon: Armchair}, {mode: 'cctv', label: 'CCTV cameras', icon: Cctv},
 ]
 const NO_STANDARDS: StandardOption[] = []
 
@@ -80,6 +86,9 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
     if (mode !== st.mode) st.set({mode, tool: 'select', placing: null, selection: [], benchEdit: false, inspect: null, menu: null, level: mode === 'design' ? st.level : Math.max(0, st.level), ...(st.view === '2d' ? {presetNonce: Date.now()} : {})})
     if ((mode === 'seating') !== seatingPageRef.current) { seatingPageRef.current = mode === 'seating'; onSeatingPage?.(mode === 'seating') }
   }, [onSeatingPage])
+  // ---- security cameras (Campus Safety): placed on this same design, saved with their own function ----
+  const safety = useSafety(st => st.access), wantCamera = useSafety(st => st.openCamera), cctv = !!safety?.available && !!safety.entitled
+  useEffect(() => { if (!loading && cctv && wantCamera) openTab('cctv') }, [loading, cctv, wantCamera, openTab])
   // the menu entry was used while the workspace is open
   useEffect(() => {
     if (seatingPage === seatingPageRef.current) return
@@ -308,7 +317,7 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
         <IconButton icon={<Undo2 size={15}/>} label="Undo" shortcut="Ctrl+Z" onClick={s.undo} disabled={!s.past.length}/>
         <IconButton icon={<Redo2 size={15}/>} label="Redo" shortcut="Ctrl+Shift+Z" onClick={s.redo} disabled={!s.future.length}/>
       </div>
-      <div className="sd-modes" role="tablist" aria-label="Workspace">{TABS.map(t => <button key={t.mode} type="button" role="tab" aria-selected={s.mode === t.mode} className={s.mode === t.mode ? 'is-active' : ''} onClick={() => openTab(t.mode)}><t.icon size={14}/><span>{t.label}</span></button>)}</div>
+      <div className="sd-modes" role="tablist" aria-label="Workspace">{TABS.filter(t => t.mode !== 'cctv' || cctv).map(t => <button key={t.mode} type="button" role="tab" aria-selected={s.mode === t.mode} className={s.mode === t.mode ? 'is-active' : ''} onClick={() => openTab(t.mode)}><t.icon size={14}/><span>{t.label}</span></button>)}</div>
       {s.mode !== 'rooms' && <div className="sd-tb-group">
         <div className="sd-segment" role="group" aria-label="2D or 3D">
           <button type="button" className={s.view === '2d' ? 'is-active' : ''} aria-pressed={s.view === '2d'} onClick={() => setView('2d')}>2D</button>
@@ -350,14 +359,15 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
       {s.toast && <Toast text={s.toast}/>}</div> : <div className="sd-body">
       {s.mode === 'seating' ? <SeatingSidebar schoolId={schoolId} onSave={() => void save()} onPublish={publish} onRevise={reason => void revise(reason)} onReports={() => setReportsOpen(true)}/>
         : s.mode === 'class' ? <ClassSidebar standards={standards} students={students}/>
+        : s.mode === 'cctv' ? null
         : <ToolRail libraryOpen={libraryOpen} onLibrary={() => setLibraryOpen(!libraryOpen)}/>}
       <div className="sd-center">
         <div className={'sd-canvas tool-' + s.tool + (s.dragging ? ' is-dragging' : '') + (s.view === '2d' ? ' is-2d' : '')} ref={canvasRef}
           onPointerMove={e => { const p = groundFromScreen(e.clientX, e.clientY); useCursorPoint.getState().set(p ? p.x : null, p ? p.z : null) }}
           onPointerLeave={() => useCursorPoint.getState().set(null, null)} onDragOver={e => { if (e.dataTransfer.types.includes('text/sd-asset')) e.preventDefault() }} onDrop={onDrop}>
-          {loading ? <div className="sd-loading"><Loader2 size={22} className="sd-spin"/> Loading school design…</div> : s.view === '2d' ? <Blueprint overlay={overlay}/> : <Viewport overlay={overlay}/>}
+          {loading ? <div className="sd-loading"><Loader2 size={22} className="sd-spin"/> Loading school design…</div> : s.view === '2d' ? <Blueprint overlay={overlay} layer={s.mode === 'cctv' ? px => <CameraPlanLayer px={px} schoolId={schoolId} editable={can(safety, 'edit_locations')}/> : undefined}/> : <Viewport overlay={overlay}>{s.mode === 'cctv' && <Camera3DLayer/>}</Viewport>}
           {!loading && s.view === '3d' && <LabelOverlay/>}
-          {!loading && !s.inspect && <div className="sd-canvas-top"><ToolOptions/>{!editing && <span className="sd-hint-pill">{s.mode === 'seating' ? <SeatingHint/> : <ClassHint/>}</span>}
+          {!loading && !s.inspect && <div className="sd-canvas-top"><ToolOptions/>{!editing && <span className="sd-hint-pill">{s.mode === 'seating' ? <SeatingHint/> : s.mode === 'cctv' ? 'Click a camera to see and change its place' : <ClassHint/>}</span>}
             {editing && s.view === '2d' && s.tool === 'select' && !s.design.rooms.length && <span className="sd-hint-pill">Pick <b>Room</b> on the left, then drag on the grid to draw your first room</span>}</div>}
           {!loading && !s.inspect && <NavControls/>}
           {!loading && !s.inspect && <FloorTabs canAdd={editing}/>}
@@ -370,7 +380,7 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
         <StatusBar/>
         {editing && <BottomPanel strengths={strengths}/>}
       </div>
-      {s.mode === 'seating' ? <SeatingDetails/> : s.mode === 'class' ? <ClassDetails standards={standards} students={students}/> : <Inspector standards={standards} strengths={strengths}/>}
+      {s.mode === 'seating' ? <SeatingDetails/> : s.mode === 'class' ? <ClassDetails standards={standards} students={students}/> : s.mode === 'cctv' ? <CctvSide schoolId={schoolId} ready={!loading}/> : <Inspector standards={standards} strengths={strengths}/>}
     </div>}
     <ContextMenu/>
     <ConfirmDialog/>
@@ -383,6 +393,14 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
 }
 
 
+/** Loads the cameras only while their tab is open. */
+function CctvSide({schoolId, ready}: {schoolId: string; ready: boolean}) {
+  const editable = useSafety(st => can(st.access, 'edit_locations'))
+  useCameras(schoolId)
+  useIncidentFocus(schoolId, ready)
+  useEffect(() => () => useCctv.setState({picked: null, placing: null, draft: null, hot: null}), [])
+  return <CctvPanel schoolId={schoolId} editable={editable}/>
+}
 const Toast = ({text}: {text: string}) => <div className="sd-toast" role="status">{text}<button type="button" onClick={() => useDesign.getState().set({toast: ''})} aria-label="Dismiss">×</button></div>
 
 function ClassHint() {

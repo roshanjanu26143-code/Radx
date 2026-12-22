@@ -5,8 +5,8 @@ import type {DesignObject, GizmoMode, RoomType, SchoolDesign, Selection, Tool, V
 const HISTORY_LIMIT = 80
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'local' | 'error'
-/** design = floor plan editor, rooms = dashboard, class = classroom allotment, seating = exam seating */
-export type AppMode = 'design' | 'rooms' | 'class' | 'seating'
+/** design = floor plan editor, rooms = dashboard, class = classroom allotment, seating = exam seating, cctv = security cameras */
+export type AppMode = 'design' | 'rooms' | 'class' | 'seating' | 'cctv'
 
 /** Live feedback while dragging: guide lines, measurement labels and collisions (world metres). */
 export interface DragInfo {

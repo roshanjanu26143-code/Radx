@@ -1,0 +1,10 @@
+-- Two schools with staff, for end-to-end tests. Password of every user: test-password
+insert into auth.users(id,email) values ('00000000-0000-0000-0000-0000000000a1','admin@a.test'),('00000000-0000-0000-0000-0000000000a2','principal@a.test'),('00000000-0000-0000-0000-0000000000a4','office@a.test'),('00000000-0000-0000-0000-0000000000b1','admin@b.test');
+insert into school_tenants(school_id,school_name,school_short_name,admin_user_id,admin_email,state) values ('SA','Greenfield School','Greenfield','00000000-0000-0000-0000-0000000000a1','admin@a.test','Tamil Nadu'),('SB','Hillside School','Hillside','00000000-0000-0000-0000-0000000000b1','admin@b.test','Kerala');
+insert into school_people(school_id,person_id,record_type,full_name,details) values ('SA','P1','Staff','Meera Nair','{}'),('SA','P2','Staff','Office Desk','{}'),('SA','T1','Teacher','Tara Joseph','{"phone":"9876543210"}');
+insert into school_user_roles(school_id,user_id,email,role,person_id,allowed_pages) values ('SA','00000000-0000-0000-0000-0000000000a2','principal@a.test','Principal','P1','{Attendance/Overview}'),('SA','00000000-0000-0000-0000-0000000000a4','office@a.test','Staff','P2','{Attendance/Overview}');
+update safety_platform_settings set is_available = true;
+insert into custom_school_entitlements(school_id,feature_key,feature_enabled,reason) select s,f.feature_key,true,'test' from unnest(array['SA','SB']) s, subscription_feature_catalog f where f.feature_key like 'campus_safety.%' or f.feature_key like 'school_design.%';
+insert into custom_school_entitlements(school_id,limit_key,limit_mode,limit_value,reason) select s,k,'set',v,'test' from unnest(array['SA','SB']) s, (values ('safety_cameras',16),('safety_processing_hours_month',2000),('safety_evidence_bytes',5368709120),('safety_retention_days',30)) x(k,v);
+create table if not exists public.school_push_vapid_keys(key_id text primary key, public_key text, private_key text); grant all on public.school_push_vapid_keys to service_role;
+grant usage on schema storage, vault to service_role;

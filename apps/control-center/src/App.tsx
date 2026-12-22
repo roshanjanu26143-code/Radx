@@ -17,6 +17,7 @@ const pages = {
   Ai: lazy(() => import('./pages/Infrastructure').then((m) => ({ default: m.AiPage }))),
   Billing: lazy(() => import('./pages/Business').then((m) => ({ default: m.BillingPage }))),
   Subscriptions: lazy(() => import('./pages/Subscriptions')),
+  Safety: lazy(() => import('./pages/Safety')),
   Emails: lazy(() => import('./pages/Business').then((m) => ({ default: m.EmailsPage }))),
   Connectors: lazy(() => import('./pages/Business').then((m) => ({ default: m.ConnectorsPage }))),
   Requests: lazy(() => import('./pages/Operations').then((m) => ({ default: m.RequestsPage }))),
@@ -67,6 +68,7 @@ function Shell() {
           <Route path="/ai" element={r('ai.read', <pages.Ai />)} />
           <Route path="/billing" element={r('billing.read', <pages.Billing />)} />
           <Route path="/subscriptions/*" element={r('billing.read', <pages.Subscriptions />)} />
+          <Route path="/campus-safety" element={r('safety.read', <pages.Safety />)} />
           <Route path="/emails" element={r('emails.read', <pages.Emails />)} />
           <Route path="/connectors" element={r('connectors.read', <pages.Connectors />)} />
           <Route path="/requests" element={r('requests.read', <pages.Requests />)} />
