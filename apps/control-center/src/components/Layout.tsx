@@ -5,7 +5,6 @@ import {
   Map as MapIcon, Menu, Moon, Plug, Search, Settings, ShieldAlert, Sun, Users, Wrench, Inbox,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
-import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
 
 export const NAV: { to: string; label: string; icon: typeof Gauge; perm: string; group: string }[] = [
@@ -48,21 +47,46 @@ export function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   useEffect(() => { setOpen(false); setMenu(false) }, [loc.pathname])
 
-  // Realtime notifications (RLS limits the stream to MFA-verified platform admins).
+  // Notifications are persisted server-side; the browser polls them through the session proxy (no token in the page).
+  const lastSeen = useRef<number | null>(null)
   useEffect(() => {
     if (!can('notifications.read')) return
-    const ch = supabase.channel('radx-platform-notifications')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'platform_notifications' }, (p) => {
-        const n = p.new as { id: number; title: string; priority: string; link: string | null }
-        setUnread((u) => u + 1)
-        setToasts((t) => [...t.slice(-3), { id: n.id, title: n.title, priority: n.priority, link: n.link }])
-        window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== n.id)), 8000)
-        window.dispatchEvent(new CustomEvent('radx:notification', { detail: n }))
-      }).subscribe()
-    const refresh = () => api<{ unread: number }>('notifications.list', { p_unread_only: true, p_page: 0 }).then((r) => setUnread(r.unread)).catch(() => {})
-    window.addEventListener('radx:notifications-read', refresh)
-    return () => { supabase.removeChannel(ch); window.removeEventListener('radx:notifications-read', refresh) }
+    let stopped = false
+    const poll = async () => {
+      try {
+        const r = await api<{ unread: number; rows: { id: number; title: string; priority: string; link: string | null }[] }>('notifications.list', { p_unread_only: true, p_page: 0 })
+        if (stopped) return
+        setUnread(r.unread)
+        const items = r.rows ?? []
+        const newest = items.reduce((m, n) => Math.max(m, n.id), lastSeen.current ?? 0)
+        if (lastSeen.current !== null) {
+          const fresh = items.filter((n) => n.id > (lastSeen.current as number)).slice(0, 3)
+          fresh.forEach((n) => window.dispatchEvent(new CustomEvent('radx:notification', { detail: n })))
+          if (fresh.length) {
+            setToasts((t) => [...t, ...fresh].slice(-4))
+            fresh.forEach((n) => window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== n.id)), 8000))
+          }
+        }
+        lastSeen.current = newest
+      } catch { /* session errors are handled globally */ }
+    }
+    poll()
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') poll() }, 20000)
+    window.addEventListener('radx:notifications-read', poll)
+    return () => { stopped = true; window.clearInterval(t); window.removeEventListener('radx:notifications-read', poll) }
   }, [can])
+
+  // Local toasts (for example a blocked export).
+  useEffect(() => {
+    const onToast = (e: Event) => {
+      const id = -Date.now()
+      const d = (e as CustomEvent<{ title: string; priority: string }>).detail
+      setToasts((t) => [...t, { id, title: d.title, priority: d.priority, link: null }].slice(-4))
+      window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000)
+    }
+    window.addEventListener('radx:toast', onToast)
+    return () => window.removeEventListener('radx:toast', onToast)
+  }, [])
 
   const groups = useMemo(() => {
     const g: Record<string, typeof NAV> = {}

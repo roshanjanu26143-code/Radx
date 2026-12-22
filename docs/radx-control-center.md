@@ -6,19 +6,23 @@ The separate URL is **not** the security boundary. Every request is authorised o
 
 ## How access works
 
+Full security design, requirement mapping and pre-launch checklist: [radx-control-center-security.md](radx-control-center-security.md).
+
 ```
-Browser (anon/publishable key only)
-  └─ POST /functions/v1/platform-admin  { action, params }   Authorization: Bearer <admin JWT>
-       ├─ validates the JWT, platform_gate(): active admin, MFA (aal2), IP allowlist, max session age, role permission
-       ├─ per-admin rate limit, request log (platform_api_requests)
-       └─ calls cc_* SQL functions WITH THE ADMIN'S JWT + x-radx-gateway secret
-            └─ private.platform_require(permission) re-checks everything in SQL (gateway header, admin, aal2, password, permission)
+Browser (no tokens, no Supabase client; session in HttpOnly cookies)
+  └─ POST /api/rpc  (Vercel function apps/control-center/api/rpc.ts: CSRF checks, 15-min token refresh with rotation)
+       └─ POST /functions/v1/platform-admin  { action, params }  + Vercel OIDC proof + Bearer <admin JWT>
+            ├─ refuses direct callers, unknown actions and unknown fields; JWT ≤ 15 min old
+            ├─ platform_gate(): active admin, IP allowlist, max session age; MFA (aal2); role permission
+            ├─ per-admin rate limit, request log (platform_api_requests), 403s written to the audit log
+            └─ calls cc_* SQL functions WITH THE ADMIN'S JWT + x-radx-gateway secret
+                 └─ private.platform_require(permission) re-checks everything in SQL (gateway header, admin, aal2, password, permission)
 ```
 
 * Admin accounts live in `platform_admins`. Triggers make it impossible for one auth user to be both a school account and a platform admin.
 * No public sign-up. The first Super Owner is created with a one-time bootstrap code at `/setup` (only works while no active Super Owner exists). After that, only the Super Owner adds admins (Platform Settings › Administrators); a temporary password is shown once.
 * MFA (TOTP authenticator) is mandatory. Password change is forced at first sign-in. Login lockout after repeated failures, idle timeout, maximum session length, sign-out everywhere, optional IP allowlist.
-* The service-role key is used only inside Edge Functions. The browser bundle contains only the Supabase URL and publishable key.
+* The service-role key is used only inside Edge Functions. The browser bundle contains no Supabase URL, key or token.
 * Every write records a reason in the hash-chained, append-only `platform_audit_logs` (update/delete blocked by triggers). "Verify audit integrity" re-computes the chain.
 * Reading school personal data (people lists, database explorer rows, AI conversations) needs its own permission and a reason, is masked/redacted where possible, and is audited.
 
@@ -67,7 +71,7 @@ Dependency advisories use OSV.dev and maps use OpenStreetMap (no keys). WhatsApp
 1. Apply the three migrations to the Supabase project.
 2. Deploy `platform-admin` and `platform-payments-webhook` with JWT verification off.
 3. Supabase Auth: make sure TOTP MFA is enabled.
-4. Create a Vercel project with Root Directory `apps/control-center`, env `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; set `RADX_CONTROL_URL` secret to its URL if it is not `https://radx-control.vercel.app`.
+4. Create a Vercel project with Root Directory `apps/control-center` (no environment variables needed while Vercel OIDC federation is on); set the `RADX_VERCEL_PROJECT_ID` / `RADX_VERCEL_TEAM_ID` Edge Function secrets if the project differs from the defaults.
 5. Create a one-time bootstrap code (stored hashed):
    `insert into public.platform_bootstrap_codes(code_hash, expires_at) values (encode(extensions.digest('<code>','sha256'),'hex'), now() + interval '72 hours');`
    Open `/setup`, use a **new** email that is not a school account, then enroll MFA.
@@ -77,6 +81,9 @@ Dependency advisories use OSV.dev and maps use OpenStreetMap (no keys). WhatsApp
 
 ```
 cd apps/control-center
-cp .env.example .env.local   # fill VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY
-npm install && npm run dev   # http://localhost:5174
+npm install && npm run build && npm test   # type check, production build, session-proxy tests
+npx vercel dev                             # serves the UI and /api/rpc together
 ```
+
+The platform-admin Edge Function only answers the production deployment of the `radx-control` Vercel project (OIDC) or a
+proxy holding `RADX_BFF_SECRET`, so a local proxy needs that secret to reach it. UI work without a backend: mock `/api/rpc`.

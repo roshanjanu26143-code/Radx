@@ -40,3 +40,5 @@ jobs:
         run: npm ci
       - name: TypeScript and production build (RADX Control Center)
         run: npm run build
+      - name: Session proxy tests (RADX Control Center)
+        run: npm test

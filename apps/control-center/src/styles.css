@@ -306,6 +306,8 @@ input[type="checkbox"] { min-height: auto; accent-color: var(--brand); }
 .auth-card { width: min(420px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 28px; display: flex; flex-direction: column; gap: 14px; }
 .auth-brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; }
 .auth-brand small { display: block; font-weight: 400; color: var(--text-3); font-size: 12px; }
+.auth-brand span { display: block; font-weight: 400; color: var(--text-3); font-size: 12px; }
+.auth-brand strong { display: block; }
 .auth-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; }
 .auth-card h1, .auth-card h2 { font-size: 20px; }
 .auth-card form { display: flex; flex-direction: column; gap: 12px; }
@@ -337,3 +339,6 @@ input[type="checkbox"] { min-height: auto; accent-color: var(--brand); }
   .app { display: block; }
   .card { box-shadow: none; break-inside: avoid; }
 }
+.input-icon { position: relative; display: block; }
+.input-icon > svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
+.input-icon > input { width: 100%; padding-left: 34px; }

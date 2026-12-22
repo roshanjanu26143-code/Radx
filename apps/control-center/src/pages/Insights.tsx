@@ -6,7 +6,7 @@ import { download, fmtAgo, fmtBytes, fmtDate, fmtInr, fmtNum, pct, toCsv, todayI
 import { ActionDialog, Badge, Card, DataTable, DateRange, ErrorState, Kpi, Loading, Meter, Note, PageHeader } from '../components/ui'
 import { BarList, Chart } from '../components/Chart'
 import { useAuth } from '../auth/AuthProvider'
-import { api } from '../lib/api'
+import { api, auditedDownload } from '../lib/api'
 
 export function UsersPage() {
   const [kind, setKind] = useState(''); const [search, setSearch] = useState(''); const [page, setPage] = useState(0); const [q, setQ] = useState('')
@@ -54,7 +54,7 @@ export function AnalyticsPage() {
   return (
     <>
       <PageHeader title="Analytics" description="Trends from recorded data, compared with the previous period of the same length."
-        actions={<><DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />{data && <button className="btn btn-sm" onClick={() => download(`radx-analytics-${range.from}-${range.to}.csv`, toCsv(data.series.map((d: any) => Object.fromEntries([['day', d.day], ...METRICS.map((m) => [m.label, d[m.key] ?? 0])]))))}><Download size={14} />Report</button>}</>} />
+        actions={<><DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />{data && <button className="btn btn-sm" onClick={() => auditedDownload('radx-analytics', data.series.length, () => download(`radx-analytics-${range.from}-${range.to}.csv`, toCsv(data.series.map((d: any) => Object.fromEntries([['day', d.day], ...METRICS.map((m) => [m.label, d[m.key] ?? 0])]))))).catch(() => {})}><Download size={14} />Report</button>}</>} />
       <ErrorState error={error} retry={reload} />
       {loading && !data ? <Loading /> : data && <>
         <div className="kpis">{METRICS.filter((m) => m.key !== 'active_users').map((m) => <Kpi key={m.key} label={m.label} value={(m.fmt ?? fmtNum)(Number(data.totals[m.key] ?? 0))} delta={delta(m.key)} hint="vs previous period" />)}</div>
