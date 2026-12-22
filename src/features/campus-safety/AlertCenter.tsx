@@ -12,7 +12,7 @@ const ICON = { critical: ShieldAlert, high: TriangleAlert, informational: Info }
 export default function AlertCenter({ schoolId, isAdmin, onPage, onDesign }: { schoolId: string; isAdmin: boolean; onPage: Go; onDesign: () => void }) {
   const alerts = useSafety(s => s.alerts), offline = useSafety(s => s.alertsError)
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(''), [error, setError] = useState('')
-  const [full, setFull] = useState<Element | null>(null)
+  const [full, setFull] = useState<Element | null>(() => document.fullscreenElement)  // an alert can arrive while a camera wall is already full screen
   useEffect(() => { const h = () => setFull(document.fullscreenElement); document.addEventListener('fullscreenchange', h); return () => document.removeEventListener('fullscreenchange', h) }, [])
   useEffect(() => { if (alerts.length < 2) setOpen(false) }, [alerts.length])
   if (!alerts.length) return null
@@ -39,7 +39,7 @@ export default function AlertCenter({ schoolId, isAdmin, onPage, onDesign }: { s
       </div>
       <div className="cs-alert-actions">
         {a.can_review && <button type="button" className="cs-btn is-solid" onClick={() => review(a)}>Review alert</button>}
-        {a.can_view_camera && <button type="button" className="cs-btn" onClick={() => camera(a)}><Camera size={14} aria-hidden/> View camera</button>}
+        {a.can_view_camera && !a.is_simulated && <button type="button" className="cs-btn" onClick={() => camera(a)}><Camera size={14} aria-hidden/> View camera</button>}
         {onMap && <button type="button" className="cs-btn" onClick={() => design(a)}><MapPin size={14} aria-hidden/> Open School Design</button>}
         {a.can_acknowledge && <button type="button" className="cs-btn" disabled={busy === a.id} onClick={() => void acknowledge(a)}>{busy === a.id ? 'Saving…' : a.kind === 'health' ? 'Mark as seen' : 'Acknowledge alert'}</button>}
         {!a.can_review && !a.can_acknowledge && main && a.kind === 'detection' && <span className="cs-alert-meta">School leaders have been alerted.</span>}

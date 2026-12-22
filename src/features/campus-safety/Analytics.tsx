@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Printer } from 'lucide-react'
 import { buildWorkbook } from '../../utils/xlsx'
 import { dateTime, day, duration, errorText, placeText, PRIORITY, rpc, STATUS, type IncidentRow } from './api'
@@ -29,11 +29,12 @@ const nice = (n: number) => { const p = 10 ** Math.floor(Math.log10(Math.max(1, 
 const short = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 function Days({ rows }: { rows: Data['by_day'] }) {
-  const [hover, setHover] = useState<number | null>(null)
-  const W = 640, H = 190, L = 30, B = 22, max = nice(Math.max(...rows.map(r => r.detected))), step = (W - L) / rows.length, bw = Math.max(1.5, Math.min(18, (step - 4) / 2)), y = (v: number) => 8 + (H - B - 8) * (1 - v / max), every = Math.ceil(rows.length / 8)
+  const [hover, setHover] = useState<number | null>(null), [W, setW] = useState(640), box = useRef<HTMLDivElement>(null)
+  useEffect(() => { const o = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width)))); if (box.current) o.observe(box.current); return () => o.disconnect() }, [])
+  const  H = 190, L = 30, B = 22, max = nice(Math.max(...rows.map(r => r.detected))), step = (W - L) / rows.length, bw = Math.max(1.5, Math.min(18, (step - 4) / 2)), y = (v: number) => 8 + (H - B - 8) * (1 - v / max), every = Math.ceil(rows.length / Math.max(2, Math.floor(W / 80)))
   const bar = (x: number, v: number, fill: string) => { const top = y(v), r = Math.min(4, bw / 2, H - B - top); return v > 0 && <path d={`M${x} ${H - B}V${top + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${H - B}Z`} style={{ fill }}/> }
   const h = hover === null ? null : rows[hover]
-  return <div className="cs-chart" onPointerLeave={() => setHover(null)}><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Incidents for each day. The table below has the same numbers.">
+  return <div className="cs-chart" ref={box} onPointerLeave={() => setHover(null)}><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Incidents for each day. The table below has the same numbers.">
     {[0, max / 2, max].map(v => <g key={v}><line x1={L} x2={W} y1={y(v)} y2={y(v)} stroke="var(--ax-border)"/><text x={L - 7} y={y(v) + 4} textAnchor="end">{v}</text></g>)}
     {rows.map((r, i) => { const x = L + step * i + step / 2; return <g key={r.day}>{bar(x - bw - 1, r.detected, 'var(--cs-bar)')}{bar(x + 1, r.confirmed, 'var(--cs-bar2)')}{i % every === 0 && <text x={x} y={H - 5} textAnchor="middle">{short(r.day)}</text>}<rect x={L + step * i} y={0} width={step} height={H - B} fill={hover === i ? 'var(--ax-text)' : 'transparent'} fillOpacity={0.05} onPointerEnter={() => setHover(i)}/></g> })}
   </svg>{h && <div className="cs-tip" style={{ left: `${Math.min(86, Math.max(14, (L + step * hover! + step / 2) / W * 100))}%`, top: `${y(h.detected) / H * 100}%` }}><b>{short(h.day)}</b><br/>{h.detected} detected, {h.confirmed} confirmed</div>}</div>

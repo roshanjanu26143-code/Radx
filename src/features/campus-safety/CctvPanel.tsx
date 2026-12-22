@@ -25,7 +25,7 @@ export default function CctvPanel({ schoolId, editable, onManage }: { schoolId: 
       {adding && <AddCamera schoolId={schoolId} onDone={id => { setAdding(false); if (id) set({ placing: id }) }}/>}
       <label className="cs-check"><input type="checkbox" checked={coverage} onChange={e => set({ coverage: e.target.checked })}/><span>Show what each camera sees</span></label>
       {editable && missing.length > 0 && <div className="cs-note warn"><TriangleAlert size={17}/><div><b>{missing.length} without a valid place</b><p>Alerts from them cannot say where something happened.</p></div></div>}
-      {list.cameras.length > 6 && <input type="search" className="sd-input" placeholder="Find a camera" aria-label="Find a camera" value={q} onChange={e => setQ(e.target.value)}/>}
+      {list.cameras.length > 6 && <input type="search" className="cs-select" placeholder="Find a camera" aria-label="Find a camera" value={q} onChange={e => setQ(e.target.value)}/>}
       <ul className="cs-camlist">{shown.map(c => <li key={c.id}><button type="button" onClick={() => { set({ picked: c.id }); focusCamera(c.location) }}><div><b>{c.code}</b> {c.name}<small>{placeText(c.location)}{c.location.state === 'outdated' && ' (check position)'}</small></div><StateTag c={c}/></button></li>)}</ul>
       {!list.cameras.length && !adding && <div className="cs-empty"><b>No cameras yet</b>{editable ? 'Add a camera here to plan its place, or connect one in Camera Management.' : 'The school Admin has not added cameras.'}</div>}
       {onManage && can(access, 'register_cameras') && <button type="button" className="cs-link" onClick={onManage}>Open Camera Management</button>}

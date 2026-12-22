@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ago, dateTime, errorText, placeText, rpc, type IncidentRow } from './api'
 import { useSafety } from './store'
 import { Head, Note, PriorityIcon, StatusTag } from './ui'
@@ -9,7 +9,7 @@ type Data = {
   incidents: { open: number; waiting: number; critical: number; today: number; today_confirmed: number }; recent: IncidentRow[] | null
   health: { id: string; title: string; camera_name: string; camera_code: string; since: string }[]; usage: Record<string, { used: number; limit: number | null }> | null
 }
-export default function Overview({ schoolId, go, pages }: { schoolId: string; go: (p: string) => void; pages: string[] }) {
+export default function Overview({ schoolId, go, pages, children }: { schoolId: string; go: (p: string) => void; pages: string[]; children?: ReactNode }) {
   const [d, setD] = useState<Data | null>(null), [error, setError] = useState(''), access = useSafety(s => s.access)
   useEffect(() => {
     let on = true
@@ -28,6 +28,7 @@ export default function Overview({ schoolId, go, pages }: { schoolId: string; go
   ].filter(x => !!x)
   return <>
     <Head title="Safety Overview" text="The state of your cameras and alerts right now."/>
+    {children}
     {error && <Note tone="warn" title="This may be out of date">{error}</Note>}
     {setup.length > 0 && <div className="cs-card" style={{ marginBottom: 16 }}><h3>To finish setup</h3><ul className="cs-list">{setup.map(s => <li key={s.text} className="cs-spread"><span>{s.text}</span>{has(s.page) && <button type="button" className="cs-btn" onClick={() => go(s.page)}>Open</button>}</li>)}</ul></div>}
     <div className="cs-tiles">

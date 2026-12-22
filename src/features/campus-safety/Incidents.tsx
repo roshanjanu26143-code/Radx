@@ -33,7 +33,7 @@ export default function Incidents({ schoolId, alertsOnly, onLive, onDesign }: { 
   </>
 }
 
-const ACTION: Record<string, string> = { 'incident.acknowledge': 'Acknowledged', 'incident.investigate': 'Investigation started', 'incident.confirm': 'Confirmed by staff', 'incident.false_alert': 'Marked as a false alert', 'incident.resolve': 'Resolved', 'incident.reopen': 'Opened again', 'incident.escalate': 'Escalated', 'incident.assign': 'Assignment changed', 'incident.note': 'Note' }
+const ACTION: Record<string, string> = { 'incident.acknowledge': 'Acknowledged', 'incident.investigate': 'Investigation started', 'incident.confirm': 'Confirmed by staff', 'incident.false_alert': 'Marked as a false alert', 'incident.resolve': 'Resolved', 'incident.reopen': 'Opened again', 'incident.escalate': 'Escalated', 'incident.assign': 'Assignment changed', 'incident.note': 'Note', 'incident.created': 'Alert raised', 'incident.staff_alerted': 'Staff alerted', 'evidence.stored': 'Evidence saved', 'evidence.viewed': 'Evidence opened', 'incident.escalated': 'Escalated, nobody acknowledged in time', 'incident.recovered': 'Working again', 'evidence.deleted': 'Evidence deleted' }
 const actionText = (a: string) => ACTION[a] ?? (a.split('.').pop() ?? a).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
 type Ask = { action: string; title: string; text: string; need: boolean; button: string }
 const ASK: Record<string, Ask> = {
@@ -58,7 +58,7 @@ function Detail({ schoolId, id, onBack, onLive, onDesign }: { schoolId: string; 
   const closed = !!i.closed_at, ack = can(access, 'acknowledge'), conf = can(access, 'confirm') && i.kind === 'detection', res = can(access, 'resolve'), moved = i.location_now && i.location_now.state === 'outdated'
   return <>{back}
     <Head title={i.title} text={<>{i.incident_no} · {dateTime(i.detected_at)}</>}>
-      {i.can_view_camera && i.camera_id && <button type="button" className="cs-btn" onClick={() => onLive(i.camera_id!)}><CameraIcon size={15}/> View camera</button>}
+      {i.can_view_camera && i.camera_id && !i.is_simulated && <button type="button" className="cs-btn" onClick={() => onLive(i.camera_id!)}><CameraIcon size={15}/> View camera</button>}
       <button type="button" className="cs-btn" onClick={() => onDesign(i.camera_id, i.id)}><MapPin size={15}/> Open School Design</button>
     </Head>
     {i.is_simulated && <Note tone="warn" title="Simulation">This alert was made by the test function. No camera saw anything.</Note>}
@@ -80,7 +80,7 @@ function Detail({ schoolId, id, onBack, onLive, onDesign }: { schoolId: string; 
         <dt>Status</dt><dd><StatusTag i={i}/></dd><dt>Priority</dt><dd>{PRIORITY[i.priority]}</dd><dt>Place</dt><dd>{placeText(i)}</dd><dt>Camera</dt><dd>{i.camera_code ? `${i.camera_code} ${i.camera_name}` : '–'}{!i.camera_exists && i.camera_code && ' (removed since)'}</dd>
         {i.kind === 'detection' && <><dt>AI confidence</dt><dd>{i.confidence == null ? '–' : Math.round(i.confidence * 100) + '%'} <span className="cs-muted cs-small">How sure the software is. It can be wrong.</span></dd><dt>Seen</dt><dd>{i.event_count} time{i.event_count > 1 ? 's' : ''}, last {dateTime(i.last_event_at)}</dd></>}
         <dt>Acknowledged</dt><dd>{i.acknowledged_at ? dateTime(i.acknowledged_at) : 'Not yet'}</dd><dt>Verified by staff</dt><dd>{i.confirmed_at ? dateTime(i.confirmed_at) : i.status === 'false_alert' ? 'No, false alert' : 'Not yet'}</dd>
-        <dt>Assigned to</dt><dd>{i.assignees && !closed ? <select className="sd-input" aria-label="Assigned to" value={i.assigned_to ?? ''} disabled={busy} onChange={e => void act('assign', { p_assignee: e.target.value || null })}><option value="">Nobody</option>{i.assignees.map(a => <option key={a.user_id} value={a.user_id}>{a.name} ({a.role})</option>)}</select> : i.assigned_name ?? 'Nobody'}</dd>
+        <dt>Assigned to</dt><dd>{i.assignees && !closed ? <select className="cs-select" aria-label="Assigned to" value={i.assigned_to ?? ''} disabled={busy} onChange={e => void act('assign', { p_assignee: e.target.value || null })}><option value="">Nobody</option>{i.assignees.map(a => <option key={a.user_id} value={a.user_id}>{a.name} ({a.role})</option>)}</select> : i.assigned_name ?? 'Nobody'}</dd>
         {i.resolution_notes && <><dt>Outcome</dt><dd>{i.resolution_notes}</dd></>}</dl></div>
       {i.kind === 'detection' && <div className="cs-card"><h3>Evidence</h3>{!i.evidence ? <p className="cs-muted">Your role does not open evidence.</p> : !i.evidence.length ? <p className="cs-muted">No recording was saved for this incident.</p> : <><p className="cs-small cs-muted">Each opening is written to the access history. Files are deleted automatically.</p><div className="cs-evidence">{i.evidence.map(v => <figure key={v.id}>
         {files[v.id] && (v.mime.startsWith('image') ? <img src={files[v.id]} alt="Picture saved at the time of the incident"/> : <video src={files[v.id]} controls controlsList="nodownload" playsInline/>)}

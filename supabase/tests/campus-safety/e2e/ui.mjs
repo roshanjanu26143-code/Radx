@@ -1,5 +1,5 @@
 // Browser test of the real Acadamix app on the local stack (up.sh): real login, real gateway, real video, real detection.
-//   APP=http://127.0.0.1:4180 PYTHON=... RADX_MODEL=... node ui.mjs     needs Playwright; run it on a freshly started stack
+//   APP=http://127.0.0.1:4180 PYTHON=... RADX_MODEL=... node ui.mjs [1|2]     part 2 (settings, practice alerts, reports, phone) uses what part 1 left behind. Needs Playwright; run it on a freshly started stack
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, openSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -26,7 +26,8 @@ const safety = (p, pg) => open(p, 'Campus Safety', pg)
 const shot = (p, name, o) => p.screenshot({ path: `${OUT}/${name}.png`, ...o })
 const btn = (p, name) => p.getByRole('button', { name })
 try {
-  const admin = await person('admin@a.test', 'SA')
+  const part = process.argv[2] ?? 'all', admin = await person('admin@a.test', 'SA'), office = await person('office@a.test', 'SA'), bar = office.locator('.cs-alerts')
+  if (part !== '2') {
   await safety(admin, 'Safety Settings'); await admin.getByText('Before cameras are used').waitFor(); await shot(admin, '01-privacy')
   for (const b of await admin.locator('.cs-card input[type=checkbox]').all()) await b.check()
   await btn(admin, 'Confirm and turn on').click(); await admin.getByText('Cameras can be used now').waitFor(); ok(true, 'privacy duties confirmed before use')
@@ -64,11 +65,11 @@ try {
   ok(await admin.locator('.cs-feed img').getAttribute('src') !== src, 'live picture keeps changing'); await shot(admin, '11-live')
 
   // a second person, elsewhere in the app, when the detection happens
-  const office = await person('office@a.test', 'SA'); await office.goto(APP); await office.waitForTimeout(1500); ok(!await office.locator('.cs-alerts').count(), 'no warning before a detection')
+  await office.goto(APP); await office.waitForTimeout(1500); ok(!await office.locator('.cs-alerts').count(), 'no warning before a detection')
   await safety(admin, 'Camera Management'); await admin.getByRole('button', { name: 'Detection', exact: true }).click(); await btn(admin, 'Draw a zone').click(); const z = await admin.locator('.cs-zone').boundingBox()
   for (const [a, b] of [[.03, .04], [.97, .04], [.97, .96], [.03, .96]]) await admin.mouse.click(z.x + z.width * a, z.y + z.height * b)
   await admin.getByLabel('Name', { exact: true }).fill('Walkway'); await admin.waitForTimeout(1500); await shot(admin, '12-zone'); await btn(admin, 'Save zone').click(); await admin.getByText('Walkway (restricted)').waitFor(); const t0 = Date.now()
-  const bar = office.locator('.cs-alerts'); await bar.waitFor({ timeout: 60000 }); console.log(`     warning on another person's screen ${((Date.now() - t0) / 1000).toFixed(1)} s after the zone was saved`)
+  await bar.waitFor({ timeout: 60000 }); console.log(`     warning on another person's screen ${((Date.now() - t0) / 1000).toFixed(1)} s after the zone was saved`)
   const text = await bar.innerText(); ok(/Person in a restricted area/.test(text) && /Block A – Second Floor Second corridor/.test(text) && /CAM-012/.test(text) && /Awaiting staff verification/i.test(text) && /\d{1,2}:\d\d [AP]M/.test(text), 'warning has what, where, which camera, when and status'); await shot(office, '13-warning-staff')
   ok(await office.getByRole('button', { name: 'Acknowledge alert' }).count() === 0, 'staff without the right cannot acknowledge')
   ok(await bar.evaluate(e => getComputedStyle(e).animationName === 'cs-pulse' && parseFloat(getComputedStyle(e).animationDuration) >= 2), 'soft pulse, one every 2 seconds or slower')
@@ -86,14 +87,19 @@ try {
   await abar.getByRole('button', { name: 'Acknowledge alert' }).click(); await abar.waitFor({ state: 'detached' }); await bar.waitFor({ state: 'detached', timeout: 25000 }); ok(true, 'acknowledged: the warning leaves every screen')
   await btn(admin, 'False alert').click(); await admin.getByLabel('Note').fill('Students on the way to class'); await btn(admin, 'Mark as false alert').click(); await admin.locator('.cs-tag', { hasText: 'False alert' }).waitFor(); ok(true, 'marked as a false alert with a reason')
 
-  await safety(admin, 'Safety Settings'); await admin.getByRole('tab', { name: 'Simulation' }).click(); await admin.getByLabel('Simulation mode').check(); await btn(admin, 'Add practice camera').click(); await admin.getByText('Practice camera added').waitFor(); await admin.waitForTimeout(800); await btn(admin, 'Send practice alert').click()
+  }
+  if (part !== '1') {
+  await office.goto(APP)
+  await safety(admin, 'Safety Settings'); await admin.getByRole('tab', { name: 'Simulation' }).click(); await admin.getByLabel('Simulation mode').waitFor(); if (!await admin.getByLabel('Simulation mode').isChecked()) await admin.getByLabel('Simulation mode').click(); await btn(admin, 'Add practice camera').click(); await admin.getByText('Practice camera added').waitFor(); await admin.waitForTimeout(800); await btn(admin, 'Send practice alert').click()
   await bar.waitFor({ timeout: 25000 }); ok(/Simulation, not a real detection/.test(await bar.innerText()), 'practice alert is labelled everywhere'); await shot(admin, '20-simulation')
+  await safety(admin, 'Live CCTV Monitoring'); await admin.locator('.cs-wall').waitFor(); await btn(admin, 'Full screen').click(); await admin.locator('.cs-wall .cs-alerts').waitFor(); ok(true, 'warning stays visible in full screen'); await shot(admin, '20b-full-screen'); await admin.evaluate(() => document.exitFullscreen()); await safety(admin, 'Safety Settings')
   for (const [n, t] of [['21-groups', 'Alert groups'], ['22-access', 'Who can do what'], ['23-evidence', 'Evidence and timing'], ['24-rules', 'Detection'], ['25-history', 'History']]) { await admin.getByRole('tab', { name: t }).click(); await admin.waitForTimeout(700); await shot(admin, n, { fullPage: true }) }
   for (const [n, pg] of [['26-overview', 'Safety Overview'], ['27-alerts', 'AI Detection Alerts'], ['28-cameras', 'Camera Management'], ['29-analytics', 'Safety Analytics'], ['30-reports', 'Incident Reports']]) { await safety(admin, pg); await admin.waitForTimeout(1200); if (n === '30-reports') { await btn(admin, 'Make report').click(); await admin.waitForTimeout(800) } await shot(admin, n, { fullPage: true }) }
   await admin.setViewportSize({ width: 390, height: 844 }); for (const [n, pg] of [['31-phone-overview', 'Safety Overview'], ['32-phone-live', 'Live CCTV Monitoring'], ['33-phone-map', 'Camera Locations'], ['34-phone-cameras', 'Camera Management']]) { await safety(admin, pg); await admin.waitForTimeout(1500); await shot(admin, n); ok(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), n + ' fits the phone') }
 
   const other = await person('admin@b.test', 'SB'); await safety(other, 'Safety Overview'); await other.waitForTimeout(2500); ok(!await other.locator('.cs-alerts').count() && !/CAM-012/.test(await other.locator('body').innerText()), 'another school sees nothing of this')
   await safety(office, 'Live CCTV Monitoring'); await office.waitForTimeout(2500); ok(!await office.locator('.cs-wall').count(), 'staff without camera rights cannot open live view')
+  }
 } catch (e) { failed++; console.log('FAIL', e.message.slice(0, 900)); for (const c of browser.contexts()) for (const [i, p] of c.pages().entries()) await p.screenshot({ path: `${OUT}/zz-fail-${browser.contexts().indexOf(c)}-${i}.png` }).catch(() => {}) }
 finally { kids.forEach(k => k.kill()); await browser.close() }
 ok(!problems.length, 'no script errors ' + problems.slice(0, 3).join(' | '))

@@ -4,7 +4,7 @@ create table if not exists public.school_design_versions(id uuid primary key def
 create table if not exists public.school_exam_rooms(id uuid primary key default gen_random_uuid(), school_id text, room_name text, capacity int, is_active boolean default true);
 grant all on public.school_workspace_state, public.school_design_versions, public.school_exam_rooms, public.school_design_projects to authenticated;
 insert into public.school_workspace_state(school_id, standards) values ('SA','[{"name":"Standard 10","sections":["A","B"]}]'),('SB','[]') on conflict do nothing;
-insert into public.school_design_projects(school_id, design, revision) values ('SA', '{"version":1,"name":"Greenfield","campus":{"width":90,"depth":60,"id":"campus","name":"Campus","groundColor":"#dfe7d8"},
+insert into public.school_design_projects(school_id, design, revision) values ('SA', '{"schemaVersion":1,"name":"Greenfield","campus":{"width":90,"depth":60,"id":"campus","name":"Campus","groundColor":"#dfe7d8"},
  "buildings":[{"id":"b1","name":"Block A","code":"BLK-A","wing":"North Side","wallThickness":0.23,"color":"#E9DFCB","x":0,"z":0,"width":40,"depth":18,"rotation":0,"floors":[{"id":"f0","level":0,"name":"Ground Floor","height":3.4},{"id":"f1","level":1,"name":"First Floor","height":3.4},{"id":"f2","level":2,"name":"Second Floor","height":3.4}]}],
  "rooms":[{"id":"r1","buildingId":"b1","floorId":"f0","number":"1","name":"Office","type":"office","x":-14,"z":-5,"width":10,"depth":7,"rotation":0},
   {"id":"r2","buildingId":"b1","floorId":"f2","number":"201","name":"Class 10A","type":"classroom","x":-14,"z":-5,"width":10,"depth":7,"rotation":0},

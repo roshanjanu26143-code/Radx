@@ -23,7 +23,7 @@ export default function CampusSafety({ schoolId, schoolName, page, isAdmin, plan
   const map = (c?: Camera) => { if (c) useSafety.setState({ openCamera: c.id }); onPage('Camera Locations') }
   const design = (camera: string | null, incident: string) => { useSafety.setState({ openCamera: camera, openIncident: incident }); if (isAdmin && camera) onDesign(); else onPage('Camera Locations') }
   return <div className="cs">
-    {page === 'Safety Overview' && <><PushSwitch schoolId={schoolId}/><Overview schoolId={schoolId} go={onPage} pages={pages}/></>}
+    {page === 'Safety Overview' && <Overview schoolId={schoolId} go={onPage} pages={pages}><PushSwitch schoolId={schoolId}/></Overview>}
     {page === 'Live CCTV Monitoring' && <Live schoolId={schoolId} onMap={map}/>}
     {page === 'AI Detection Alerts' && <Incidents key="alerts" alertsOnly schoolId={schoolId} onLive={live} onDesign={design}/>}
     {page === 'Incident Centre' && <Incidents key="all" schoolId={schoolId} onLive={live} onDesign={design}/>}
