@@ -1,0 +1,149 @@
+name: Windows app
+
+# Pull requests: builds two test versions and really installs, starts, updates, upgrades and removes them on Windows.
+# Run by hand (Actions > Windows app > Run workflow): builds one release installer to upload in RADX Control Center.
+# See docs/radx-website-releases.md.
+on:
+  pull_request:
+    branches: [main]
+    paths: ['apps/desktop/**', 'src/features/desktop/**', 'supabase/functions/_shared/releases/**', '.github/workflows/windows-app.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version: 1.2.3 (Stable), 1.2.3-beta.1 (Beta) or 1.2.3-alpha.1 (Alpha)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Public values. The web app sends them to every browser.
+  VITE_SUPABASE_URL: https://rofbsjdsxqwbccnoyvyp.supabase.co
+  VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_KgShQ5e1PN7kV6XeftBVCg_RI8zTV3c
+
+jobs:
+  test-key:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Make a throwaway update key for this run
+        run: npx --yes @tauri-apps/cli@2.13.1 signer generate --ci -p "" -w test.key
+      - uses: actions/upload-artifact@v4
+        with: { name: test-key, path: 'test.key*', retention-days: 1 }
+
+  test-build:
+    needs: test-key
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      matrix: { version: ['1.0.0', '1.0.1'] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri }
+      - uses: actions/download-artifact@v4
+        with: { name: test-key }
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix apps/desktop
+      - name: Build the installer
+        shell: bash
+        working-directory: apps/desktop
+        env:
+          RADX_INSECURE_TEST_API: '1'
+          RADX_RELEASE_API: http://127.0.0.1:8765
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          export RADX_UPDATE_PUBKEY="$(cat ../../test.key.pub)" TAURI_SIGNING_PRIVATE_KEY="$(cat ../../test.key)"
+          node release-config.mjs ${{ matrix.version }}
+          npx tauri build --features selftest --config src-tauri/release.conf.json
+          mkdir out && cp src-tauri/target/release/bundle/nsis/*-setup.exe* out/ && ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'test-${{ matrix.version }}', path: apps/desktop/out, retention-days: 3 }
+
+  test-windows:
+    needs: test-build
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2022, windows-2025] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: denoland/setup-deno@v2
+      - uses: actions/download-artifact@v4
+        with: { path: files }
+      - name: The checks of the RADX server accept the real installer
+        shell: bash
+        run: deno run --no-config --allow-read apps/desktop/tests/check-installer.ts files/test-1.0.0/*-setup.exe files/test-1.0.0/*-setup.exe.sig "$(cat files/test-key/test.key.pub)" 1.0.0
+        env: { DENO_NO_PACKAGE_JSON: '1' }
+      - name: Install, start, update, upgrade and remove
+        shell: pwsh
+        run: |
+          $old = (Get-Item files/test-1.0.0/*-setup.exe).FullName; $new = (Get-Item files/test-1.0.1/*-setup.exe).FullName
+          $server = Start-Process node -ArgumentList 'apps/desktop/tests/update-server.mjs', "`"$new`"", "`"$new.sig`"", '1.0.1' -PassThru -RedirectStandardOutput server.log
+          Start-Sleep 2
+          try { ./apps/desktop/tests/windows.ps1 -Old $old -New $new -Shots shots } finally { Get-Content server.log; Stop-Process $server }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'screens-${{ matrix.os }}', path: shots, retention-days: 7 }
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RADX_UPDATE_PUBKEY: ${{ vars.RADX_UPDATE_PUBKEY }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.RADX_UPDATE_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.RADX_UPDATE_PRIVATE_KEY_PASSWORD }}
+      # Command of the certificate provider that signs one file, with %1 for the file. Empty: the installer is unsigned.
+      RADX_SIGN_COMMAND: ${{ secrets.RADX_SIGN_COMMAND }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the signing settings
+        shell: bash
+        run: |
+          if [ -z "$RADX_UPDATE_PUBKEY" ] || [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::Set the variable RADX_UPDATE_PUBKEY and the secret RADX_UPDATE_PRIVATE_KEY first (docs/radx-website-releases.md)."; exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: denoland/setup-deno@v2
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix apps/desktop
+      - name: Build the installer
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          node release-config.mjs "$VERSION"
+          npx tauri build --config src-tauri/release.conf.json
+          mkdir out && cp src-tauri/target/release/bundle/nsis/*-setup.exe* out/
+      - name: Check the result
+        shell: pwsh
+        working-directory: apps/desktop/out
+        env: { DENO_NO_PACKAGE_JSON: '1' }
+        run: |
+          $exe = (Get-Item *-setup.exe).FullName
+          $sign = Get-AuthenticodeSignature $exe
+          deno run --no-config --allow-read ../tests/check-installer.ts $exe "$exe.sig" $env:RADX_UPDATE_PUBKEY $env:VERSION | Tee-Object release.json
+          if ($LASTEXITCODE) { exit 1 }
+          if ($env:RADX_SIGN_COMMAND -and $sign.Status -ne 'Valid') { Write-Error "Windows says the signature is $($sign.Status)"; exit 1 }
+          "### $($env:VERSION)`n`nWindows signature: **$($sign.Status)** $($sign.SignerCertificate.Subject)`n`n``````json`n$(Get-Content release.json -Raw)`n``````" >> $env:GITHUB_STEP_SUMMARY
+          if ($sign.Status -ne 'Valid') { "`nThis installer is **unsigned**. RADX Control Center only accepts it for Beta or Alpha." >> $env:GITHUB_STEP_SUMMARY }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'RADX-Acadamix-${{ inputs.version }}', path: apps/desktop/out, retention-days: 30 }

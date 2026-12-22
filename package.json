@@ -10,22 +10,23 @@
     "test:seating": "esbuild tests/exam-seating.test.ts --bundle --platform=node --format=esm --log-level=warning --define:import.meta.env.VITE_SUPABASE_URL='\"http://localhost\"' --define:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY='\"test\"' --outfile=node_modules/.cache/exam-seating.test.mjs && node node_modules/.cache/exam-seating.test.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.57.0",
-    "lucide-react": "^0.468.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "qrcode.react": "4.2.0",
     "@react-three/drei": "^10.0.7",
     "@react-three/fiber": "^9.1.2",
+    "@supabase/supabase-js": "^2.57.0",
+    "@tauri-apps/api": "^2.13.0",
+    "lucide-react": "^0.468.0",
+    "qrcode.react": "4.2.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "three": "^0.176.0",
     "zustand": "^5.0.5"
   },
   "devDependencies": {
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.7",
+    "@types/three": "^0.176.0",
     "@vitejs/plugin-react": "^4.7.0",
     "typescript": "~5.8.3",
-    "vite": "^6.3.5",
-    "@types/three": "^0.176.0"
+    "vite": "^6.3.5"
   }
 }

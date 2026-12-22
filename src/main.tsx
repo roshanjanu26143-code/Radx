@@ -11,7 +11,10 @@ document.documentElement.dataset.theme = localStorage.getItem('radx-theme') === 
 applyDepth()
 startDepthRuntime()
 import { AppUIProvider } from './components/AppUI'
+import { isDesktop } from './features/desktop/bridge'
+
+const DesktopUpdates = React.lazy(() => import('./features/desktop/DesktopUpdates'))
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode><AppUIProvider><App /></AppUIProvider></React.StrictMode>,
+  <React.StrictMode><AppUIProvider><App />{isDesktop && <React.Suspense fallback={null}><DesktopUpdates /></React.Suspense>}</AppUIProvider></React.StrictMode>,
 )

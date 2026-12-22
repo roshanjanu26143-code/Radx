@@ -1,3 +1,4 @@
+import { publicOrigin } from '../desktop/bridge'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Copy, KeyRound, Mail, MoreHorizontal, Search, ShieldAlert, UserPlus, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -130,7 +131,7 @@ export default function UsersPasswords({ schoolId, pushNotice, people, pageOptio
                   {menuFor === account.id && <div className="ax-menu" role="menu">
                     <button type="button" role="menuitem" onClick={() => runPassword(account, 'generate_temporary')}>Generate temporary password</button>
                     <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setPasswordFor(account) }}>Set password</button>
-                    <button type="button" role="menuitem" onClick={() => runPassword(account, 'send_reset_email', { redirect_to: window.location.origin })}><Mail size={13} /> Email reset link</button>
+                    <button type="button" role="menuitem" onClick={() => runPassword(account, 'send_reset_email', { redirect_to: publicOrigin() })}><Mail size={13} /> Email reset link</button>
                     <button type="button" role="menuitem" onClick={() => runPassword(account, 'force_change', { required: !account.must_change_password })}>{account.must_change_password ? 'Clear forced change' : 'Force change at next login'}</button>
                     <hr />
                     <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setAccessFor(account) }}>Edit role & access</button>

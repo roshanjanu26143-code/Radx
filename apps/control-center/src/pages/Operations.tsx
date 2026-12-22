@@ -7,7 +7,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { fmtAgo, fmtBytes, fmtDate, fmtNum, title } from '../lib/format'
 import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, KV, Kpi, Loading, Note, PageHeader, Tabs } from '../components/ui'
 
-const CATEGORIES = ['school_registration', 'profile_change', 'subscription_upgrade', 'storage_extension', 'account_recovery', 'technical_support', 'platform_access', 'feature_request', 'other']
+const CATEGORIES = ['school_registration', 'profile_change', 'subscription_upgrade', 'storage_extension', 'account_recovery', 'technical_support', 'platform_access', 'feature_request', 'website_contact', 'other']
 const STATUSES = ['new', 'under_review', 'approved', 'rejected', 'in_progress', 'resolved']
 
 export function RequestsPage() {

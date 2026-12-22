@@ -1,0 +1,14 @@
+{
+  "name": "radx-acadamix-desktop",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "build:web": "npm --prefix ../.. run build",
+    "release-config": "node release-config.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

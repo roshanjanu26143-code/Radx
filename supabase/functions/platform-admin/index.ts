@@ -20,6 +20,7 @@
 // VERCEL_API_TOKEN (+ VERCEL_TEAM_ID), SUPABASE_MANAGEMENT_TOKEN, RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET, GEMINI_API_KEY,
 // ANTHROPIC_API_KEY.
 import { razorpayApi, razorpayConfig } from "../_shared/billing/razorpay.ts";
+import { imageType, readInstaller, sha256, verifyUpdateSignature } from "../_shared/releases/verify.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "npm:jose@5";
 
@@ -39,7 +40,7 @@ const ACCESS_TOKEN_MAX_AGE_S = 15 * 60;
 const KNOWN_FUNCTIONS = ["acadamix-ai", "complete-school-setup", "dispatch-announcement-deliveries", "gps-ingest", "invite-school-user",
   "manage-school-user-password", "parent-push-registration", "qr-attendance", "register-school", "sms-connector", "sms-delivery-webhook",
   "sms-queue-worker", "timetable-ai", "verify-school", "whatsapp-delivery-worker", "whatsapp-onboarding", "whatsapp-webhook",
-  "platform-admin", "platform-payments-webhook", "safety-gateway", "safety-media", "safety-worker"];
+  "platform-admin", "platform-payments-webhook", "safety-gateway", "safety-media", "safety-worker", "radx-site"];
 
 const service = createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 
@@ -145,6 +146,10 @@ const NESTED: Record<string, string[]> = {
     "seller_address", "seller_gstin", "seller_legal_name", "seller_state", "trial_conversion", "trial_enabled", "trial_plan_code", "trial_reminder_days", "usage_warn_percent"],
   "subscriptions.school_action": ["addon_code", "addons", "amount_paise", "confirmed", "days", "enabled", "ends_at", "enforcement", "feature_key", "interval", "limit_key", "method", "mode",
     "months", "notes", "plan_code", "quantity", "reference", "status", "until", "valid_until", "value"],
+  "releases.action": ["channel", "code", "description", "id", "is_active", "is_mandatory", "is_public", "is_unsafe", "label", "mandatory_reason", "min_windows", "notes",
+    "product_id", "scheduled_for", "status_note", "summary", "tested_windows", "version"],
+  "website.action": ["address", "company_name", "contact_enabled", "content", "description", "features", "indexing_enabled", "is_public", "key", "name", "notice", "revision",
+    "show_plans", "site_url", "slug", "summary", "support_email", "support_phone", "tagline", "title", "update_public_key"],
   "requests.action": ["admin_id", "body", "priority", "status"],
   "settings.update": ["brand_color", "ip_allowlist", "ip_allowlist_enabled", "lockout_minutes", "login_max_attempts", "logo_url", "maintenance_message",
     "maintenance_mode", "notify_email_enabled", "notify_email_to", "notify_min_priority", "organisation_name", "platform_name", "session_idle_minutes",
@@ -265,6 +270,11 @@ const RPC: Record<string, { fn: string; params: string[] }> = {
   "subscriptions.billing": { fn: "cc_sub_billing", params: [] },
   "subscriptions.history": { fn: "cc_sub_history", params: ["p_search", "p_page"] },
   "subscriptions.refund_offline": { fn: "cc_sub_refund_offline", params: ["p_refund_id", "p_reference", "p_reason"] },
+  "website.get": { fn: "cc_website", params: [] },
+  "website.action": { fn: "cc_website_action", params: ["p_action", "p_params", "p_reason"] },
+  "releases.list": { fn: "cc_releases", params: [] },
+  "releases.action": { fn: "cc_release_action", params: ["p_action", "p_params", "p_reason"] },
+  "releases.analytics": { fn: "cc_release_analytics", params: ["p_from", "p_to"] },
   "emails.overview": { fn: "cc_emails_overview", params: ["p_page"] },
   "emails.template_update": { fn: "cc_email_template_update", params: ["p_code", "p_subject", "p_body", "p_active", "p_reason"] },
   "connectors.overview": { fn: "cc_connectors_overview", params: [] },
@@ -488,6 +498,10 @@ const CUSTOM: Record<string, string[]> = {
   "emails.send_test": [],
   "audit.export": ["name", "rows"],
   "subscriptions.refund": ["payment_id", "amount_paise", "reason"],
+  "releases.upload_url": ["release_id"],
+  "releases.verify": ["release_id", "path", "update_signature"],
+  "website.media_url": ["mime_type"],
+  "website.media_save": ["path", "label"],
 };
 
 async function gotrue(path: string, token: string, body: unknown) {
@@ -825,6 +839,53 @@ Deno.serve(async (req: Request) => {
           throw new HttpError(502, "refund_failed", `Razorpay did not accept the refund: ${message.slice(0, 160)}`);
         }
       }
+    } else if (action === "releases.upload_url") {
+      // The browser sends the installer straight to private storage with a one-time link for one new file name.
+      const target = await callRpc(client, "cc_release_upload_target", { p_release_id: str(params.release_id, 40) }) as { prefix: string };
+      await rateLimit(`release-upload:${adminId}`, 20, 3600);
+      const path = `${target.prefix}${crypto.randomUUID()}.exe`;
+      const { data, error } = await service.storage.from("radx-releases").createSignedUploadUrl(path);
+      if (error) throw new HttpError(502, "storage_unavailable", "Release storage did not answer. Try again.");
+      result = { path, url: data.signedUrl };
+    } else if (action === "releases.verify") {
+      const releaseId = str(params.release_id, 40), path = str(params.path, 200);
+      const target = await callRpc(client, "cc_release_upload_target", { p_release_id: releaseId }) as { prefix: string; current_path: string | null };
+      if (!path.startsWith(target.prefix) || !/^[0-9a-f-]{36}\.exe$/.test(path.slice(target.prefix.length))) throw new HttpError(400, "invalid_request", "This file does not belong to the release.");
+      const bucket = service.storage.from("radx-releases");
+      const { data: blob, error } = await bucket.download(path);
+      if (error || !blob) throw new HttpError(400, "not_uploaded", "The installer has not arrived in storage. Upload it again.");
+      const file = new Uint8Array(await blob.arrayBuffer());
+      const info = await readInstaller(file);
+      if (!info) { if (path !== target.current_path) await bucket.remove([path]); throw new HttpError(400, "not_an_installer", "This is not a Windows .exe installer."); }
+      const { data: site } = await service.from("website_settings").select("update_public_key").maybeSingle();
+      const updateSignature = str(params.update_signature, 2000);
+      const checked = { path, size: file.length, sha256: await sha256(file), version: info.version, signature_status: info.signature_status, signature_subject: info.signature_subject,
+        update_signature: updateSignature || null, update_signature_ok: Boolean(updateSignature && site?.update_public_key) && await verifyUpdateSignature(file, updateSignature, site!.update_public_key) };
+      const { error: saveError } = await service.rpc("release_internal_set_file", { p_release_id: releaseId, p_admin: adminId, p_ip: ip, p_ua: ua, p_file: checked });
+      if (saveError) throw pgError(saveError);
+      if (target.current_path && target.current_path !== path) await bucket.remove([target.current_path]);
+      result = { ...checked, product: info.product, path: undefined, update_key_set: Boolean(site?.update_public_key) };
+    } else if (action === "website.media_url") {
+      need("website.manage");
+      await rateLimit(`website-media:${adminId}`, 60, 3600);
+      const ext = ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" } as Record<string, string>)[str(params.mime_type, 40)];
+      if (!ext) throw new HttpError(400, "invalid_request", "Use a PNG, JPG or WebP image.");
+      const path = `media/${crypto.randomUUID()}.${ext}`;
+      const { data, error } = await service.storage.from("radx-website").createSignedUploadUrl(path);
+      if (error) throw new HttpError(502, "storage_unavailable", "Image storage did not answer. Try again.");
+      result = { path, url: data.signedUrl };
+    } else if (action === "website.media_save") {
+      need("website.manage");
+      const path = str(params.path, 200);
+      if (!/^media\/[0-9a-f-]{36}\.(png|jpg|webp)$/.test(path)) throw new HttpError(400, "invalid_request", "Unknown image.");
+      const bucket = service.storage.from("radx-website");
+      const { data: blob, error } = await bucket.download(path);
+      if (error || !blob) throw new HttpError(400, "not_uploaded", "The image has not arrived in storage. Upload it again.");
+      const type = imageType(new Uint8Array(await blob.arrayBuffer()));
+      if (!type) { await bucket.remove([path]); throw new HttpError(400, "invalid_request", "This file is not an image."); }
+      const { error: saveError } = await service.rpc("website_internal_media", { p_admin: adminId, p_path: path, p_label: str(params.label, 120), p_size: blob.size, p_mime: type, p_ip: ip, p_ua: ua });
+      if (saveError) throw pgError(saveError);
+      result = { path, url: bucket.getPublicUrl(path).data.publicUrl };
     } else if (action === "emails.send_test") {
       need("settings.manage");
       await rateLimit(`testmail:${adminId}`, 3, 3600);
