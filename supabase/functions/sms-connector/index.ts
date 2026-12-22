@@ -40,6 +40,13 @@ Deno.serve(async (req: Request) => {
   };
 
   try {
+    // The school's plan must include the connector before credentials are accepted or a message is sent.
+    if (["connect", "test_send", "import_template", "sync_templates"].includes(action)) {
+      const { data: access, error: accessError } = await db.rpc("check_connector_access", { p_school_id: schoolId, p_connector: "sms" });
+      if (accessError) return json({ error: "Could not check your subscription. Try again." }, 503);
+      if (!access?.allowed) return json({ error: "SMS is not included in your current plan. Change the plan in Settings, Subscription & Billing." }, 403);
+    }
+
     // ---------- 1. Connect / reconnect a provider account ----------
     if (action === "connect") {
       const providerId = typeof body?.provider === "string" ? body.provider : "";

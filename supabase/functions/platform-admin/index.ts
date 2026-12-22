@@ -19,6 +19,7 @@
 // RADX_VERCEL_OIDC_ISSUERS (override the defaults below), RADX_CONTROL_URL, RADX_APP_URL, RESEND_API_KEY + RADX_EMAIL_FROM,
 // VERCEL_API_TOKEN (+ VERCEL_TEAM_ID), SUPABASE_MANAGEMENT_TOKEN, RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET, GEMINI_API_KEY,
 // ANTHROPIC_API_KEY.
+import { razorpayApi, razorpayConfig } from "../_shared/billing/razorpay.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "npm:jose@5";
 
@@ -110,7 +111,7 @@ type FieldType = "string" | "number" | "boolean" | "object" | "array" | "scalar"
 function fieldType(key: string): FieldType {
   if (["p_params", "changes"].includes(key)) return "object";
   if (["p_ids", "p_permissions", "apps"].includes(key)) return "array";
-  if (["p_page", "p_limit", "p_offset", "p_lat", "p_lng", "rows"].includes(key)) return "number";
+  if (["p_page", "p_limit", "p_offset", "p_lat", "p_lng", "rows", "amount_paise"].includes(key)) return "number";
   if (["p_all", "p_unread_only", "p_enabled", "p_active"].includes(key)) return "boolean";
   if (key === "p_id") return "scalar";
   return "string";
@@ -136,6 +137,13 @@ const NESTED: Record<string, string[]> = {
     "usage_alert_percent"],
   "billing.action": ["billing_period", "code", "description", "features", "id", "kind", "name", "price_inr", "school_id", "storage_limit_bytes",
     "trial_days", "user_limit", "valid_until", "value"],
+  "subscriptions.plan": ["category", "code", "codes", "doc", "effective_from", "effective_until", "is_recommended", "mode", "name", "new_code", "school_id", "sort_order", "visibility"],
+  "subscriptions.addon": ["code", "doc"],
+  "subscriptions.settings": ["credit_note_prefix", "default_enforcement", "expiry_allowed_features", "expiry_mode", "grace_days", "gst_enabled", "inactive_statuses", "invoice_footer",
+    "invoice_prefix", "max_trial_extension_days", "notifications", "price_change_notice_days", "proration_enabled", "renewal_reminder_days", "renewal_window_days", "sac_code",
+    "seller_address", "seller_gstin", "seller_legal_name", "seller_state", "trial_conversion", "trial_enabled", "trial_plan_code", "trial_reminder_days", "usage_warn_percent"],
+  "subscriptions.school_action": ["addon_code", "addons", "amount_paise", "confirmed", "days", "enabled", "ends_at", "enforcement", "feature_key", "interval", "limit_key", "method", "mode",
+    "months", "notes", "plan_code", "quantity", "reference", "status", "until", "valid_until", "value"],
   "requests.action": ["admin_id", "body", "priority", "status"],
   "settings.update": ["brand_color", "ip_allowlist", "ip_allowlist_enabled", "lockout_minutes", "login_max_attempts", "logo_url", "maintenance_message",
     "maintenance_mode", "notify_email_enabled", "notify_email_to", "notify_min_priority", "organisation_name", "platform_name", "session_idle_minutes",
@@ -242,6 +250,18 @@ const RPC: Record<string, { fn: string; params: string[] }> = {
   "ai.update": { fn: "cc_ai_update", params: ["p_kind", "p_params", "p_reason"] },
   "billing.overview": { fn: "cc_billing_overview", params: [] },
   "billing.action": { fn: "cc_billing_action", params: ["p_action", "p_params", "p_reason"] },
+  "subscriptions.overview": { fn: "cc_sub_overview", params: ["p_from", "p_to"] },
+  "subscriptions.catalog": { fn: "cc_sub_catalog", params: [] },
+  "subscriptions.plan": { fn: "cc_sub_plan_action", params: ["p_action", "p_params", "p_reason"] },
+  "subscriptions.addon": { fn: "cc_sub_addon_action", params: ["p_action", "p_params", "p_reason"] },
+  "subscriptions.settings": { fn: "cc_sub_settings_update", params: ["p_params", "p_reason"] },
+  "subscriptions.schools": { fn: "cc_sub_schools", params: [] },
+  "subscriptions.school": { fn: "cc_sub_school", params: ["p_school_id"] },
+  "subscriptions.school_action": { fn: "cc_sub_school_action", params: ["p_school_id", "p_action", "p_params", "p_reason"] },
+  "subscriptions.quote": { fn: "cc_sub_quote", params: ["p_school_id", "p_plan_code", "p_interval"] },
+  "subscriptions.billing": { fn: "cc_sub_billing", params: [] },
+  "subscriptions.history": { fn: "cc_sub_history", params: ["p_search", "p_page"] },
+  "subscriptions.refund_offline": { fn: "cc_sub_refund_offline", params: ["p_refund_id", "p_reference", "p_reason"] },
   "emails.overview": { fn: "cc_emails_overview", params: ["p_page"] },
   "emails.template_update": { fn: "cc_email_template_update", params: ["p_code", "p_subject", "p_body", "p_active", "p_reason"] },
   "connectors.overview": { fn: "cc_connectors_overview", params: [] },
@@ -464,6 +484,7 @@ const CUSTOM: Record<string, string[]> = {
   "database.backups": [],
   "emails.send_test": [],
   "audit.export": ["name", "rows"],
+  "subscriptions.refund": ["payment_id", "amount_paise", "reason"],
 };
 
 async function gotrue(path: string, token: string, body: unknown) {
@@ -781,6 +802,26 @@ Deno.serve(async (req: Request) => {
       if (!/^[\w.\- ]{2,80}$/.test(name)) throw new HttpError(400, "invalid_request", "Export name is invalid.");
       await audit("data.exported", "export", name, { rows: Number(params.rows ?? 0) }, null);
       result = { ok: true };
+    } else if (action === "subscriptions.refund") {
+      need("billing.manage");
+      await rateLimit(`refund:${adminId}`, 10, 3600);
+      const pay = razorpayConfig(Deno.env);
+      const asked = await callRpc(client, "cc_sub_refund_request", { p_payment_id: str(params.payment_id, 60), p_amount_paise: params.amount_paise, p_reason: str(params.reason, 500) }) as { refund_id: string; provider: string; provider_payment_id: string; amount_paise: number };
+      if (asked.provider === "offline") result = { ...asked, next: "offline" };
+      else {
+        // The refund is only marked as done when Razorpay's signed webhook says so.
+        try {
+          if (!pay.ready) throw new Error("Razorpay is not connected");
+          const sent = await razorpayApi<{ id: string; status: string }>(pay, fetch, "POST", `/payments/${encodeURIComponent(asked.provider_payment_id)}/refund`, { amount: asked.amount_paise, receipt: asked.refund_id });
+          await service.rpc("sub_internal_refund_update", { p_payment_id: asked.provider_payment_id, p_refund_id: sent.id, p_amount_paise: asked.amount_paise, p_status: "pending" });
+          result = { ...asked, next: "provider", status: sent.status };
+        } catch (e) {
+          // A timeout may still have reached Razorpay, so only a clear refusal marks the request as failed.
+          const message = e instanceof Error ? e.message : "";
+          if (e instanceof Error && e.name !== "AbortError") await service.rpc("sub_internal_refund_failed", { p_refund_id: asked.refund_id });
+          throw new HttpError(502, "refund_failed", `Razorpay did not accept the refund: ${message.slice(0, 160)}`);
+        }
+      }
     } else if (action === "emails.send_test") {
       need("settings.manage");
       await rateLimit(`testmail:${adminId}`, 3, 3600);
