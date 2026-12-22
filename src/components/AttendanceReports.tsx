@@ -1,3 +1,4 @@
+import { allowFeature } from '../features/subscription/entitlements'
 import { sessionLabel } from '../features/teacher-attendance/sessions'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, Download, RefreshCw, Users, UserCheck, Percent } from 'lucide-react'
@@ -119,6 +120,7 @@ export default function AttendanceReports({ schoolId, userRole }: { schoolId: st
  }
 
  const exportCsv = () => {
+  if (!allowFeature('reports.exports')) return
   const rows = filteredMarks.map(mark => {
    const session = sessions.find(item => item.id === mark.session_id)
    const student = studentById.get(mark.student_person_id)

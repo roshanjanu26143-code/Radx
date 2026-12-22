@@ -1,3 +1,4 @@
+import { allowFeature } from '../features/subscription/entitlements'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { IndianRupee, ReceiptText, Users, Plus, RefreshCw, Search, Download, Printer, AlertCircle, FileText } from 'lucide-react'
@@ -78,6 +79,7 @@ export default function FeesFinance({schoolId,schoolName,page,userRole,notify}:P
   setReceipt(data as FeePayment);setCollection({...collection,paid_amount:'',transaction_reference:'',notes:''});notify('Payment saved. Receipt '+receipt_number+' generated.');await load()
  }
  const exportPending=()=>{
+  if (!allowFeature('reports.exports')) return
   const rows=[['Student ID','Student','Standard','Fee','Academic year','Fee amount','Paid','Outstanding'],...filteredPending.map(row=>[row.student.person_id,row.student.full_name,row.fee.standard_name,row.fee.fee_name,row.fee.academic_year,row.fee.amount,row.paid,row.due])]
   const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download='pending-fees-'+year+'.csv';a.click();URL.revokeObjectURL(url)

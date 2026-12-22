@@ -37,6 +37,8 @@ export async function handleChat(req: Request, body: Record<string, unknown>): P
     await logUsage(caller, { request_kind: "chat", status: quota.reason === "rate_limited" ? "rate_limited" : "quota_exceeded", error_code: quota.reason });
     if (quota.reason === "rate_limited") throw new AiError("rate_limited", "You are sending questions too quickly. Wait a minute and try again.", 429, true);
     if (quota.reason === "daily_limit") throw new AiError("daily_limit", "Your school has reached today's AI request limit. It resets at midnight (IST).", 429);
+    if (quota.reason === "plan_not_included") throw new AiError("monthly_limit", "The AI Assistant is not included in your school's current plan. The school Admin can change the plan in Settings, Subscription & Billing.", 403);
+    if (quota.reason === "plan_allowance_used") throw new AiError("monthly_limit", "Your school has used this month's AI allowance. It resets on the 1st, or the school Admin can add more in Subscription & Billing.", 429);
     throw new AiError("monthly_limit", "Your school has used this month's AI allowance. Contact RADX to raise the limit.", 429);
   }
   const models = await chatModels(caller.serviceDb);

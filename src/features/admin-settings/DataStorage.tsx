@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Archive, Database, Download, HardDrive, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { billingLabel, formatBytes, formatDate, formatInr, readableError, type PlanCatalog, type StoragePackage, type StorageUsageRow, type SubscriptionRequest, type Tenant } from './api'
+import { useEntitlements } from '../subscription/entitlements'
 import type { PushNotice, SettingsSection } from './AdminSettings'
 
 type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Promise<Tenant | null>; pushNotice: PushNotice }
@@ -49,7 +50,8 @@ export default function DataStorage({ schoolId, tenant, pushNotice, onNavigate }
 
   const used = useMemo(() => (usage || []).reduce((sum, row) => sum + Number(row.used_bytes), 0), [usage])
   const files = useMemo(() => (usage || []).reduce((sum, row) => sum + Number(row.file_count), 0), [usage])
-  const capacity = plan?.storage_limit_bytes ? Number(plan.storage_limit_bytes) + Number(tenant?.storage_extra_bytes || 0) : null
+  const planLimit = useEntitlements(schoolId)?.limits.storage_bytes
+  const capacity = planLimit?.configured ? planLimit.value : plan?.storage_limit_bytes ? Number(plan.storage_limit_bytes) + Number(tenant?.storage_extra_bytes || 0) : null
   const pct = capacity ? Math.min(100, used / capacity * 100) : null
   const pending = requests.find(r => r.status === 'pending')
 
@@ -105,10 +107,10 @@ export default function DataStorage({ schoolId, tenant, pushNotice, onNavigate }
 
   return <div className="ax-stack">
     <section className="ax-card">
-      <div className="ax-card-head"><div><h3>Storage usage</h3><p className="ax-muted">Measured from the files actually stored for this school.</p></div><button type="button" className="primary-action" disabled={!packages.length || !!pending} onClick={() => setUpgrade(packages[0] || null)}><HardDrive size={15} /> Upgrade storage</button></div>
+      <div className="ax-card-head"><div><h3>Storage usage</h3><p className="ax-muted">Measured from the files actually stored for this school.</p></div><button type="button" className="primary-action" disabled={!!pending} onClick={() => packages.length ? setUpgrade(packages[0]) : onNavigate('Subscription & Billing')}><HardDrive size={15} /> Upgrade storage</button></div>
       {usageError ? <p className="ax-error-text">{usageError}</p> : !usage ? <p className="ax-muted">Measuring storage…</p> : <>
         <div className="ax-stat-grid">
-          <div className="ax-stat"><span>Total capacity</span><b>{capacity ? formatBytes(capacity) : 'Not configured'}</b>{!capacity && <small>Plan storage limit is not set yet</small>}</div>
+          <div className="ax-stat"><span>Total capacity</span><b>{capacity ? formatBytes(capacity) : 'Not configured'}</b>{!capacity && <small>{planLimit?.unlimited ? 'Unlimited in your plan' : 'Plan storage limit is not set yet'}</small>}</div>
           <div className="ax-stat"><span>Used</span><b>{formatBytes(used)}</b><small>{files} file{files === 1 ? '' : 's'}</small></div>
           <div className="ax-stat"><span>Available</span><b>{capacity ? formatBytes(Math.max(0, capacity - used)) : '—'}</b></div>
           <div className="ax-stat"><span>Usage</span><b>{pct !== null ? pct.toFixed(pct < 1 ? 2 : 1) + '%' : '—'}</b></div>
@@ -128,12 +130,12 @@ export default function DataStorage({ schoolId, tenant, pushNotice, onNavigate }
     <div className="ax-grid-2">
       <section className="ax-card">
         <h3>Storage packages</h3>
-        {packages.length === 0 ? <p className="ax-muted">No storage packages are available yet. Acadamix will publish packages and prices here.</p> :
+        {packages.length === 0 ? <p className="ax-muted">Storage add-ons are in Subscription & Billing.</p> :
           <div className="ax-package-list">{packages.map(pkg => <button type="button" key={pkg.id} className="ax-package" disabled={!!pending} onClick={() => { setUpgrade(pkg); setConfirmed(false) }}>
             <b>{pkg.display_name}</b><span>+{formatBytes(pkg.extra_bytes)}</span><small>{formatInr(pkg.price_inr)} · {billingLabel(pkg.billing_period)}</small>
           </button>)}</div>}
         {pending && <p className="ax-muted">Request {pending.request_token} is pending review.</p>}
-        <button type="button" className="ax-link-button" onClick={() => onNavigate('Current Plan & Subscription')}>View current plan</button>
+        <button type="button" className="ax-link-button" onClick={() => onNavigate('Subscription & Billing')}>Open Subscription & Billing</button>
       </section>
       <section className="ax-card">
         <h3>Data backup</h3>

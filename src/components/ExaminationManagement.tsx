@@ -1,3 +1,4 @@
+import { allowFeature } from '../features/subscription/entitlements'
 import { useEffect,useMemo,useState,type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import AIExamScheduler from './AIExamScheduler'
@@ -252,6 +253,7 @@ export default function ExaminationManagement({schoolId,schoolName,academicYear,
   setReviewNote('');notify('Performance submission '+status+'.');await load()
  }
  const exportResults=()=>{
+  if (!allowFeature('reports.exports')) return
   if(!resultSelected)return
   const rows=[['Admission no.','Student','Standard','Section','Exam','Obtained','Maximum','Percentage','Grade','Rank','Status'],...filteredResults.map(r=>[r.student.person_id,r.student.full_name,resultSelected.standard_name,resultSelected.section_name,resultSelected.exam_name,r.obtained,r.maximum,r.allEntered?r.percentage.toFixed(2):'',r.allEntered?grade(r.percentage):'Pending',r.allEntered?r.rank:'Pending',r.allEntered?(r.failed?'FAIL':'PASS'):'Marks pending'])]
   const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')

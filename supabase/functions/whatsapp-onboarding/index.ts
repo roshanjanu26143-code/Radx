@@ -66,6 +66,13 @@ Deno.serve(async (req: Request) => {
     }
     if (!cfg.ready) return jsonResponse(req, { error: "WhatsApp Business is not yet enabled for Acadamix. RADX must finish the Meta app setup (Tech Provider) first." }, 503);
 
+    // The school's plan must include the connector before anything is connected or sent. Disconnecting always works.
+    if (!["cancel", "deactivate", "disconnect"].includes(action)) {
+      const { data: access, error: accessError } = await db.rpc("check_connector_access", { p_school_id: caller.schoolId, p_connector: "whatsapp" });
+      if (accessError) return jsonResponse(req, { error: "Could not check your subscription. Try again." }, 503);
+      if (!access?.allowed) return jsonResponse(req, { error: "WhatsApp Business is not included in your current plan. Change the plan in Settings, Subscription & Billing." }, 403);
+    }
+
     // ---- Step 1: start ----
     if (action === "start") {
       await ensureConnection();

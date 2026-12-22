@@ -1,3 +1,4 @@
+import { allowFeature } from '../features/subscription/entitlements'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, BookOpen, Bot, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Download, Info, Layers,
@@ -408,6 +409,7 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
   // ----- Export -----
   const exportRows = useMemo(() => [...lockedSelected, ...liveRows].sort((a, b) => a.standard_name.localeCompare(b.standard_name) || a.section_name.localeCompare(b.section_name) || a.day_of_week - b.day_of_week || a.period_number - b.period_number), [lockedSelected, liveRows])
   const download = () => {
+    if (!allowFeature('reports.exports')) return
     if (!exportRows.length) { notify('warning', 'No timetable to download yet.'); return }
     const esc = (v: string | number) => '"' + String(v).replace(/"/g, '""') + '"'
     const lines = [['Standard', 'Section', 'Day', 'Period', 'Start', 'End', 'Subject', 'Teacher ID', 'Teacher', 'Room'].map(esc).join(',')]
