@@ -1,11 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Session } from '@supabase/supabase-js'
-import { supabase } from '../lib/supabase'
 import { api, ApiError } from '../lib/api'
 
 export type Gate = {
   ok: boolean; role: string; email: string; full_name: string; must_change_password: boolean; mfa_enrolled: boolean
-  session_idle_minutes: number; session_max_hours: number; permissions: string[]; aal: string; user_id: string
+  session_idle_minutes: number; session_max_hours: number; permissions: string[]; aal: string; user_id: string; recovery?: boolean
 }
 export type Me = {
   user_id: string; email: string; full_name: string; role: string; role_name: string; permissions: string[]
@@ -15,7 +13,7 @@ export type Me = {
 type Stage = 'loading' | 'signed_out' | 'mfa_enroll' | 'mfa_verify' | 'change_password' | 'ready'
 
 type Ctx = {
-  stage: Stage; session: Session | null; gate: Gate | null; me: Me | null; notice: string | null
+  stage: Stage; gate: Gate | null; me: Me | null; notice: string | null
   can: (perm: string) => boolean
   refresh: () => Promise<void>
   signOut: (reason?: string, everywhere?: boolean) => Promise<void>
@@ -26,23 +24,18 @@ export const useAuth = () => useContext(AuthCtx)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<Stage>('loading')
-  const [session, setSession] = useState<Session | null>(null)
   const [gate, setGate] = useState<Gate | null>(null)
   const [me, setMe] = useState<Me | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const lastActivity = useRef(Date.now())
 
   const signOut = useCallback(async (reason?: string, everywhere = false) => {
-    try { await api(everywhere ? 'auth.logout_all' : 'auth.logout') } catch { /* session may already be gone */ }
-    await supabase.auth.signOut({ scope: 'local' })
-    setGate(null); setMe(null); setSession(null); setStage('signed_out')
+    try { await api(everywhere ? 'auth.logout_all' : 'auth.logout') } catch { /* session may already be gone; the server clears the cookies */ }
+    setGate(null); setMe(null); setStage('signed_out')
     if (reason) setNotice(reason)
   }, [])
 
   const refresh = useCallback(async () => {
-    const { data } = await supabase.auth.getSession()
-    setSession(data.session)
-    if (!data.session) { setStage('signed_out'); return }
     try {
       const g = await api<Gate>('session.info')
       setGate(g)
@@ -52,22 +45,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMe(await api<Me>('me'))
       setStage('ready')
     } catch (e) {
-      await supabase.auth.signOut({ scope: 'local' })
-      setStage('signed_out')
-      setNotice(e instanceof ApiError ? e.message : 'Could not verify your session.')
+      setGate(null); setMe(null); setStage('signed_out')
+      if (e instanceof ApiError && !['not_signed_in', 'session_expired'].includes(e.code)) setNotice(e.message)
     }
   }, [])
 
   useEffect(() => {
-    refresh()
-    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s)
-      if (event === 'SIGNED_OUT') setStage('signed_out')
-      if (event === 'PASSWORD_RECOVERY') window.history.replaceState(null, '', '/reset-password')
-    })
+    if (window.location.pathname !== '/reset-password') refresh()
     const ended = (e: Event) => signOut((e as CustomEvent<ApiError>).detail?.message ?? 'Your session ended.')
     window.addEventListener('radx:session-ended', ended)
-    return () => { sub.subscription.unsubscribe(); window.removeEventListener('radx:session-ended', ended) }
+    return () => window.removeEventListener('radx:session-ended', ended)
   }, [refresh, signOut])
 
   // Idle timeout (server also enforces a maximum session age).
@@ -83,5 +70,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [stage, gate, signOut])
 
   const can = useCallback((perm: string) => Boolean(me?.permissions.includes(perm)), [me])
-  return <AuthCtx.Provider value={{ stage, session, gate, me, notice, can, refresh, signOut, setNotice }}>{children}</AuthCtx.Provider>
+  return <AuthCtx.Provider value={{ stage, gate, me, notice, can, refresh, signOut, setNotice }}>{children}</AuthCtx.Provider>
 }

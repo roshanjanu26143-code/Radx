@@ -1,33 +1,35 @@
-import { supabase, SUPABASE_URL } from './supabase'
-
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message) }
 }
 
-const ENDPOINT = `${SUPABASE_URL}/functions/v1/platform-admin`
+const SESSION_ENDED = ['invalid_session', 'session_expired', 'session_revoked', 'admin_suspended', 'not_platform_admin', 'ip_not_allowed']
 
-/** Calls the protected platform-admin Edge Function. Every call is authorised server-side. */
-export async function api<T = any>(action: string, params: Record<string, unknown> = {}, opts: { anonymous?: boolean } = {}): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (!opts.anonymous) {
-    const { data } = await supabase.auth.getSession()
-    const token = data.session?.access_token
-    if (!token) throw new ApiError(401, 'not_signed_in', 'Sign in to continue.')
-    headers.Authorization = `Bearer ${token}`
-  }
+/**
+ * Calls the Control Center's same-origin server proxy (/api/rpc). The session lives in HttpOnly cookies that this code
+ * cannot read; the proxy attaches it and the platform-admin Edge Function authorises every call server-side.
+ */
+export async function api<T = any>(action: string, params: Record<string, unknown> = {}): Promise<T> {
   let res: Response
   try {
-    res = await fetch(ENDPOINT, { method: 'POST', headers, body: JSON.stringify({ action, params }) })
+    res = await fetch('/api/rpc', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-RADX-Request': '1' },
+      body: JSON.stringify({ action, params }),
+    })
   } catch {
-    throw new ApiError(0, 'network', 'Could not reach the RADX platform API. Check your connection.')
+    throw new ApiError(0, 'network', 'Could not reach the RADX Control Center server. Check your connection.')
   }
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
     const err = new ApiError(res.status, body.error ?? 'error', body.message ?? 'Request failed.')
-    if (['invalid_session', 'session_expired', 'session_revoked', 'admin_suspended', 'not_platform_admin', 'ip_not_allowed'].includes(err.code)) {
-      window.dispatchEvent(new CustomEvent('radx:session-ended', { detail: err }))
-    }
+    if (SESSION_ENDED.includes(err.code)) window.dispatchEvent(new CustomEvent('radx:session-ended', { detail: err }))
     throw err
   }
   return (body.data ?? body) as T
+}
+
+/** Records a client-side CSV export in the audit log before the file is created. */
+export async function auditedDownload(name: string, rows: number, make: () => void) {
+  await api('audit.export', { name, rows })
+  make()
 }

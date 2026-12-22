@@ -2,17 +2,25 @@
 //
 // The ONLY way the Control Center reads or changes platform data. Deployed with verify_jwt = false because it does its
 // own authentication:
-//   * sign-in goes through here (rate limits, lockout, login monitoring, platform-admin check before any session is issued);
-//   * every other call needs a valid Supabase session of an ACTIVE platform admin, passes an IP-allowlist / session-age
-//     gate, and is forwarded to a cc_* RPC with the caller's own JWT plus a gateway secret header. The database then
-//     re-checks admin status, MFA (aal2) and the role permission (private.platform_require), so the browser can never
-//     reach the RPCs directly.
+//   * browsers never call this function directly. Every request must come from the Control Center's own server-side
+//     session proxy (apps/control-center/api/rpc.ts on Vercel), proven by a Vercel OIDC token for the radx-control
+//     production project (or the optional RADX_BFF_SECRET). The proxy keeps the Supabase tokens in HttpOnly cookies, so
+//     no token ever reaches browser JavaScript;
+//   * sign-in, MFA and password reset go through here (rate limits, lockout, breached-password check, login monitoring,
+//     platform-admin check before any session is issued);
+//   * every other call needs a valid, at most 15-minute-old Supabase access token of an ACTIVE platform admin, passes an
+//     IP-allowlist / session-age gate and strict payload validation (unknown fields are rejected), and is forwarded to a
+//     cc_* RPC with the caller's own JWT plus a gateway secret header. The database then re-checks admin status, MFA
+//     (aal2) and the role permission (private.platform_require), so nothing can reach the RPCs directly.
 //   * the service-role key never leaves this function.
 //
 // Secrets (Supabase > Edge Functions > Secrets): SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY (built in).
-// Optional: RADX_CONTROL_ORIGINS, RADX_CONTROL_URL, RADX_APP_URL, RESEND_API_KEY + RADX_EMAIL_FROM, VERCEL_API_TOKEN (+ VERCEL_TEAM_ID),
-// SUPABASE_MANAGEMENT_TOKEN, RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET, GEMINI_API_KEY, ANTHROPIC_API_KEY.
+// Optional: RADX_BFF_SECRET (only if Vercel OIDC is unavailable), RADX_VERCEL_PROJECT_ID / RADX_VERCEL_TEAM_ID /
+// RADX_VERCEL_OIDC_ISSUERS (override the defaults below), RADX_CONTROL_URL, RADX_APP_URL, RESEND_API_KEY + RADX_EMAIL_FROM,
+// VERCEL_API_TOKEN (+ VERCEL_TEAM_ID), SUPABASE_MANAGEMENT_TOKEN, RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET, GEMINI_API_KEY,
+// ANTHROPIC_API_KEY.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "npm:jose@5";
 
 const URL_ = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -20,8 +28,13 @@ const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const PROJECT_REF = (URL_.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/) ?? [])[1] ?? "";
 const CONTROL_URL = Deno.env.get("RADX_CONTROL_URL") ?? "https://radx-control.vercel.app";
 const APP_URL = Deno.env.get("RADX_APP_URL") ?? "https://radx-os.vercel.app";
-const ORIGINS = (Deno.env.get("RADX_CONTROL_ORIGINS") ?? `${CONTROL_URL},http://localhost:5174,http://127.0.0.1:5174`)
+// Which Vercel deployment may call this function (the Control Center's server-side proxy, production only).
+const BFF_PROJECT_ID = Deno.env.get("RADX_VERCEL_PROJECT_ID") ?? "prj_QAdYRZ5NonBA00dp12wZTRGukCJG";
+const BFF_TEAM_ID = Deno.env.get("RADX_VERCEL_TEAM_ID") ?? "team_JQTBrro51k9gm7RLEAIEKM4s";
+const BFF_ISSUERS = (Deno.env.get("RADX_VERCEL_OIDC_ISSUERS") ?? "https://oidc.vercel.com,https://oidc.vercel.com/roshanjanu26143-5842s-projects")
   .split(",").map((s) => s.trim()).filter(Boolean);
+const BFF_SECRET = Deno.env.get("RADX_BFF_SECRET") ?? "";
+const ACCESS_TOKEN_MAX_AGE_S = 15 * 60;
 const KNOWN_FUNCTIONS = ["acadamix-ai", "complete-school-setup", "dispatch-announcement-deliveries", "gps-ingest", "invite-school-user",
   "manage-school-user-password", "parent-push-registration", "qr-attendance", "register-school", "sms-connector", "sms-delivery-webhook",
   "sms-queue-worker", "timetable-ai", "verify-school", "whatsapp-delivery-worker", "whatsapp-onboarding", "whatsapp-webhook",
@@ -39,23 +52,106 @@ async function internalSecrets() {
 }
 
 // ---------------------------------------------------------------- helpers
-function cors(origin: string | null): Record<string, string> {
-  const h: Record<string, string> = {
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
-  };
-  if (origin && ORIGINS.includes(origin)) h["Access-Control-Allow-Origin"] = origin;
-  return h;
-}
-
 class HttpError extends Error {
   constructor(public status: number, public code: string, message?: string) { super(message ?? code); }
 }
 
+// ---- caller proof: the Control Center's server-side proxy on Vercel
+const jwks = new Map<string, JWTVerifyGetKey>();
+function timingSafeEqual(a: string, b: string): boolean {
+  if (!a || a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+async function verifyProxy(req: Request): Promise<boolean> {
+  const oidc = req.headers.get("x-vercel-oidc-token") ?? "";
+  if (oidc) {
+    try {
+      const iss = String(decodeJwt(oidc).iss ?? "");
+      if (!BFF_ISSUERS.includes(iss)) return false;
+      if (!jwks.has(iss)) jwks.set(iss, createRemoteJWKSet(new URL(`${iss}/.well-known/jwks`)));
+      const { payload } = await jwtVerify(oidc, jwks.get(iss)!, { issuer: iss, clockTolerance: 30 });
+      return payload.project_id === BFF_PROJECT_ID && payload.owner_id === BFF_TEAM_ID && payload.environment === "production";
+    } catch { return false; }
+  }
+  const secret = req.headers.get("x-radx-bff-secret") ?? "";
+  return BFF_SECRET.length >= 32 && timingSafeEqual(secret, BFF_SECRET);
+}
+
+// Only trusted after verifyProxy(): the proxy forwards the real browser IP and user agent.
 function clientIp(req: Request): string {
-  const xf = req.headers.get("x-forwarded-for") ?? "";
-  return (xf.split(",")[0] || req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "unknown").trim().slice(0, 64);
+  return (req.headers.get("x-radx-client-ip") ?? "unknown").trim().slice(0, 64);
+}
+function clientUa(req: Request): string {
+  return (req.headers.get("x-radx-client-ua") ?? "").slice(0, 300);
+}
+
+// ---- breached-password check (Have I Been Pwned, k-anonymity: only the first 5 SHA-1 hex characters leave this server)
+async function assertNotBreached(password: string) {
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(password))))
+    .map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(`https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`, { headers: { "Add-Padding": "true", "User-Agent": "RADX-Control-Center" } }, 5000);
+  } catch { throw new HttpError(503, "password_check_unavailable", "The breached-password check is unavailable. Try again in a minute."); }
+  if (!res.ok) throw new HttpError(503, "password_check_unavailable", "The breached-password check is unavailable. Try again in a minute.");
+  const suffix = hash.slice(5);
+  for (const line of (await res.text()).split("\n")) {
+    const [sfx, count] = line.trim().split(":");
+    if (sfx === suffix && Number(count) > 0) {
+      throw new HttpError(400, "breached_password", "This password appears in known data breaches. Choose a different password.");
+    }
+  }
+}
+
+// ---- strict payload validation (mass-assignment protection): unknown fields are rejected, types are checked
+type FieldType = "string" | "number" | "boolean" | "object" | "array" | "scalar";
+function fieldType(key: string): FieldType {
+  if (["p_params", "changes"].includes(key)) return "object";
+  if (["p_ids", "p_permissions", "apps"].includes(key)) return "array";
+  if (["p_page", "p_limit", "p_offset", "p_lat", "p_lng", "rows"].includes(key)) return "number";
+  if (["p_all", "p_unread_only", "p_enabled", "p_active"].includes(key)) return "boolean";
+  if (key === "p_id") return "scalar";
+  return "string";
+}
+function typeOk(t: FieldType, v: unknown): boolean {
+  if (v === null || v === undefined) return true;
+  switch (t) {
+    case "object": return typeof v === "object" && !Array.isArray(v);
+    case "array": return Array.isArray(v);
+    case "number": return typeof v === "number" && Number.isFinite(v);
+    case "boolean": return typeof v === "boolean";
+    case "scalar": return ["string", "number"].includes(typeof v);
+    default: return typeof v === "string";
+  }
+}
+// Keys each cc_* RPC actually reads from its p_params object (anything else is refused before the database sees it).
+const NESTED: Record<string, string[]> = {
+  "schools.action": ["ai_daily_requests", "ai_monthly_tokens", "days", "email_monthly", "ends_at", "months", "notes", "plan_code", "plan_status",
+    "sms_monthly", "starts_at", "storage_limit_bytes", "student_limit", "user_limit", "whatsapp_monthly"],
+  "storage.action": ["billing_period", "display_name", "extra_bytes", "is_active", "package_code", "price_inr", "school_id", "sort_order"],
+  "ai.update": ["daily_request_limit", "default_daily_request_limit", "default_monthly_token_limit", "id", "input_cost_per_mtok", "is_enabled",
+    "max_output_tokens", "monthly_token_limit", "output_cost_per_mtok", "per_user_minute_limit", "priority", "school_id", "service_enabled", "status",
+    "usage_alert_percent"],
+  "billing.action": ["billing_period", "code", "description", "features", "id", "kind", "name", "price_inr", "school_id", "storage_limit_bytes",
+    "trial_days", "user_limit", "valid_until", "value"],
+  "requests.action": ["admin_id", "body", "priority", "status"],
+  "settings.update": ["brand_color", "ip_allowlist", "ip_allowlist_enabled", "lockout_minutes", "login_max_attempts", "logo_url", "maintenance_message",
+    "maintenance_mode", "notify_email_enabled", "notify_email_to", "notify_min_priority", "organisation_name", "platform_name", "session_idle_minutes",
+    "session_max_hours", "support_email", "thresholds"],
+  "admins.update": ["full_name", "role", "status"],
+};
+function validate(action: string, allowed: string[], params: Record<string, unknown>) {
+  for (const k of Object.keys(params)) {
+    if (!allowed.includes(k)) throw new HttpError(400, "unknown_field", `Unknown field "${k.slice(0, 40)}" for ${action}.`);
+    if (!typeOk(fieldType(k), params[k])) throw new HttpError(400, "invalid_field", `Field "${k}" has the wrong type.`);
+  }
+  const nested = NESTED[action];
+  const obj = (action === "admins.update" ? params.changes : params.p_params) as Record<string, unknown> | null | undefined;
+  if (nested && obj) {
+    for (const k of Object.keys(obj)) if (!nested.includes(k)) throw new HttpError(400, "unknown_field", `Unknown field "${k.slice(0, 40)}" for ${action}.`);
+  }
 }
 
 function decodeJwt(token: string): Record<string, unknown> {
@@ -94,10 +190,10 @@ async function recordLogin(email: string, userId: string | null, ip: string, ua:
   await service.rpc("platform_record_login", { p_email: email, p_user: userId, p_ip: ip, p_ua: ua, p_stage: stage, p_success: success, p_reason: reason });
 }
 
-function userClient(token: string, gateway: string, ip: string): SupabaseClient {
+function userClient(token: string, gateway: string, ip: string, ua = ""): SupabaseClient {
   return createClient(URL_, ANON, {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}`, "x-radx-gateway": gateway, "x-radx-client-ip": ip } },
+    global: { headers: { Authorization: `Bearer ${token}`, "x-radx-gateway": gateway, "x-radx-client-ip": ip, "x-radx-client-ua": ua } },
   });
 }
 
@@ -346,22 +442,54 @@ async function scanDependencies(apps: Array<{ app: string; packages: Array<{ nam
   return results;
 }
 
+// ---------------------------------------------------------------- allowed fields per action (deny by default)
+const CUSTOM: Record<string, string[]> = {
+  "auth.login": ["email", "password"],
+  "auth.bootstrap": ["code", "full_name", "email", "password"],
+  "auth.reset_request": ["email"],
+  "auth.recovery_session": ["access_token", "refresh_token"],
+  "session.info": [], "auth.logout": [], "auth.logout_all": [],
+  "auth.mfa_enroll": [],
+  "auth.mfa_verify": ["code", "factor_id"],
+  "auth.change_password": ["current_password", "new_password"],
+  "auth.reset_complete": ["new_password"],
+  "admins.create": ["email", "full_name", "role", "reason"],
+  "admins.update": ["user_id", "changes", "reason"],
+  "admins.reset_password": ["user_id", "reason"],
+  "admins.reset_mfa": ["user_id", "reason"],
+  "admins.revoke_sessions": ["user_id", "reason"],
+  "health.run": [],
+  "deps.scan": ["apps"],
+  "maps.geocode": ["school_id"],
+  "database.backups": [],
+  "emails.send_test": [],
+  "audit.export": ["name", "rows"],
+};
+
+async function gotrue(path: string, token: string, body: unknown) {
+  const res = await fetchWithTimeout(`${URL_}/auth/v1${path}`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }, 10000);
+  const j = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, body: j as Record<string, any> };
+}
+const sessionOut = (x: { access_token: string; refresh_token: string; expires_in?: number }) =>
+  ({ access_token: x.access_token, refresh_token: x.refresh_token, expires_in: x.expires_in ?? null });
+
 // ---------------------------------------------------------------- main handler
 Deno.serve(async (req: Request) => {
-  const origin = req.headers.get("Origin");
-  const headers = { ...cors(origin), "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!URL_ || !ANON || !SERVICE) return json({ error: "server_not_configured" }, 500);
 
   const started = performance.now();
-  const ip = clientIp(req);
-  const ua = (req.headers.get("user-agent") ?? "").slice(0, 300);
+  let ip = "unknown";
+  let ua = "";
   let action = "unknown";
   let adminId: string | null = null;
   const finish = async (status: number, code: string | null) => {
-    try { await service.rpc("platform_record_api_request", { p_admin: adminId, p_action: action, p_status: status, p_duration: Math.round(performance.now() - started), p_ip: ip, p_error: code }); }
+    try { await service.rpc("platform_log_api_request", { p_admin: adminId, p_action: action, p_status: status, p_duration: Math.round(performance.now() - started), p_ip: ip, p_error: code, p_ua: ua }); }
     catch { /* logging must never break the response */ }
   };
 
@@ -369,20 +497,30 @@ Deno.serve(async (req: Request) => {
     const raw = await req.text();
     if (raw.length > 200_000) throw new HttpError(413, "payload_too_large");
     const body = raw ? JSON.parse(raw) : {};
+    if (typeof body !== "object" || body === null || Array.isArray(body)) throw new HttpError(400, "invalid_request");
+    for (const k of Object.keys(body)) if (k !== "action" && k !== "params") throw new HttpError(400, "unknown_field", `Unknown field "${k.slice(0, 40)}".`);
     action = str(body.action, 60);
-    const params: Record<string, unknown> = body.params && typeof body.params === "object" ? body.params : {};
+    if (body.params !== undefined && (typeof body.params !== "object" || body.params === null || Array.isArray(body.params))) throw new HttpError(400, "invalid_request");
+    const params: Record<string, unknown> = body.params ?? {};
 
     // ---- scheduled jobs (pg_cron with a Vault secret)
     if (action.startsWith("cron.")) {
       const secret = req.headers.get("x-radx-cron-secret") ?? "";
-      if (!secret || secret !== (await internalSecrets()).cron) throw new HttpError(401, "invalid_cron_secret");
+      if (!secret || !timingSafeEqual(secret, (await internalSecrets()).cron)) throw new HttpError(401, "invalid_cron_secret");
       if (action === "cron.health") { const r = await runHealth(); return json({ ok: true, checks: r.length }); }
       if (action === "cron.emails") return json(await dispatchEmails());
       throw new HttpError(400, "unknown_action");
     }
 
-    // ---- browser calls must come from an allowed origin (defence in depth; the session check below is the real control)
-    if (!origin || !ORIGINS.includes(origin)) throw new HttpError(403, "origin_not_allowed");
+    // ---- only the Control Center's server-side proxy may call (browsers and other clients are refused)
+    if (!(await verifyProxy(req))) throw new HttpError(401, "direct_access_denied", "Use the RADX Control Center.");
+    ip = clientIp(req);
+    ua = clientUa(req);
+
+    // ---- deny by default: unknown actions and unknown fields never reach any handler
+    const allowed = RPC[action]?.params ?? CUSTOM[action];
+    if (!allowed) throw new HttpError(400, "unknown_action");
+    validate(action, allowed, params);
 
     // ---- sign-in (no session yet)
     if (action === "auth.login") {
@@ -404,8 +542,7 @@ Deno.serve(async (req: Request) => {
       if (error || !data.session) { await recordLogin(email, look.user_id, ip, ua, "password", false, "bad_password"); throw new HttpError(401, "invalid_credentials", "Email or password is incorrect."); }
       await recordLogin(email, data.user.id, ip, ua, "password", true, null);
       await finish(200, null);
-      return json({ session: { access_token: data.session.access_token, refresh_token: data.session.refresh_token, expires_in: data.session.expires_in, expires_at: data.session.expires_at, token_type: "bearer", user: data.user },
-        mfa_enrolled: look.mfa_enrolled, must_change_password: look.must_change_password });
+      return json({ session: sessionOut(data.session), mfa_enrolled: look.mfa_enrolled, must_change_password: look.must_change_password });
     }
 
     if (action === "auth.bootstrap") {
@@ -415,8 +552,9 @@ Deno.serve(async (req: Request) => {
       const fullName = str(params.full_name, 120);
       const password = strongPassword(params.password);
       if (!EMAIL_RE.test(email) || fullName.length < 2) throw new HttpError(400, "invalid_request", "Enter your name and a valid email.");
-      const { data: allowed } = await service.rpc("platform_bootstrap_check", { p_code: code });
-      if (!allowed) { await recordLogin(email, null, ip, ua, "bootstrap", false, "invalid_code"); throw new HttpError(403, "bootstrap_not_allowed", "This setup code is invalid, used or expired."); }
+      const { data: allowedCode } = await service.rpc("platform_bootstrap_check", { p_code: code });
+      if (!allowedCode) { await recordLogin(email, null, ip, ua, "bootstrap", false, "invalid_code"); throw new HttpError(403, "bootstrap_not_allowed", "This setup code is invalid, used or expired."); }
+      await assertNotBreached(password);
       const { data: created, error: cErr } = await service.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { radx_platform_admin: true }, user_metadata: { full_name: fullName } });
       if (cErr || !created.user) throw new HttpError(409, "account_exists", "Use a new email address that is not already an Acadamix account.");
       const { error: fErr } = await service.rpc("platform_bootstrap_finish", { p_code: code, p_user: created.user.id, p_email: email, p_full_name: fullName, p_ip: ip });
@@ -431,7 +569,7 @@ Deno.serve(async (req: Request) => {
       await rateLimit(`reset-ip:${ip}`, 5, 3600);
       await rateLimit(`reset-email:${email}`, 3, 3600);
       const { data: look } = await service.rpc("platform_login_lookup", { p_email: email, p_ip: ip });
-      if (look?.is_admin && look.status === "active" && look.ip_allowed) {
+      if (look?.is_admin && look.status === "active" && look.ip_allowed && !look.locked) {
         const anon = createClient(URL_, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
         await anon.auth.resetPasswordForEmail(email, { redirectTo: `${CONTROL_URL}/reset-password` });
       }
@@ -440,14 +578,32 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, message: "If this is an active administrator account, a reset link has been sent." });
     }
 
+    // Recovery link: the page hands the one-time recovery tokens to the proxy, which moves them into HttpOnly cookies.
+    if (action === "auth.recovery_session") {
+      await rateLimit(`recovery-ip:${ip}`, 10, 3600);
+      const at = str(params.access_token, 4000), rt = str(params.refresh_token, 400);
+      const { data: ru, error: rErr } = await service.auth.getUser(at);
+      if (rErr || !ru.user || !rt) throw new HttpError(401, "invalid_session", "This reset link is invalid or has expired.");
+      const amr = (decodeJwt(at).amr as Array<{ method: string }> | undefined) ?? [];
+      if (!amr.some((m) => m.method === "recovery")) throw new HttpError(401, "invalid_session", "This reset link is invalid or has expired.");
+      const { data: look } = await service.rpc("platform_login_lookup", { p_email: ru.user.email ?? "", p_ip: ip });
+      if (!look?.is_admin || look.status !== "active" || !look.ip_allowed || look.locked) throw new HttpError(401, "invalid_session", "This reset link is invalid or has expired.");
+      adminId = ru.user.id;
+      await finish(200, null);
+      return json({ session: sessionOut({ access_token: at, refresh_token: rt }) });
+    }
+
     // ---- everything else needs a session of an active platform admin
     const auth = req.headers.get("Authorization") ?? "";
-    if (!auth.startsWith("Bearer ")) throw new HttpError(401, "not_signed_in");
+    if (!auth.startsWith("Bearer ")) throw new HttpError(401, "not_signed_in", "Sign in to continue.");
     const token = auth.slice(7);
+    const claims = decodeJwt(token);
+    if (typeof claims.iat !== "number" || Date.now() / 1000 - claims.iat > ACCESS_TOKEN_MAX_AGE_S + 30) {
+      throw new HttpError(401, "token_refresh_required", "Session token is older than 15 minutes.");
+    }
     const { data: u, error: uErr } = await service.auth.getUser(token);
     if (uErr || !u.user) throw new HttpError(401, "invalid_session", "Your session has ended. Sign in again.");
     adminId = u.user.id;
-    const claims = decodeJwt(token);
     const { data: gate, error: gErr } = await service.rpc("platform_gate", { p_user: adminId, p_ip: ip, p_session_id: (claims.session_id as string) ?? null });
     if (gErr) throw new HttpError(503, "gate_unavailable");
     if (!gate.ok) throw new HttpError(gate.code === "not_platform_admin" ? 403 : 401, gate.code, gate.code === "ip_not_allowed" ? "Access from this network is not allowed." : "Your session is not valid for the Control Center.");
@@ -457,15 +613,49 @@ Deno.serve(async (req: Request) => {
     const need = (p: string) => { if (!perms.includes(p)) throw new HttpError(403, `forbidden:${p}`, "Your administrator role does not allow this action."); };
     const needAal2 = () => { if (aal !== "aal2") throw new HttpError(403, "mfa_required", "Verify with your authenticator app to continue."); };
     const needReady = () => { needAal2(); if (gate.must_change_password) throw new HttpError(403, "password_change_required", "Change your temporary password to continue."); };
+    const email = u.user.email ?? "";
 
     if (action === "session.info") {
       await finish(200, null);
-      return json({ ...gate, aal, user_id: adminId });
+      return json({ ...gate, aal, user_id: adminId, recovery: ((claims.amr as Array<{ method: string }> | undefined) ?? []).some((m) => m.method === "recovery") });
     }
     if (action === "auth.logout" || action === "auth.logout_all") {
       await service.auth.admin.signOut(token, action === "auth.logout" ? "local" : "global");
       await finish(200, null);
-      return json({ ok: true });
+      return json({ ok: true, signed_out: true });
+    }
+    if (action === "auth.mfa_enroll") {
+      await rateLimit(`mfa-enroll:${adminId}`, 5, 900);
+      const { data: f } = await service.auth.admin.mfa.listFactors({ userId: adminId });
+      const factors = f?.factors ?? [];
+      // A password-only session must never be able to add a second authenticator to an account that already has one.
+      if (factors.some((x) => x.status === "verified")) throw new HttpError(409, "mfa_already_enrolled", "An authenticator is already set up. Ask a Super Owner to reset it.");
+      for (const x of factors) await service.auth.admin.mfa.deleteFactor({ userId: adminId, id: x.id });
+      const r = await gotrue("/factors", token, { factor_type: "totp", friendly_name: `RADX Control Center ${new Date().toISOString().slice(0, 10)}` });
+      if (!r.ok) throw new HttpError(502, "mfa_unavailable", "Could not start MFA enrollment. Check that TOTP MFA is enabled for the Supabase project.");
+      await finish(200, null);
+      return json({ data: { factor_id: r.body.id, qr_code: r.body.totp?.qr_code, secret: r.body.totp?.secret } });
+    }
+    if (action === "auth.mfa_verify") {
+      await rateLimit(`mfa:${adminId}`, 10, 900);
+      const { data: look } = await service.rpc("platform_login_lookup", { p_email: email, p_ip: ip });
+      if (look?.locked) { await recordLogin(email, adminId, ip, ua, "mfa", false, "locked"); throw new HttpError(429, "locked", `Too many failed attempts. Try again in ${look.lockout_minutes} minutes.`); }
+      const code = str(params.code, 10);
+      if (!/^\d{6}$/.test(code)) throw new HttpError(400, "invalid_request", "Enter the 6-digit code.");
+      const { data: f } = await service.auth.admin.mfa.listFactors({ userId: adminId });
+      const factors = (f?.factors ?? []).filter((x) => x.factor_type === "totp");
+      const requested = str(params.factor_id, 60);
+      const factor = requested ? factors.find((x) => x.id === requested) : factors.find((x) => x.status === "verified");
+      if (!factor) throw new HttpError(400, "invalid_request", "No authenticator is set up for this account.");
+      const ch = await gotrue(`/factors/${factor.id}/challenge`, token, {});
+      const vr = ch.ok ? await gotrue(`/factors/${factor.id}/verify`, token, { challenge_id: ch.body.id, code }) : ch;
+      if (!vr.ok || !vr.body.access_token) {
+        await recordLogin(email, adminId, ip, ua, "mfa", false, "bad_code");
+        throw new HttpError(400, "invalid_code", "That code did not match. Check the time on your phone and try again.");
+      }
+      await recordLogin(email, adminId, ip, ua, "mfa", true, factor.status === "verified" ? null : "enrolled");
+      await finish(200, null);
+      return json({ session: sessionOut(vr.body as { access_token: string; refresh_token: string; expires_in: number }) });
     }
     if (action === "auth.change_password") {
       needAal2();
@@ -474,21 +664,38 @@ Deno.serve(async (req: Request) => {
       const current = typeof params.current_password === "string" ? params.current_password : "";
       if (current === newPassword) throw new HttpError(400, "invalid_request", "Choose a password different from the current one.");
       const anon = createClient(URL_, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
-      const { data: check, error: cErr } = await anon.auth.signInWithPassword({ email: u.user.email!, password: current });
-      if (cErr || !check.session) { await recordLogin(u.user.email ?? "", adminId, ip, ua, "password_change", false, "bad_current_password"); throw new HttpError(400, "invalid_request", "Current password is incorrect."); }
+      const { data: check, error: cErr } = await anon.auth.signInWithPassword({ email, password: current });
+      if (cErr || !check.session) { await recordLogin(email, adminId, ip, ua, "password_change", false, "bad_current_password"); throw new HttpError(400, "invalid_request", "Current password is incorrect."); }
       await service.auth.admin.signOut(check.session.access_token, "local");
+      await assertNotBreached(newPassword);
       const { error: upErr } = await service.auth.admin.updateUserById(adminId, { password: newPassword });
       if (upErr) throw new HttpError(400, "invalid_request", upErr.message.slice(0, 200));
       const gw = (await internalSecrets()).gateway;
-      await callRpc(userClient(token, gw, ip), "cc_password_changed", {});
-      await recordLogin(u.user.email ?? "", adminId, ip, ua, "password_change", true, null);
+      await callRpc(userClient(token, gw, ip, ua), "cc_password_changed", {});
+      await recordLogin(email, adminId, ip, ua, "password_change", true, null);
       await finish(200, null);
       return json({ ok: true });
+    }
+    if (action === "auth.reset_complete") {
+      // Recovery session (email link) + authenticator code (aal2) are both required.
+      needAal2();
+      if (!((claims.amr as Array<{ method: string }> | undefined) ?? []).some((m) => m.method === "recovery")) throw new HttpError(403, "recovery_required", "Open the reset link from your email first.");
+      await rateLimit(`pwchange:${adminId}`, 5, 900);
+      const newPassword = strongPassword(params.new_password);
+      await assertNotBreached(newPassword);
+      const { error: upErr } = await service.auth.admin.updateUserById(adminId, { password: newPassword });
+      if (upErr) throw new HttpError(400, "invalid_request", upErr.message.slice(0, 200));
+      const gw = (await internalSecrets()).gateway;
+      await callRpc(userClient(token, gw, ip, ua), "cc_password_changed", {});
+      await recordLogin(email, adminId, ip, ua, "password_change", true, "reset_link");
+      await service.auth.admin.signOut(token, "global");
+      await finish(200, null);
+      return json({ ok: true, signed_out: true });
     }
 
     needReady();
     const gw = (await internalSecrets()).gateway;
-    const client = userClient(token, gw, ip);
+    const client = userClient(token, gw, ip, ua);
     const audit = (a: string, type: string, target: string, newValue: unknown, reason: string | null, outcome = "success") =>
       callRpc(client, "cc_audit_external", { p_action: a, p_target_type: type, p_target_id: target, p_new: newValue, p_reason: reason, p_outcome: outcome });
 
@@ -569,6 +776,11 @@ Deno.serve(async (req: Request) => {
         const res = await fetchWithTimeout(`https://api.supabase.com/v1/projects/${PROJECT_REF}/database/backups`, { headers: { Authorization: `Bearer ${tokenM}` } });
         result = res.ok ? { available: true, ...(await res.json()) } : { available: false, error: `HTTP ${res.status}` };
       }
+    } else if (action === "audit.export") {
+      const name = str(params.name, 80);
+      if (!/^[\w.\- ]{2,80}$/.test(name)) throw new HttpError(400, "invalid_request", "Export name is invalid.");
+      await audit("data.exported", "export", name, { rows: Number(params.rows ?? 0) }, null);
+      result = { ok: true };
     } else if (action === "emails.send_test") {
       need("settings.manage");
       await rateLimit(`testmail:${adminId}`, 3, 3600);

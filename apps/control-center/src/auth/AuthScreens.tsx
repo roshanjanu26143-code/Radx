@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { KeyRound, Lock, Mail, ShieldCheck, Smartphone, UserPlus } from 'lucide-react'
-import { supabase, configured } from '../lib/supabase'
 import { api, ApiError } from '../lib/api'
 import { useAuth } from './AuthProvider'
 
@@ -30,18 +29,14 @@ export function LoginScreen() {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState<string | null>(null)
 
-  if (!configured) return <Shell title="Not configured" subtitle="Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for this deployment." icon={<Lock />}><span /></Shell>
-
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null); setNotice(null); setOk(null)
     try {
       if (mode === 'forgot') {
-        const r = await api<{ message: string }>('auth.reset_request', { email }, { anonymous: true })
+        const r = await api<{ message: string }>('auth.reset_request', { email })
         setOk(r.message)
       } else {
-        const r = await api<{ session: any }>('auth.login', { email, password }, { anonymous: true })
-        const { error } = await supabase.auth.setSession({ access_token: r.session.access_token, refresh_token: r.session.refresh_token })
-        if (error) throw new ApiError(401, 'session', error.message)
+        await api('auth.login', { email, password }) // the server stores the session in HttpOnly cookies
         setPassword('')
         await refresh()
       }
@@ -76,7 +71,7 @@ export function SetupScreen() {
     if (!strong(f.password)) return setErr(PASSWORD_RULE)
     if (f.password !== f.confirm) return setErr('Passwords do not match.')
     setBusy(true)
-    try { await api('auth.bootstrap', { code: f.code, full_name: f.full_name, email: f.email, password: f.password }, { anonymous: true }); setDone(true) }
+    try { await api('auth.bootstrap', { code: f.code, full_name: f.full_name, email: f.email, password: f.password }); setDone(true) }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Setup failed.') }
     finally { setBusy(false) }
   }
@@ -97,38 +92,25 @@ export function SetupScreen() {
   )
 }
 
-async function totpFactor() {
-  const { data, error } = await supabase.auth.mfa.listFactors()
-  if (error) throw error
-  return data
-}
-
 export function MfaEnrollScreen() {
   const { refresh, signOut } = useAuth()
-  const [enroll, setEnroll] = useState<{ id: string; qr: string; secret: string } | null>(null)
+  const [enroll, setEnroll] = useState<{ factor_id: string; qr_code: string; secret: string } | null>(null)
   const [code, setCode] = useState(''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   useEffect(() => {
-    (async () => {
-      try {
-        const f = await totpFactor()
-        for (const x of f.all.filter((x) => x.status === 'unverified')) await supabase.auth.mfa.unenroll({ factorId: x.id })
-        const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `RADX Control Center ${new Date().toISOString().slice(0, 10)}` })
-        if (error) throw error
-        setEnroll({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret })
-      } catch (e) { setErr(e instanceof Error ? e.message : 'Could not start MFA enrollment. Check that TOTP MFA is enabled for the Supabase project.') }
-    })()
+    api<{ factor_id: string; qr_code: string; secret: string }>('auth.mfa_enroll')
+      .then(setEnroll)
+      .catch((e) => setErr(e instanceof ApiError ? e.message : 'Could not start MFA enrollment.'))
   }, [])
   const verify = async (e: FormEvent) => {
     e.preventDefault(); if (!enroll) return; setBusy(true); setErr(null)
-    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: enroll.id, code: code.trim() })
-    setBusy(false)
-    if (error) { setErr('That code did not match. Check the time on your phone and try again.'); return }
-    await refresh()
+    try { await api('auth.mfa_verify', { factor_id: enroll.factor_id, code: code.trim() }); await refresh() }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Verification failed.') }
+    finally { setBusy(false) }
   }
   return (
     <Shell title="Set up two-factor authentication" subtitle="MFA is mandatory for platform administrators. Scan the QR code with Google Authenticator, Microsoft Authenticator, 1Password or a similar app." icon={<Smartphone />}>
       <Err msg={err} />
-      {enroll && <div className="mfa-qr"><img src={enroll.qr} alt="Authenticator QR code" width={180} height={180} /><code title="Manual entry key">{enroll.secret}</code></div>}
+      {enroll && <div className="mfa-qr"><img src={enroll.qr_code} alt="Authenticator QR code" width={180} height={180} /><code title="Manual entry key">{enroll.secret}</code></div>}
       <form onSubmit={verify} className="stack">
         <label className="field"><span>6-digit code</span><input inputMode="numeric" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" /></label>
         <button className="btn btn-primary btn-block" disabled={busy || !enroll}>{busy ? 'Verifying…' : 'Verify and continue'}</button>
@@ -138,28 +120,30 @@ export function MfaEnrollScreen() {
   )
 }
 
-export function MfaVerifyScreen() {
-  const { refresh, signOut } = useAuth()
+function MfaCodeForm({ onDone, label = 'Verify' }: { onDone: () => void | Promise<void>; label?: string }) {
   const [code, setCode] = useState(''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const verify = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null)
-    try {
-      const f = await totpFactor()
-      const factor = f.totp.find((x) => x.status === 'verified')
-      if (!factor) throw new Error('No authenticator is enrolled.')
-      const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.trim() })
-      if (error) throw new Error('That code did not match.')
-      await refresh()
-    } catch (e) { setErr(e instanceof Error ? e.message : 'Verification failed.') }
+    try { await api('auth.mfa_verify', { code: code.trim() }); setCode(''); await onDone() }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Verification failed.') }
     finally { setBusy(false) }
   }
   return (
-    <Shell title="Two-factor verification" subtitle="Enter the 6-digit code from your authenticator app." icon={<ShieldCheck />}>
+    <>
       <Err msg={err} />
       <form onSubmit={verify} className="stack">
         <label className="field"><span>Code</span><input autoFocus inputMode="numeric" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" /></label>
-        <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Verifying…' : 'Verify'}</button>
+        <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Verifying…' : label}</button>
       </form>
+    </>
+  )
+}
+
+export function MfaVerifyScreen() {
+  const { refresh, signOut } = useAuth()
+  return (
+    <Shell title="Two-factor verification" subtitle="Enter the 6-digit code from your authenticator app." icon={<ShieldCheck />}>
+      <MfaCodeForm onDone={refresh} />
       <div className="auth-links"><button className="link" onClick={() => signOut()}>Use a different account</button></div>
     </Shell>
   )
@@ -194,47 +178,44 @@ export function ChangePasswordScreen({ embedded = false, onDone }: { embedded?: 
   return <Shell title="Choose a new password" subtitle="Your account uses a temporary password. Replace it before continuing." icon={<KeyRound />}>{form}<div className="auth-links"><button className="link" onClick={() => signOut()}>Sign out</button></div></Shell>
 }
 
-// Recovery link from email: the person proves email ownership (link) AND the authenticator (TOTP) before setting a password.
+// Recovery link from email: the person proves email ownership (link) AND the authenticator (TOTP) before setting a
+// password. The one-time tokens in the link are handed straight to the server, which keeps them in HttpOnly cookies,
+// and are wiped from the address bar.
 export function ResetPasswordScreen() {
   const [stage, setStage] = useState<'checking' | 'mfa' | 'password' | 'done' | 'invalid'>('checking')
-  const [code, setCode] = useState(''); const [pw, setPw] = useState(''); const [confirm, setConfirm] = useState('')
+  const [pw, setPw] = useState(''); const [confirm, setConfirm] = useState('')
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const check = async () => {
+    const g = await api<{ aal: string; recovery?: boolean }>('session.info')
+    if (!g.recovery) throw new Error('not a recovery session')
+    setStage(g.aal === 'aal2' ? 'password' : 'mfa')
+  }
   useEffect(() => {
     (async () => {
-      await new Promise((r) => setTimeout(r, 400))
-      const { data } = await supabase.auth.getSession()
-      if (!data.session) return setStage('invalid')
-      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-      setStage(aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2' ? 'mfa' : 'password')
+      const h = new URLSearchParams(window.location.hash.slice(1))
+      window.history.replaceState(null, '', '/reset-password')
+      try {
+        if (h.get('access_token') && h.get('refresh_token')) {
+          await api('auth.recovery_session', { access_token: h.get('access_token'), refresh_token: h.get('refresh_token') })
+        }
+        await check()
+      } catch { setStage('invalid') }
     })()
   }, [])
-  const verify = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setErr(null)
-    const f = await totpFactor().catch(() => null)
-    const factor = f?.totp.find((x) => x.status === 'verified')
-    const { error } = factor ? await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.trim() }) : { error: new Error('No authenticator') }
-    setBusy(false)
-    if (error) return setErr('That code did not match.')
-    setStage('password')
-  }
   const save = async (e: FormEvent) => {
     e.preventDefault(); setErr(null)
     if (!strong(pw)) return setErr(PASSWORD_RULE)
     if (pw !== confirm) return setErr('Passwords do not match.')
     setBusy(true)
-    const { error } = await supabase.auth.updateUser({ password: pw })
-    setBusy(false)
-    if (error) return setErr(error.message)
-    await supabase.auth.signOut({ scope: 'global' })
-    setStage('done')
+    try { await api('auth.reset_complete', { new_password: pw }); setStage('done') }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not save the password.') }
+    finally { setBusy(false) }
   }
   if (stage === 'invalid') return <Shell title="Link expired" subtitle="This reset link is invalid or has expired. Request a new one from the sign-in page." icon={<Lock />}><a className="btn btn-primary btn-block" href="/">Back to sign in</a></Shell>
   if (stage === 'done') return <Shell title="Password updated" subtitle="All sessions were signed out. Sign in with your new password." icon={<ShieldCheck />}><a className="btn btn-primary btn-block" href="/">Sign in</a></Shell>
   if (stage === 'mfa') return (
     <Shell title="Verify your identity" subtitle="Enter the code from your authenticator app to continue the reset." icon={<ShieldCheck />}>
-      <Err msg={err} />
-      <form onSubmit={verify} className="stack"><label className="field"><span>Code</span><input inputMode="numeric" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} /></label>
-        <button className="btn btn-primary btn-block" disabled={busy}>Verify</button></form>
+      <MfaCodeForm onDone={() => check().catch(() => setStage('invalid'))} />
     </Shell>)
   return (
     <Shell title="Set a new password" subtitle={stage === 'checking' ? 'Checking your link…' : PASSWORD_RULE} icon={<KeyRound />}>

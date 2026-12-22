@@ -1,6 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, CircleDashed, Download, Inbox, Loader2, Search, X, XCircle } from 'lucide-react'
 import { download, toCsv } from '../lib/format'
+import { auditedDownload } from '../lib/api'
+
+const alertExportFailed = (e: unknown) => window.dispatchEvent(new CustomEvent('radx:toast', { detail: { title: `Export blocked: ${e instanceof Error ? e.message : 'audit log unavailable'}`, priority: 'high' } }))
 import { ApiError } from '../lib/api'
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
@@ -116,7 +119,7 @@ export function DataTable<T extends Record<string, any>>({ rows, columns, search
     <div className="table-wrap">
       {(searchKeys || exportName || toolbar) && <div className="table-toolbar">
         {searchKeys && <div className="search"><Search size={15} /><input placeholder="Search…" value={q} onChange={(e) => { setQ(e.target.value); setPage(0) }} aria-label="Search table" /></div>}
-        <div className="toolbar-right">{toolbar}{exportName && <button className="btn btn-sm" onClick={() => download(`${exportName}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(filtered.map((r) => Object.fromEntries(columns.map((c) => [c.label, c.csv ? c.csv(r) : r[c.key]])))))}><Download size={14} />CSV</button>}</div>
+        <div className="toolbar-right">{toolbar}{exportName && <button className="btn btn-sm" onClick={() => auditedDownload(exportName, filtered.length, () => download(`${exportName}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(filtered.map((r) => Object.fromEntries(columns.map((c) => [c.label, c.csv ? c.csv(r) : r[c.key]])))))).catch((e) => alertExportFailed(e))}><Download size={14} />CSV</button>}</div>
       </div>}
       <div className="table-scroll">
         <table className="table">
