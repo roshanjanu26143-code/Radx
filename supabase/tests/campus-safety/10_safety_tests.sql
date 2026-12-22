@@ -82,6 +82,9 @@ select safety_save_camera('SA', jsonb_build_object('code','CAM-003','name','Play
 select pg_temp.err($$select safety_save_camera('SA', jsonb_build_object('code','CAM-004','name','One too many','connection_id',pg_temp.g('conn')))$$, '%Limit reached%', 'camera over the plan limit refused');
 select pg_temp.err($$select safety_save_camera('SA', '{"code":"SIM-1","name":"Sim","is_simulated":true}')$$, '%simulation mode%', 'no simulated camera while simulation is off');
 select pg_temp.act(:B);
+select pg_temp.put('planned', safety_save_camera('SB','{"code":"B-PLAN","name":"Planned gate"}')->>'id');
+select pg_temp.ok((select x->>'status' = 'offline' and x->>'status_code' = 'not_connected' from jsonb_array_elements(safety_cameras('SB')->'cameras') x), 'a camera can be planned before it is connected');
+select pg_temp.err($$select safety_test_connection('SB',(pg_temp.g('gb')::jsonb->>'id')::uuid,null,1,null,pg_temp.g('conn')::uuid)$$, 'Unknown connection type', 'school B cannot test with a connection of school A');
 select pg_temp.err($$select safety_save_camera('SB', jsonb_build_object('code','B-1','name','Borrowed','connection_id',pg_temp.g('conn')))$$, '%does not belong%', 'school B cannot use a connection of school A');
 select pg_temp.err($$select safety_cameras('SA')$$, '%do not have access%', 'school B cannot list cameras of school A');
 select pg_temp.err($$select safety_delete_camera('SB', pg_temp.g('c1')::uuid)$$, 'Camera not found', 'school B cannot delete a camera of school A');

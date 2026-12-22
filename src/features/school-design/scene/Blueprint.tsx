@@ -1,4 +1,4 @@
-import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
+import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react'
 import {drawRoom, drawWall, placeAsset} from '../actions'
 import {assetOf, isSeatingBench} from '../assets'
 import {benchNumbersFor, roomCapacity} from '../examSync'
@@ -124,7 +124,8 @@ const PlanContent = memo(function PlanContent({design: d, level, selected, detai
 /** Step of the ruler labels for a scale, in metres. */
 const rulerStep = (s: number) => [0.5, 1, 2, 5, 10, 20, 50, 100].find(v => v * s >= 46) ?? 200
 
-export default function Blueprint({overlay}: {overlay?: SeatOverlay}) {
+/** `layer` draws on top of the plan in plan metres; it receives the size of one screen pixel. */
+export default function Blueprint({overlay, layer}: {overlay?: SeatOverlay; layer?: (px: number) => ReactNode}) {
   const design = useDesign(s => s.design), level = useDesign(s => s.level), selection = useDesign(s => s.selection)
   const tool = useDesign(s => s.tool), placing = useDesign(s => s.placing), grid = useDesign(s => s.grid), mode = useDesign(s => s.mode)
   const benchEdit = useDesign(s => s.benchEdit), labels = useDesign(s => s.labels), dimensions = useDesign(s => s.dimensions), ghost = useDesign(s => s.ghost)
@@ -395,6 +396,8 @@ export default function Blueprint({overlay}: {overlay?: SeatOverlay}) {
 
       {cam && roomLabels.map(({r, code, lines, busy}) => <RoomLabel key={r.id} code={code} lines={lines} corner={busy} x={X(r.x)} y={Y(r.z)} w={r.width * s} h={r.depth * s}/>)}
       {cam && labels && level < 0 && design.buildings.map(b => <g key={b.id} pointerEvents="none" textAnchor="middle"><text className="bp-label" x={X(b.x)} y={Y(b.z)} fontSize={13} fontWeight={700}>{b.name}</text><text className="bp-label is-sub" x={X(b.x)} y={Y(b.z) + 15} fontSize={10.5}>{b.floors.length} floor{b.floors.length === 1 ? '' : 's'} · {design.rooms.filter(r => r.buildingId === b.id).length} rooms</text></g>)}
+
+      {cam && layer && size.w > 0 && <g transform={`translate(${X(0)} ${Y(0)}) scale(${s})`}>{layer(px)}</g>}
 
       {cam && <g className="bp-ruler" pointerEvents="none">
         <rect width={size.w} height={RULER}/><rect width={RULER} height={size.h}/>

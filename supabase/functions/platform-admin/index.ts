@@ -39,7 +39,7 @@ const ACCESS_TOKEN_MAX_AGE_S = 15 * 60;
 const KNOWN_FUNCTIONS = ["acadamix-ai", "complete-school-setup", "dispatch-announcement-deliveries", "gps-ingest", "invite-school-user",
   "manage-school-user-password", "parent-push-registration", "qr-attendance", "register-school", "sms-connector", "sms-delivery-webhook",
   "sms-queue-worker", "timetable-ai", "verify-school", "whatsapp-delivery-worker", "whatsapp-onboarding", "whatsapp-webhook",
-  "platform-admin", "platform-payments-webhook"];
+  "platform-admin", "platform-payments-webhook", "safety-gateway", "safety-media", "safety-worker"];
 
 const service = createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 
@@ -129,6 +129,7 @@ function typeOk(t: FieldType, v: unknown): boolean {
 }
 // Keys each cc_* RPC actually reads from its p_params object (anything else is refused before the database sees it).
 const NESTED: Record<string, string[]> = {
+  "safety.update": ["category_key", "default_confidence", "default_cooldown_seconds", "default_enabled", "default_persist_seconds", "default_priority", "gateway_stale_seconds", "is_available", "is_offered"],
   "schools.action": ["ai_daily_requests", "ai_monthly_tokens", "days", "email_monthly", "ends_at", "months", "notes", "plan_code", "plan_status",
     "sms_monthly", "starts_at", "storage_limit_bytes", "student_limit", "user_limit", "whatsapp_monthly"],
   "storage.action": ["billing_period", "display_name", "extra_bytes", "is_active", "package_code", "price_inr", "school_id", "sort_order"],
@@ -251,6 +252,8 @@ const RPC: Record<string, { fn: string; params: string[] }> = {
   "billing.overview": { fn: "cc_billing_overview", params: [] },
   "billing.action": { fn: "cc_billing_action", params: ["p_action", "p_params", "p_reason"] },
   "subscriptions.overview": { fn: "cc_sub_overview", params: ["p_from", "p_to"] },
+  "safety.overview": { fn: "cc_safety_overview", params: [] },
+  "safety.update": { fn: "cc_safety_update", params: ["p_action", "p_params", "p_reason"] },
   "subscriptions.catalog": { fn: "cc_sub_catalog", params: [] },
   "subscriptions.plan": { fn: "cc_sub_plan_action", params: ["p_action", "p_params", "p_reason"] },
   "subscriptions.addon": { fn: "cc_sub_addon_action", params: ["p_action", "p_params", "p_reason"] },

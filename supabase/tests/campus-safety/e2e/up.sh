@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../../.." && pwd)"; 
 rm -rf "$W"; mkdir -p "$W/files"; export DB=safety_e2e SELF=http://127.0.0.1:54321 JWT_SECRET=local-test-secret-that-is-long-enough-000
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 psql -d postgres -qc "drop database if exists $DB with (force)" -c "create database $DB"
-"$here/../setup.sh" "$DB" >/dev/null; psql -d "$DB" -q -v ON_ERROR_STOP=1 -f "$here/seed.sql" >/dev/null
+"$here/../setup.sh" "$DB" >/dev/null; psql -d "$DB" -q -v ON_ERROR_STOP=1 -f "$here/seed.sql" -f "$here/app.sql" >/dev/null
 tok() { python3 -c "import hmac,hashlib,base64,json,sys;b=lambda x:base64.urlsafe_b64encode(x).decode().rstrip('=');m=b(b'{\"alg\":\"HS256\",\"typ\":\"JWT\"}')+'.'+b(json.dumps({'role':sys.argv[1],'exp':4102444800}).encode());print(m+'.'+b(hmac.new(b'$JWT_SECRET',m.encode(),hashlib.sha256).digest()))" "$1"; }
 export SUPABASE_URL=$SELF SUPABASE_ANON_KEY="$(tok anon)" SUPABASE_SERVICE_ROLE_KEY="$(tok service_role)" REST_URL=http://127.0.0.1:54322 FILES="$W/files" DENO_TLS_CA_STORE=system
 printf '%s' "$SUPABASE_ANON_KEY" > "$W/anon"; printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" > "$W/service"

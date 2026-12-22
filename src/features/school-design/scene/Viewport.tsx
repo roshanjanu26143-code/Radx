@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef} from 'react'
+import {useEffect, useMemo, useRef, type ReactNode} from 'react'
 import {Canvas, useThree} from '@react-three/fiber'
 import {Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, PerspectiveCamera, Sky} from '@react-three/drei'
 import {MOUSE, Spherical, Vector3} from 'three'
@@ -164,11 +164,12 @@ function Scene({overlay}: {overlay?: SeatOverlay}) {
   </>
 }
 
-export default function Viewport({overlay}: {overlay?: SeatOverlay}) {
+export default function Viewport({overlay, children}: {overlay?: SeatOverlay; children?: ReactNode}) {
   const set = useDesign(s => s.set)
   return <Canvas shadows dpr={[1, 1.75]} frameloop="demand" gl={{antialias: true, preserveDrawingBuffer: true}}
     onPointerMissed={e => { const st = useDesign.getState(); if (e.button === 0 && st.tool === 'select' && !st.dragging && !(e.ctrlKey || e.shiftKey || e.metaKey)) set({selection: [], menu: null}) }}
     onContextMenu={e => e.preventDefault()}>
     <Scene overlay={overlay}/>
+    {children}
   </Canvas>
 }

@@ -571,7 +571,7 @@ returns jsonb language plpgsql stable security definer set search_path = '' as $
 declare m jsonb := private.safety_need(p_school_id, 'view_overview'); v_day timestamptz := date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'; p jsonb := private.safety_plan(p_school_id);
 begin
  return jsonb_build_object(
-  'cameras', (select jsonb_build_object('total', count(*), 'online', count(*) filter (where c.status = 'online'), 'offline', count(*) filter (where c.status in ('offline','error') and c.is_enabled), 'connecting', count(*) filter (where c.status = 'connecting' and c.is_enabled),
+  'cameras', (select jsonb_build_object('total', count(*), 'online', count(*) filter (where c.status = 'online'), 'offline', count(*) filter (where c.status in ('offline','error') and c.is_enabled and c.connection_id is not null), 'not_connected', count(*) filter (where c.connection_id is null), 'connecting', count(*) filter (where c.status = 'connecting' and c.is_enabled),
      'recording', count(*) filter (where c.recording_status = 'recording'), 'not_recording', count(*) filter (where c.recording = 'external' and c.recording_status = 'not_recording'), 'ai_running', count(*) filter (where c.ai_status = 'running'),
      'ai_unavailable', count(*) filter (where c.ai_enabled and c.ai_status = 'unavailable'), 'no_location', count(*) filter (where not exists (select 1 from public.safety_camera_locations l where l.camera_id = c.id)))
      from public.safety_cameras c where c.school_id = p_school_id and not c.is_simulated),
@@ -624,16 +624,16 @@ begin
    if not (private.safety_settings(p_school_id)).simulation_enabled then raise exception 'Turn on simulation mode in Safety Settings first'; end if;
    if (select count(*) from public.safety_cameras where school_id = p_school_id and is_simulated) >= 5 then raise exception 'You can have up to 5 simulated cameras'; end if;
   else
-   if v_conn is null then raise exception 'Choose how this camera is connected'; end if;
    perform private.safety_need_limit(p_school_id,'safety_cameras',1,p);
   end if;
-  insert into public.safety_cameras(school_id, code, name, connection_id, channel, is_simulated, ai_enabled, recording, created_by, status, ai_status)
-   values (p_school_id, v_code, v_name, case when v_sim then null else v_conn end, (p_camera->>'channel')::int, v_sim, coalesce((p_camera->>'ai_enabled')::boolean,false) and not v_sim, coalesce(p_camera->>'recording','none'), (select auth.uid()), 'connecting', case when coalesce((p_camera->>'ai_enabled')::boolean,false) then 'unavailable' else 'off' end) returning * into c;
+  insert into public.safety_cameras(school_id, code, name, connection_id, channel, is_simulated, ai_enabled, recording, created_by, status, status_code, ai_status)
+   values (p_school_id, v_code, v_name, case when v_sim then null else v_conn end, (p_camera->>'channel')::int, v_sim, coalesce((p_camera->>'ai_enabled')::boolean,false) and not v_sim, coalesce(p_camera->>'recording','none'), (select auth.uid()), case when v_conn is null then 'offline' else 'connecting' end, case when v_sim then 'simulated' when v_conn is null then 'not_connected' end, case when coalesce((p_camera->>'ai_enabled')::boolean,false) then 'unavailable' else 'off' end) returning * into c;
  else
   c := private.safety_camera(p_school_id, v_id);
   update public.safety_cameras set code = v_code, name = v_name, connection_id = case when c.is_simulated then null else coalesce(v_conn, c.connection_id) end, channel = case when p_camera ? 'channel' then (p_camera->>'channel')::int else c.channel end,
    ai_enabled = coalesce((p_camera->>'ai_enabled')::boolean, c.ai_enabled) and not c.is_simulated, recording = coalesce(p_camera->>'recording', c.recording), is_enabled = coalesce((p_camera->>'is_enabled')::boolean, c.is_enabled),
-   status = case when (p_camera->>'is_enabled')::boolean = false then 'offline' when not c.is_enabled and (p_camera->>'is_enabled')::boolean then 'connecting' else c.status end, status_code = case when (p_camera->>'is_enabled')::boolean = false then 'turned_off' else c.status_code end,
+   status = case when (p_camera->>'is_enabled')::boolean = false then 'offline' when coalesce(v_conn, c.connection_id) is null then 'offline' when not c.is_enabled or v_conn is distinct from c.connection_id and v_conn is not null then 'connecting' else c.status end,
+   status_code = case when (p_camera->>'is_enabled')::boolean = false then 'turned_off' when c.is_simulated then 'simulated' when coalesce(v_conn, c.connection_id) is null then 'not_connected' when not c.is_enabled or v_conn is distinct from c.connection_id and v_conn is not null then null else c.status_code end,
    ai_status = case when coalesce((p_camera->>'ai_enabled')::boolean, c.ai_enabled) then case when c.ai_status = 'off' then 'unavailable' else c.ai_status end else 'off' end,
    config_version = c.config_version + 1, updated_at = now() where id = v_id returning * into c;
   if not c.is_enabled then perform private.safety_health_close(p_school_id, c.id, null, array['camera_offline','camera_credentials','camera_network','camera_stream','recording_off','ai_stopped']); end if;
@@ -691,7 +691,7 @@ begin
  if v is null then raise exception 'Connection not found'; end if;
  perform private.safety_audit(p_school_id,'connection_removed','connection',p_connection_id::text,m,jsonb_build_object('label',v));
 end; $$;
-create or replace function public.safety_test_connection(p_school_id text, p_gateway_id uuid, p_kind text, p_channel integer, p_sealed jsonb)
+create or replace function public.safety_test_connection(p_school_id text, p_gateway_id uuid, p_kind text, p_channel integer, p_sealed jsonb default null, p_connection_id uuid default null)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare v_id uuid; g public.safety_gateways;
 begin
@@ -699,7 +699,8 @@ begin
  select * into g from public.safety_gateways where school_id = p_school_id and id = p_gateway_id and status <> 'revoked';
  if g.id is null then raise exception 'Gateway not found'; end if;
  if g.status <> 'online' then raise exception 'The safety gateway is not online, so it cannot test the camera. Check its power and internet.'; end if;
- if p_kind not in ('onvif','rtsp','nvr') then raise exception 'Unknown connection type'; end if;
+ if p_connection_id is not null then select kind, sealed into p_kind, p_sealed from public.safety_connections where school_id = p_school_id and id = p_connection_id and gateway_id = g.id; end if;
+ if p_kind is null or p_kind not in ('onvif','rtsp','nvr') then raise exception 'Unknown connection type'; end if;
  if (select count(*) from public.safety_commands where school_id = p_school_id and created_at > now() - interval '1 minute') >= 10 then raise exception 'Too many tests. Wait a minute and try again.'; end if;
  insert into public.safety_commands(school_id, gateway_id, kind, payload, created_by) values (p_school_id, g.id, 'test_connection', jsonb_build_object('kind',p_kind,'channel',p_channel,'sealed',private.safety_check_sealed(p_sealed)), (select auth.uid())) returning id into v_id;
  return v_id;

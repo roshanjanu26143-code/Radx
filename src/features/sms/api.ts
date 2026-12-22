@@ -81,6 +81,7 @@ export const EVENTS: EventDef[] = [
   { key: 'general.circular', category: 'general', label: 'School circulars', detail: 'When an announcement with the SMS channel is published in Announcements.', kind: 'trigger' },
   { key: 'general.holiday', category: 'general', label: 'Holiday announcement', detail: 'Send manually.', kind: 'manual', manualFields: ['holiday_date'] },
   { key: 'general.emergency', category: 'general', label: 'Emergency notification', detail: 'Send manually.', kind: 'manual', manualFields: ['notice_title'] },
+  { key: 'general.safety_alert', category: 'general', label: 'Campus safety alert', detail: 'To the staff groups chosen in Campus Safety, when a camera alert is raised. Never to parents.', kind: 'trigger' },
   { key: 'general.event_reminder', category: 'general', label: 'School event reminder', detail: 'Send manually.', kind: 'manual', manualFields: ['event_name', 'event_date'] },
 ]
 

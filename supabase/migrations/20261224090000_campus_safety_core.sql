@@ -175,8 +175,7 @@ create table if not exists public.safety_cameras (
   updated_at timestamptz not null default now(),
   unique (school_id, code),
   unique (school_id, id),
-  foreign key (school_id, connection_id) references public.safety_connections(school_id, id) on update cascade,
-  check (is_simulated or connection_id is not null)
+  foreign key (school_id, connection_id) references public.safety_connections(school_id, id) on update cascade   -- null = planned, not connected yet
 );
 
 -- Position in the school's own School Design (metres on the campus plane, ids from the design).
