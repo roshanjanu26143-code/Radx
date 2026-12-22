@@ -1,0 +1,32 @@
+[package]
+name = "radx-acadamix"
+version = "0.0.0"
+description = "RADX Acadamix for Windows"
+edition = "2021"
+publish = false
+
+[features]
+# Only for the automated install and update test. Never part of a release build.
+selftest = []
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tauri = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_WinTrust", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 4
+panic = "abort"

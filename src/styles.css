@@ -971,7 +971,7 @@ button:focus-visible,a:focus-visible,[role="button"]:focus-visible{outline:3px s
 .vertical-main-area .overview-module-card>header button{font-size:8px;color:var(--ax-accent)}
 .vertical-main-area .overview-module-kpis strong{font-size:14px;color:var(--ax-text)}
 .vertical-main-area .overview-module-kpis span{font-size:8px}
-.vertical-main-area .overview-donut{width:76px;height:76px}
+.vertical-main-area .overview-donut{width:76px;min-width:76px;height:76px}
 .vertical-main-area .overview-donut-hole strong{font-size:14px}
 .vertical-main-area .overview-legend-row{font-size:8px}
 .vertical-main-area .footer{font-size:8px;color:var(--ax-muted)}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Activity, BarChart3, Bell, Boxes, Building2, Cctv, Cpu, CreditCard, Database, FileText, Gauge, HardDrive, LayoutDashboard, LogOut, Mail,
+  Activity, BarChart3, Bell, Boxes, Building2, Cctv, Cpu, CreditCard, Database, FileText, Gauge, Globe, HardDrive, LayoutDashboard, LogOut, Mail,
   Map as MapIcon, Menu, Moon, Package, Plug, Search, Settings, ShieldAlert, Sun, Users, Wrench, Inbox,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
@@ -18,6 +18,7 @@ export const NAV: { to: string; label: string; icon: typeof Gauge; perm: string;
   { to: '/subscriptions', label: 'Subscription Management', icon: Package, perm: 'billing.read', group: 'Business' },
   { to: '/billing', label: 'Payments & Billing', icon: CreditCard, perm: 'billing.read', group: 'Business' },
   { to: '/campus-safety', label: 'Campus Safety', icon: Cctv, perm: 'safety.read', group: 'Business' },
+  { to: '/website', label: 'Website & Application Releases', icon: Globe, perm: 'website.read', group: 'Business' },
   { to: '/emails', label: 'Emails', icon: Mail, perm: 'emails.read', group: 'Business' },
   { to: '/connectors', label: 'Connectors', icon: Plug, perm: 'connectors.read', group: 'Business' },
   { to: '/requests', label: 'Requests', icon: Inbox, perm: 'requests.read', group: 'Operations' },

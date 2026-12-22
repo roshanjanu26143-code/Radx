@@ -1,10 +1,12 @@
 // HTTP helpers for the Acadamix AI service: CORS, JSON, typed errors and Server-Sent Events.
+// The RADX Acadamix Windows app runs its own copy of the pages under this address.
+const DESKTOP_ORIGIN = "https://tauri.localhost";
 const ALLOWED_ORIGINS = (Deno.env.get("RADX_ALLOWED_ORIGINS") || "https://radx-os.vercel.app,http://localhost:5173")
   .split(",").map((s) => s.trim()).filter(Boolean);
 
 export function corsFor(req: Request): Record<string, string> {
   const origin = req.headers.get("Origin") || "";
-  const allow = ALLOWED_ORIGINS.includes(origin) || /^https:\/\/radx-os(-[a-z0-9-]+)?\.vercel\.app$/.test(origin) ? origin : ALLOWED_ORIGINS[0];
+  const allow = ALLOWED_ORIGINS.includes(origin) || origin === DESKTOP_ORIGIN || /^https:\/\/radx-os(-[a-z0-9-]+)?\.vercel\.app$/.test(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
     "Access-Control-Allow-Origin": allow,
     "Vary": "Origin",

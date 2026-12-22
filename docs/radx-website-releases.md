@@ -1,0 +1,76 @@
+# RADX website, download centre and Windows releases
+
+```
+RADX Control Center ("Website & Application Releases")          GitHub Actions "Windows app"
+  content, versions, notes, publish                   builds the .exe and its update signature
+        │ platform-admin (Super Admin, audited)              │ uploaded by hand in Control Center
+        ▼                                                    ▼
+Postgres: website_*, release_*, app_releases   +   private bucket radx-releases, public bucket radx-website
+        │
+        ▼ radx-site edge function: published information only
+        ├─> apps/website    public website; release pages are always current, other pages refresh once a minute
+        └─> apps/desktop    RADX Acadamix for Windows: update check, verified update
+```
+
+| Part | Where |
+|---|---|
+| Versions, channels, testers, publishing rules, download counts | `supabase/migrations/20261225090000_radx_releases.sql` |
+| Website content, revisions, settings, first texts | `supabase/migrations/20261225090100_radx_website.sql` |
+| Public service | `supabase/functions/radx-site`, `supabase/functions/_shared/releases/` |
+| Admin screens | `apps/control-center/src/pages/Website.tsx`, `pages/website/` |
+| Website (Next.js) | `apps/website` |
+| Desktop app (Tauri 2) | `apps/desktop`, and `src/features/desktop` in Acadamix |
+
+Nothing about a version, price or download address is written in the website or the app. Both ask `radx-site`.
+
+## Rules the database keeps
+
+- Only the RADX Super Admin (role `super_owner`) can create, upload, publish or withdraw. The right cannot be given to another role.
+- Draft, Testing, Scheduled, Published, Deprecated, Withdrawn. Only Published and Deprecated versions are public.
+- A version number is used once. After scheduling or publishing, its installer cannot be replaced.
+- Publishing needs: an installer read by the server, the same version inside the file, a correct update signature, the minimum Windows version, and a release note.
+- **Stable also needs a Windows publisher signature**, confirmed by the Super Admin on a Windows computer. The server sees that a file is signed and unchanged since; only Windows can judge the certificate. Unsigned builds can be Beta or Alpha and are labelled unsigned.
+- A version withdrawn as unsafe can never be restored.
+- Downloads are counted per day, version and channel. No address, name or device is stored.
+
+## Setting up signing (once)
+
+1. **Update key.** On your own computer run `npx @tauri-apps/cli@2 signer generate -w radx-update.key` and choose a password.
+   - Keep `radx-update.key` and the password in a password manager, with a second copy. If it is lost, installed apps can no longer be updated and have to be reinstalled.
+   - GitHub, Settings, Secrets and variables, Actions: secrets `RADX_UPDATE_PRIVATE_KEY` (contents of `radx-update.key`) and `RADX_UPDATE_PRIVATE_KEY_PASSWORD`; variable `RADX_UPDATE_PUBKEY` (contents of `radx-update.key.pub`).
+   - Control Center, Website & Application Releases, Website Settings: paste the same public key. Never put the private key there, in the repository or in a chat.
+2. **Windows publisher certificate.** Buy an OV or EV code-signing certificate in the company's name. The key is kept on a token or in the provider's cloud. Put the provider's signing command, with `%1` for the file, in the secret `RADX_SIGN_COMMAND` (a cloud key is needed to sign on GitHub). A new certificate does not remove the SmartScreen warning at once; that depends on reputation.
+
+## Making a release
+
+1. GitHub, Actions, "Windows app", Run workflow, version `1.0.0` (or `1.0.0-beta.1`). Download the result: the installer and its `.sig`.
+2. Try it on a Windows 10 and a Windows 11 computer. For Stable, open Properties, Digital Signatures.
+3. Control Center: Version Management, New version, upload both files, details, notes, Move to Testing, Confirm signature, Publish or Schedule.
+
+If a version is bad: Withdraw it. The website and the update check fall back to the newest remaining version straight away (the home page after about a minute, and the download itself is refused at once). An app never installs an older version by itself: people uninstall and install the earlier one, and no school data is on the computer.
+
+## Going live
+
+1. Apply the two migrations, in order. They only add tables, functions, buckets and one scheduled job. They can be applied again safely.
+2. Deploy the edge functions `radx-site` (new, no JWT check), then `platform-admin`, `acadamix-ai` and the SMS and WhatsApp functions that use `_shared/*/http.ts` (the desktop app's address `https://tauri.localhost` is allowed there).
+3. Merge to `main`: Control Center deploys by itself. Redeploy `radx-os` so that Acadamix contains the desktop update screens.
+4. Vercel, Add New Project, this repository, Root Directory `apps/website`, framework Next.js. No environment variables are needed. Preview copies can use `RADX_SITE_API` for another backend.
+5. Add the chosen domain to that project, enter it as Website address in Website Settings, read every page, then switch on "Let search engines list the website".
+
+Rollback: put the previous edge function versions and Vercel deployments back. The tables can stay; nothing in Acadamix depends on them.
+
+## Tests
+
+| What | How |
+|---|---|
+| Database rules | `PGHOST=… PGUSER=postgres supabase/tests/releases/run.sh` |
+| Service, installer and signature checks | `make-fixtures.sh <folder>`, then `RADX_FIXTURES=<folder> deno test -A` in `supabase/functions/_shared/releases/tests` |
+| Admin screens and website together | `supabase/tests/releases/e2e/serve.ts` and `flow.mjs` (sign-in and Supabase Storage are stand-ins) |
+| Install, start, update, upgrade, remove on Windows | GitHub Actions "Windows app" on every pull request that touches it (Windows Server 2022 and 2025) |
+
+## Known limits
+
+- The free Supabase plan accepts files up to 50 MB. The installer is far smaller.
+- The Windows app is 64-bit Intel/AMD. It needs internet: it shows the same Acadamix as the web, built into the program.
+- GitHub has no Windows 10 or 11 desktop computers, so those have to be tried by hand before a Stable release.
+- In the app, screens that need the web address (attendance QR codes, password reset links) use the public Acadamix address.
