@@ -102,7 +102,7 @@ export async function handle(request: Request, env: Env, fetchImpl: typeof fetch
 
   const ip = (request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0] ?? 'unknown').trim().slice(0, 64)
   const forward = () => {
-    const h: Record<string, string> = { 'Content-Type': 'application/json', 'x-radx-client-ip': ip, 'x-radx-client-ua': (request.headers.get('user-agent') ?? '').slice(0, 300) }
+    const h: Record<string, string> = { 'Content-Type': 'application/json', Origin: self, 'x-radx-client-ip': ip, 'x-radx-client-ua': (request.headers.get('user-agent') ?? '').slice(0, 300) }
     if (env.oidcToken) h['x-vercel-oidc-token'] = env.oidcToken
     else if (env.bffSecret) h['x-radx-bff-secret'] = env.bffSecret
     if (at && !ANONYMOUS.has(action)) h.Authorization = `Bearer ${at}`
