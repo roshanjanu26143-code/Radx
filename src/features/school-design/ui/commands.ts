@@ -1,3 +1,4 @@
+import { allowFeature } from '../../subscription/entitlements'
 import {deleteEntities, duplicateBuilding, duplicateObjects, duplicateRoom} from '../actions'
 import {floorElevation, levelOf} from '../geometry'
 import {useDesign} from '../store'
@@ -66,5 +67,6 @@ export function showRoom(room: Room) {
 /** Stands inside a room in the 3D view. */
 export function walkInside(room: Room) {
   const st = useDesign.getState()
+  if (!allowFeature('school_design.view_3d')) return
   st.set({level: levelOf(st.design, room), view: '3d', inspect: room.id, tool: 'select', placing: null, selection: [], benchEdit: false, menu: null})
 }

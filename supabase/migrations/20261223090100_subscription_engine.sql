@@ -1109,3 +1109,17 @@ returns void language sql security definer set search_path = '' as $$
 $$;
 revoke all on function private.sub_sync_legacy_catalog(uuid) from public, anon, authenticated;
 select private.sub_sync_legacy_catalog(id) from public.subscription_plans;
+
+-- Settings page was renamed; the new name stays Admin-only like the old one (same rule as 20261215130000).
+create or replace function private.validate_school_role_pages()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+ if new.allowed_pages && array['Common Settings','Notifications','QR Attendance Passwords','Role Users','Audit Log','School Design',
+     'School Profile','Common Setup','Users & Passwords','Data & Storage','Current Plan & Subscription','Subscription & Billing','Settings','AI Assistant Settings']::text[] then
+  raise exception 'Settings pages are restricted to the school Admin';
+ end if;
+ if coalesce(array_length(new.allowed_pages,1),0)>60 or exists(select 1 from unnest(new.allowed_pages) p where length(btrim(p))=0 or length(p)>60) then
+  raise exception 'Invalid page access list';
+ end if;
+ return new;
+end; $$;
