@@ -1,6 +1,7 @@
 import {isSeatingBench} from './assets'
 import {roomCapacity} from './examSync'
 import {containsRect, objectFootprint, rectsOverlap, roomCode, roomTypeCanHostExams} from './geometry'
+import {footprintsOverlap} from './openings'
 import type {SchoolDesign, Selection} from './types'
 
 export interface Warning { level: 'error' | 'warning' | 'info'; message: string; target?: Selection }
@@ -47,6 +48,13 @@ export function validateDesign(d: SchoolDesign): Warning[] {
     if (!room) { if (o.buildingId) out.push({level: 'info', message: o.name + ' is outside any room, so it is not counted for exam seating.', target: {kind: 'object', id: o.id}}); continue }
     const fp = objectFootprint(o)
     if (!containsRect(room, fp, 0.05)) out.push({level: 'warning', message: o.name + ' crosses the wall of ' + roomCode(d, room) + '.', target: {kind: 'object', id: o.id}})
+  }
+  for (const r of d.rooms) {
+    const benches = d.objects.filter(o => o.roomId === r.id && isSeatingBench(o.asset))
+    const hit = benches.find((a, i) => benches.some((b, j) => j > i && footprintsOverlap(a, b)))
+    if (hit) out.push({level: 'warning', message: roomCode(d, r) + ' has benches on top of each other. Overlapping benches are not used for exams.', target: {kind: 'object', id: hit.id}})
+    const twin = r.standard && r.section && d.rooms.find(o => o.id > r.id && o.standard === r.standard && o.section === r.section)
+    if (twin) out.push({level: 'warning', message: r.standard + ' ' + r.section + ' is allotted to both ' + roomCode(d, r) + ' and ' + roomCode(d, twin) + '.', target: {kind: 'room', id: r.id}})
   }
   const looseRoomless = d.objects.filter(o => o.roomId && !d.rooms.some(r => r.id === o.roomId))
   if (looseRoomless.length) out.push({level: 'warning', message: looseRoomless.length + ' object(s) point to a deleted room.'})

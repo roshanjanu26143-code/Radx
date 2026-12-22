@@ -43,6 +43,10 @@ export interface Building {
   entranceSide: Side
   /** 0..1 along the entrance side */
   entranceOffset: number
+  /** outline follows the rooms: set on buildings started by drawing a room */
+  fitRooms?: boolean
+  /** no automatic entrance and facade windows; doors and windows are placed by hand */
+  plainWalls?: boolean
 }
 
 export interface Room {
@@ -57,7 +61,10 @@ export interface Room {
   z: number
   width: number
   depth: number
-  doorSide: Side
+  /** built-in door; 'none' when the room uses door objects */
+  doorSide: Side | 'none'
+  /** wall thickness in metres (0.14 when unset) */
+  wallThickness?: number
   doorOffset: number
   windowSide: Side | 'none'
   floorMaterial: 'tiles' | 'wood' | 'concrete'
@@ -95,7 +102,7 @@ export interface DesignObject {
   buildingId?: string
   floorId?: string
   roomId?: string
-  /** seats on a bench (2 or 3); read by Seat Allotment through bench_layout */
+  /** seats on a bench (1 to 6); read by Seat Allotment through bench_layout */
   seats?: number
   /** bench number written to bench_layout on the last exam sync; kept stable when benches move */
   benchNumber?: number
@@ -105,6 +112,8 @@ export interface DesignObject {
   unavailable?: boolean
   /** seat numbers (1-based, along the bench) that cannot be used for exams */
   unavailableSeats?: number[]
+  /** seat numbers held back: automatic seating leaves them free, a person can still be placed by hand */
+  reservedSeats?: number[]
   groupId?: string
   /** locked objects cannot be moved, resized, rotated or deleted */
   locked?: boolean
@@ -132,6 +141,9 @@ export interface RoomTemplate {
   updatedAt: string
 }
 
+/** One student's everyday seat in the classroom allotted to their section. Only ids: names stay in the student records. */
+export interface ClassSeat { studentId: string; benchId: string; seat: number }
+
 export interface SchoolDesign {
   schemaVersion: 1
   name: string
@@ -142,12 +154,14 @@ export interface SchoolDesign {
   templates: RoomTemplate[]
   /** exam rooms the admin removed from the design; they are not imported again */
   ignoredExamRoomIds?: string[]
+  /** classroom seating per student (see classAllotment.ts) */
+  classSeats?: ClassSeat[]
   updatedAt: string
 }
 
 export type EntityKind = 'building' | 'room' | 'object'
 export interface Selection { kind: EntityKind; id: string }
 
-export type Tool = 'select' | 'room' | 'wall' | 'place'
+export type Tool = 'select' | 'room' | 'wall' | 'place' | 'pan' | 'measure'
 export type GizmoMode = 'select' | 'translate' | 'rotate' | 'scale'
 export type ViewPreset = 'perspective' | 'top' | 'front' | 'back' | 'left' | 'right' | 'side'

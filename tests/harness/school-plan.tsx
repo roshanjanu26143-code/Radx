@@ -3,6 +3,7 @@
 // Open with `npx vite` and /tests/harness/school-plan.html (window.__db exposes the fake database).
 import '../../src/theme.css'
 import '../../src/styles.css'
+import {useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {makeBuilding, makeRoom, newDesign} from '../../src/features/school-design/defaults'
 
@@ -25,7 +26,9 @@ const db: Record<string, any[]> = {
   school_design_projects: [{school_id: SCHOOL, name: d.name, design: d, revision: 1, updated_at: d.updatedAt}],
   school_design_versions: [],
   school_exam_schedules: [sched('10000000-0000-0000-0000-000000000008', 'Std 8', 'Mathematics'), sched('10000000-0000-0000-0000-000000000009', 'Std 9', 'Science'), sched('10000000-0000-0000-0000-000000000010', 'Std 10', 'English')],
-  school_exam_rooms: [], school_people: students, school_exam_seat_assignments: [],
+  school_exam_rooms: [], school_exam_seat_assignments: [], school_exam_room_duties: [], school_exam_seat_publications: [],
+  school_people: [...students, ...['Priya Raman', 'John Mathew', 'Fatima Khan', 'Vikram Rao'].map((full_name, i) => ({person_id: 'T' + (i + 1), full_name, record_type: 'Teacher', details: {}}))],
+  school_tenants: [{id: SCHOOL, school_id: SCHOOL, school_name: 'Harness Public School', school_logo_url: null, school_logo_path: null}],
 }
 ;(window as any).__db = db; (window as any).__rpc = [] as any[]
 
@@ -42,8 +45,19 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (fn === 'save_school_exam_seat_plan') {
       const ids = new Set(args.p_seats.map((s: any) => s.exam_schedule_id))
       db.school_exam_seat_assignments = [...db.school_exam_seat_assignments.filter(s => !ids.has(s.exam_schedule_id)), ...args.p_seats]
+      const duty = (x: any) => [x.room_id, x.exam_date, x.start_time].join('|'), kept = new Set((args.p_duties ?? []).map(duty))
+      db.school_exam_room_duties = [...db.school_exam_room_duties.filter(x => !kept.has(duty(x))), ...(args.p_duties ?? [])]
       return json(args.p_seats.length)
     }
+    const pubs = db.school_exam_seat_publications.filter(p => p.exam_name === args.p_exam_name)
+    if (fn === 'publish_school_exam_seat_plan') {
+      if (!db.school_exam_seat_assignments.length) return json({message: 'Save the seating plan before publishing'}, 400)
+      pubs.forEach(p => { p.status = 'superseded' })
+      const revision = Math.max(0, ...pubs.map(p => p.revision)) + 1
+      db.school_exam_seat_publications.push({id: 'pub' + revision, school_id: SCHOOL, academic_year: args.p_academic_year, exam_name: args.p_exam_name, revision, status: 'published', published_at: new Date().toISOString()})
+      return json(revision)
+    }
+    if (fn === 'open_school_exam_seat_revision') { pubs.forEach(p => { if (p.status === 'published') p.status = 'revising' }); return json(null) }
     return json({message: 'unknown rpc'}, 404)
   }
   db[path] ??= []
@@ -53,7 +67,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (v.startsWith('in.')) { const set = v.slice(4, -1).split(',').map(x => x.replace(/^"|"$/g, '')); ok &&= set.includes(String(r[k])) }
   }); return ok }
   const single = header(init, 'Accept') === 'application/vnd.pgrst.object+json'
-  if (method === 'GET') { const rows = db[path].filter(match); return single ? json(rows[0] ?? null) : json(rows) }
+  if (method === 'GET') { let rows = db[path].filter(match); const from = Number(url.searchParams.get('offset') ?? 0), size = Number(url.searchParams.get('limit') ?? 1000); rows = rows.slice(from, from + Math.min(size, 1000)); return single ? json(rows[0] ?? null) : json(rows) }
   if (method === 'POST') {
     const body = JSON.parse(String(init?.body || '{}')); const list = Array.isArray(body) ? body : [body]
     const out = list.map(row => {
@@ -70,4 +84,10 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 const {default: SchoolDesign} = await import('../../src/features/school-design/SchoolDesign')
 ;(window as any).__seating = await import('../../src/features/school-design/seating')
 localStorage.setItem('sd-debug', '1')
-createRoot(document.getElementById('root')!).render(<div style={{padding: 12, height: '100vh', boxSizing: 'border-box'}}><SchoolDesign seatingPage={!location.search.includes("editor")} schoolId={SCHOOL} schoolName="Harness Public School" onOpenEditor={() => console.log('open editor')}/></div>)
+if (location.search.includes('dark')) document.documentElement.dataset.theme = 'dark'
+const standards = ['Std 8', 'Std 9', 'Std 10'].map(name => ({name, sections: ['A']}))
+function Page() {
+  const [seating, setSeating] = useState(!location.search.includes('editor'))
+  return <div style={{padding: 12, height: '100vh', boxSizing: 'border-box'}}><SchoolDesign seatingPage={seating} onSeatingPage={setSeating} standards={standards} schoolId={SCHOOL} schoolName="Harness Public School"/></div>
+}
+createRoot(document.getElementById('root')!).render(<Page/>)

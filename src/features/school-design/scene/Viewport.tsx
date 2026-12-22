@@ -11,6 +11,8 @@ import {GroundBridge, Gizmo, WorkPlane, activeElevation} from './Interaction'
 import {ObjectsLayer, SelectionOutline, placedObjects} from './ObjectsLayer'
 import {SeatingLayer} from './SeatingLayer'
 import {LabelBridge} from './Labels'
+import {RoomInspection} from './RoomInspection'
+import type {SeatOverlay} from './Blueprint'
 import {DragGuides, ResizeHandles} from './Handles'
 
 function Ground() {
@@ -38,6 +40,7 @@ function CameraRig() {
   const presetNonce = useDesign(s => s.presetNonce)
   const focus = useDesign(s => s.focus)
   const dragging = useDesign(s => s.dragging)
+  const inspect = useDesign(s => s.inspect)
   const campus = useDesign(s => s.design.campus)
   useEffect(() => {
     const c = controls.current; if (!c) return
@@ -93,7 +96,7 @@ function CameraRig() {
     {view === '2d'
       ? <OrthographicCamera makeDefault position={[0, 200, 0.01]} zoom={6} near={0.1} far={2000}/>
       : <PerspectiveCamera makeDefault position={[60, 55, 75]} fov={42} near={0.1} far={3000}/>}
-    <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} enabled={!dragging} enableRotate={view === '3d'}
+    <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} enabled={!dragging && !inspect} enableRotate={view === '3d'}
       maxPolarAngle={Math.PI * 0.495} minDistance={2} maxDistance={600} screenSpacePanning={view === '2d'}
       mouseButtons={{LEFT: none, MIDDLE: MOUSE.PAN, RIGHT: view === '2d' ? MOUSE.PAN : MOUSE.ROTATE}} zoomToCursor/>
   </>
@@ -117,7 +120,8 @@ function Lights() {
   </>
 }
 
-function Scene() {
+function Scene({overlay}: {overlay?: SeatOverlay}) {
+  const inspect = useDesign(s => s.inspect)
   const design = useDesign(s => s.design)
   const level = useDesign(s => s.level)
   const selection = useDesign(s => s.selection)
@@ -130,11 +134,11 @@ function Scene() {
     if (o.hidden) return false
     if (!o.buildingId) return true
     const l = levelOf(design, o)
-    if (level < 0) return mode === 'seating'
+    if (level < 0) return mode !== 'design'
     // with walls cut away, ceiling fittings would float over the plan
-    if ((cutaway || view === '2d') && o.y >= 2.2) return false
+    if (cutaway && !inspect && o.y >= 2.2) return false
     return l === level
-  }), [design, level, mode, cutaway, view])
+  }), [design, level, mode, cutaway, inspect])
   const selected = useMemo(() => {
     const ids = new Set(selection.filter(s => s.kind === 'object').map(s => s.id))
     return visible.filter(p => ids.has(p.o.id))
@@ -145,25 +149,26 @@ function Scene() {
     <fog attach="fog" args={['#DCE6EE', 260, 900]}/>
     <Lights/>
     <Ground/>
-    <Grid position={[0, elevation + (level < 0 ? 0.005 : 0.03), 0]} args={[10, 10]} cellSize={grid} cellThickness={0.5} cellColor="#9FB0A8"
-      sectionSize={5} sectionThickness={1} sectionColor={view === '2d' ? '#D97706' : '#7C8C84'} fadeDistance={view === '2d' ? 2000 : 220} fadeStrength={1.2} infiniteGrid followCamera={false}/>
+    {!inspect && <Grid position={[0, elevation + (level < 0 ? 0.005 : 0.03), 0]} args={[10, 10]} cellSize={grid} cellThickness={0.5} cellColor="#9FB0A8"
+      sectionSize={5} sectionThickness={1} sectionColor={view === '2d' ? '#D97706' : '#7C8C84'} fadeDistance={view === '2d' ? 2000 : 220} fadeStrength={1.2} infiniteGrid followCamera={false}/>}
     <BuildingLayer/>
     <ObjectsLayer items={visible}/>
     <SelectionOutline items={selected}/>
-    {mode === 'seating' && <SeatingLayer/>}
-    {mode === 'design' && <><WorkPlane/><Gizmo/><ResizeHandles/><DragGuides/></>}
+    {overlay && <SeatingLayer overlay={overlay}/>}
+    {mode === 'design' && !inspect && <><WorkPlane/><Gizmo/><ResizeHandles/><DragGuides/></>}
     {mode === 'seating' && benchEdit && <><WorkPlane/><ResizeHandles/><DragGuides/></>}
     <CameraRig/>
+    <RoomInspection/>
     <GroundBridge/>
     <LabelBridge/>
   </>
 }
 
-export default function Viewport() {
+export default function Viewport({overlay}: {overlay?: SeatOverlay}) {
   const set = useDesign(s => s.set)
   return <Canvas shadows dpr={[1, 1.75]} frameloop="demand" gl={{antialias: true, preserveDrawingBuffer: true}}
     onPointerMissed={e => { const st = useDesign.getState(); if (e.button === 0 && st.tool === 'select' && !st.dragging && !(e.ctrlKey || e.shiftKey || e.metaKey)) set({selection: [], menu: null}) }}
     onContextMenu={e => e.preventDefault()}>
-    <Scene/>
+    <Scene overlay={overlay}/>
   </Canvas>
 }

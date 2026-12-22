@@ -1,71 +1,62 @@
-import {assetOf} from './assets'
-import {roomCapacity} from './examSync'
-import {floorAtLevel, floorName, objectFootprint, roomCode, roomTypeLabel} from './geometry'
-import type {SchoolDesign} from './types'
+import {createElement, type ReactElement} from 'react'
+import {flushSync} from 'react-dom'
+import {createRoot} from 'react-dom/client'
+import {benchNumbersFor, roomCapacity} from './examSync'
+import {floorAtLevel, floorName, roomCode, type Rect} from './geometry'
+import {openingsOnFloor} from './openings'
+import {BuildingShell, Dimension, drawOrder, holesFor, ObjectSymbol, PLAN_CSS, roomFill, RoomShell} from './scene/PlanSymbols'
+import type {DesignObject, SchoolDesign} from './types'
 
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]!))
+/** Turns a React drawing into an SVG file. Runs from click handlers only. */
+function toSvg(node: ReactElement): string {
+  const host = document.createElement('div'), root = createRoot(host)
+  flushSync(() => root.render(node))
+  const text = new XMLSerializer().serializeToString(host.firstElementChild!)
+  root.unmount()
+  return text
+}
 
 /**
- * Builds an SVG drawing straight from the design data.
- * level = -1 draws the campus overview (site objects and building footprints);
- * level >= 0 draws the floor plan of that level for every building that has it.
+ * The floor plan (level 0 and up) or the campus overview (level -1), drawn with the same symbols as the 2D editor.
  */
 export function planSvg(d: SchoolDesign, level: number): {svg: string; width: number; height: number} {
-  const scale = level < 0 ? 8 : 18
-  const pad = 40
-  let minX = -d.campus.width / 2, maxX = d.campus.width / 2, minZ = -d.campus.depth / 2, maxZ = d.campus.depth / 2
-  if (level >= 0) {
-    const bs = d.buildings.filter(b => floorAtLevel(b, level))
-    if (bs.length) {
-      minX = Math.min(...bs.map(b => b.x - b.width / 2)) - 2; maxX = Math.max(...bs.map(b => b.x + b.width / 2)) + 2
-      minZ = Math.min(...bs.map(b => b.z - b.depth / 2)) - 2; maxZ = Math.max(...bs.map(b => b.z + b.depth / 2)) + 2
-    }
-  }
-  const W = Math.round((maxX - minX) * scale + pad * 2), H = Math.round((maxZ - minZ) * scale + pad * 2 + 40)
-  const X = (x: number) => (x - minX) * scale + pad, Z = (z: number) => (z - minZ) * scale + pad + 40
-  const parts: string[] = []
-  const title = level < 0 ? d.name + ' — Campus overview' : d.name + ' — ' + floorName(level) + ' plan'
-  parts.push(`<rect width="${W}" height="${H}" fill="#FFFFFF"/>`)
-  parts.push(`<text x="${pad}" y="34" font-family="Inter,Arial,sans-serif" font-size="20" font-weight="700" fill="#181B1F">${esc(title)}</text>`)
-  parts.push(`<text x="${W - pad}" y="34" text-anchor="end" font-family="Inter,Arial,sans-serif" font-size="12" fill="#5A626A">Scale: 1 grid square = 1 m · Exported ${new Date().toLocaleDateString()}</text>`)
+  const buildings = level < 0 ? d.buildings : d.buildings.filter(b => floorAtLevel(b, level))
+  const rects: Rect[] = buildings.length && level >= 0 ? buildings : [{x: 0, z: 0, width: d.campus.width, depth: d.campus.depth}, ...buildings]
+  const x0 = Math.min(...rects.map(r => r.x - r.width / 2)) - 2, x1 = Math.max(...rects.map(r => r.x + r.width / 2)) + 2
+  const z0 = Math.min(...rects.map(r => r.z - r.depth / 2)) - 2, z1 = Math.max(...rects.map(r => r.z + r.depth / 2)) + 2
+  const w = x1 - x0, h = z1 - z0, scale = Math.min(60, Math.max(6, 2400 / Math.max(w, h))), px = 1 / scale, top = 64
+  const width = Math.round(w * scale), height = Math.round(h * scale) + top
+  const text = (x: number, y: number, size: number, value: string, weight = 400) => createElement('text', {key: value + x + y, x, y, fontSize: size * px, fontWeight: weight, textAnchor: 'middle', className: weight > 500 ? 'bp-text' : 'bp-muted'}, value)
+  const draw = (o: DesignObject, openings: DesignObject[], no?: string) => createElement(ObjectSymbol, {key: o.id, o, benchNo: no, detail: 1, holes: holesFor(o, openings)})
+  const parts: ReactElement[] = []
+  const site = d.objects.filter(o => !o.buildingId && !o.hidden).sort((a, b) => drawOrder(a) - drawOrder(b))
   if (level < 0) {
-    parts.push(`<rect x="${X(-d.campus.width / 2)}" y="${Z(-d.campus.depth / 2)}" width="${d.campus.width * scale}" height="${d.campus.depth * scale}" fill="#E4EDD9" stroke="#8D958F" stroke-width="2"/>`)
-    for (const o of d.objects.filter(o => !o.buildingId)) {
-      const a = assetOf(o.asset), fp = objectFootprint(o)
-      const fill = a.surface ? o.color ?? a.color : a.category === 'Landscape' ? '#6FA557' : a.category === 'Vehicles' ? '#E9B021' : '#9AA3A8'
-      parts.push(`<rect x="${X(fp.x - fp.width / 2)}" y="${Z(fp.z - fp.depth / 2)}" width="${fp.width * scale}" height="${fp.depth * scale}" fill="${fill}" fill-opacity="${a.surface ? .55 : .9}" stroke="#4A5359" stroke-width=".6"/>`)
-      if (a.surface && fp.width * scale > 60) parts.push(`<text x="${X(fp.x)}" y="${Z(fp.z) + 4}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="10" fill="#26352e">${esc(o.name)}</text>`)
-    }
-    for (const b of d.buildings) {
-      parts.push(`<rect x="${X(b.x - b.width / 2)}" y="${Z(b.z - b.depth / 2)}" width="${b.width * scale}" height="${b.depth * scale}" fill="#EAD9BB" stroke="#5E4129" stroke-width="2"/>`)
-      parts.push(`<text x="${X(b.x)}" y="${Z(b.z)}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" fill="#181B1F">${esc(b.name)}</text>`)
-      parts.push(`<text x="${X(b.x)}" y="${Z(b.z) + 16}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="10" fill="#5A626A">${esc(b.code)} · ${b.floors.length} floor(s) · ${d.rooms.filter(r => r.buildingId === b.id).length} rooms</text>`)
-    }
-  } else {
-    for (let gx = Math.ceil(minX); gx <= maxX; gx++) parts.push(`<line x1="${X(gx)}" y1="${Z(minZ)}" x2="${X(gx)}" y2="${Z(maxZ)}" stroke="#EEF1F3" stroke-width="1"/>`)
-    for (let gz = Math.ceil(minZ); gz <= maxZ; gz++) parts.push(`<line x1="${X(minX)}" y1="${Z(gz)}" x2="${X(maxX)}" y2="${Z(gz)}" stroke="#EEF1F3" stroke-width="1"/>`)
-    for (const b of d.buildings) {
-      const floor = floorAtLevel(b, level); if (!floor) continue
-      parts.push(`<rect x="${X(b.x - b.width / 2)}" y="${Z(b.z - b.depth / 2)}" width="${b.width * scale}" height="${b.depth * scale}" fill="#F5F1EA" stroke="#2B3036" stroke-width="${Math.max(3, b.wallThickness * scale)}"/>`)
-      parts.push(`<text x="${X(b.x - b.width / 2)}" y="${Z(b.z - b.depth / 2) - 8}" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="700" fill="#2B3036">${esc(b.name)} (${esc(b.code)})</text>`)
-      for (const r of d.rooms.filter(r => r.floorId === floor.id)) {
-        parts.push(`<rect x="${X(r.x - r.width / 2)}" y="${Z(r.z - r.depth / 2)}" width="${r.width * scale}" height="${r.depth * scale}" fill="${r.wallColor}" fill-opacity=".55" stroke="#2B3036" stroke-width="2.5"/>`)
-        const label = [roomCode(d, r), r.name, roomTypeLabel(r.type) + (roomCapacity(d, r) ? ' · ' + roomCapacity(d, r) + ' seats' : ''), r.standard ? r.standard + (r.section ? ' – ' + r.section : '') : '']
-        label.filter(Boolean).forEach((t, i) => parts.push(`<text x="${X(r.x)}" y="${Z(r.z - r.depth / 2) + 16 + i * 13}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="${i ? 10 : 12}" font-weight="${i ? 400 : 700}" fill="#181B1F">${esc(t)}</text>`))
-        parts.push(`<text x="${X(r.x)}" y="${Z(r.z + r.depth / 2) - 6}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="9" fill="#5A626A">${r.width.toFixed(1)} m × ${r.depth.toFixed(1)} m</text>`)
-      }
-      for (const o of d.objects.filter(o => o.floorId === floor.id)) {
-        const a = assetOf(o.asset)
-        if (a.category === 'Furniture' && o.y > 1.5) continue
-        const cx = X(o.x), cz = Z(o.z)
-        const fill = a.key === 'wall' ? '#2B3036' : a.category === 'Doors & Windows' ? (a.key.includes('door') ? '#8A5E3B' : '#9CCFE3') : a.key === 'stairs' ? '#CFC8BA' : '#C49A69'
-        parts.push(`<rect x="${cx - o.width * scale / 2}" y="${cz - o.depth * scale / 2}" width="${o.width * scale}" height="${o.depth * scale}" fill="${fill}" stroke="#4A3A2A" stroke-width=".6" transform="rotate(${-o.rotation} ${cx} ${cz})"/>`)
-        if (a.key === 'stairs') parts.push(`<text x="${cx}" y="${cz + 3}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="9" fill="#181B1F">UP</text>`)
-      }
-    }
-  }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join('')}</svg>`
-  return {svg, width: W, height: H}
+    parts.push(createElement('rect', {key: 'site', x: -d.campus.width / 2, y: -d.campus.depth / 2, width: d.campus.width, height: d.campus.depth, fill: '#EEF4E6', stroke: '#8D958F', strokeWidth: 0.2}), ...site.map(o => draw(o, [])))
+    buildings.forEach(b => parts.push(createElement('g', {key: b.id}, createElement('rect', {x: b.x - b.width / 2, y: b.z - b.depth / 2, width: b.width, height: b.depth, fill: '#F1E4CC', stroke: '#27313B', strokeWidth: 0.25}),
+      text(b.x, b.z, 15, b.name, 700), text(b.x, b.z + 17 * px, 11, b.code + ', ' + b.floors.length + ' floor(s), ' + d.rooms.filter(r => r.buildingId === b.id).length + ' rooms'))))
+  } else buildings.forEach(b => {
+    const floor = floorAtLevel(b, level)!, openings = openingsOnFloor(d, floor.id)
+    const L = b.x - b.width / 2, T = b.z - b.depth / 2
+    parts.push(createElement('g', {key: b.id}, createElement('rect', {className: 'bp-slab', x: L, y: T, width: b.width, height: b.depth}), createElement(BuildingShell, {d, b, floor, openings}),
+      createElement(Dimension, {px, x1: L, x2: L + b.width, z1: T - 0.7, z2: T - 0.7}), createElement(Dimension, {px, x1: L - 0.7, x2: L - 0.7, z1: T + b.depth, z2: T}), text(b.x, T - 1.3, 13, b.name + ' (' + b.code + ')', 700)))
+    const rooms = d.rooms.filter(r => r.floorId === floor.id), numbers = new Map<string, string>()
+    rooms.forEach(r => {
+      benchNumbersFor(d, r.id).forEach((n, id) => numbers.set(id, String(n)))
+      parts.push(createElement('g', {key: r.id}, createElement('rect', {x: r.x - r.width / 2, y: r.z - r.depth / 2, width: r.width, height: r.depth, fill: roomFill(r), opacity: 0.5}), createElement(RoomShell, {d, room: r, openings})))
+    })
+    d.objects.filter(o => o.floorId === floor.id && !o.hidden).sort((p, q) => drawOrder(p) - drawOrder(q)).forEach(o => parts.push(draw(o, openings, o.benchLabel || numbers.get(o.id))))
+    rooms.forEach(r => {
+      const cap = roomCapacity(d, r), lines = [roomCode(d, r), r.name, r.width.toFixed(1) + ' × ' + r.depth.toFixed(1) + ' m, ' + (r.width * r.depth).toFixed(1) + ' m²' + (cap ? ', ' + cap + ' seats' : ''), [r.standard, r.section].filter(Boolean).join(' ')].filter(Boolean)
+      const bw = Math.min(r.width - 0.3, Math.max(...lines.map(l => l.length)) * 6.4 * px), y = r.z + r.depth / 2 - (lines.length * 13 + 10) * px
+      parts.push(createElement('g', {key: 'label-' + r.id}, createElement('rect', {x: r.x - bw / 2, y, width: bw, height: (lines.length * 13 + 5) * px, rx: 0.05, fill: '#fff', opacity: 0.88}), ...lines.map((l, i) => text(r.x, y + (13 + i * 13) * px, i ? 10 : 12, l, i ? 400 : 700))))
+    })
+  })
+  const node = createElement('svg', {xmlns: 'http://www.w3.org/2000/svg', className: 'bp', width, height, viewBox: `0 0 ${width} ${height}`},
+    createElement('style', null, PLAN_CSS), createElement('rect', {width, height, fill: '#fff'}),
+    createElement('text', {x: 24, y: 34, fontSize: 20, fontWeight: 700, className: 'bp-text'}, d.name + (level < 0 ? ', campus overview' : ', ' + floorName(level) + ' plan')),
+    createElement('text', {x: 24, y: 52, fontSize: 11, className: 'bp-muted'}, 'All dimensions in metres. Drawn on ' + new Date().toLocaleDateString()),
+    createElement('g', {transform: `translate(${-x0 * scale} ${top - z0 * scale}) scale(${scale})`}, parts))
+  return {svg: toSvg(node), width, height}
 }
 
 export function download(name: string, blob: Blob) {

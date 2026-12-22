@@ -2,7 +2,7 @@ import {useMemo, useState} from 'react'
 import {Canvas} from '@react-three/fiber'
 import {OrbitControls} from '@react-three/drei'
 import {Matrix4} from 'three'
-import {Armchair, Boxes, Building2, Bus, DoorOpen, Flower2, Footprints, LayoutGrid, Search, Shapes, Sparkles, SquareDashed, TreePine} from 'lucide-react'
+import {Armchair, Boxes, Building2, Bus, DoorOpen, Flower2, Footprints, LayoutGrid, Search, Shapes, Sparkles, SquareDashed, TreePine, X} from 'lucide-react'
 import {CATEGORIES, assetOf, searchAssets, type AssetDef, type Category} from '../assets'
 import {useDesign} from '../store'
 import {geometryOf, material, partMatrix} from '../scene/materials'
@@ -36,21 +36,20 @@ export function AssetPreview({assetKey}: {assetKey: string}) {
   </div>
 }
 
-export default function AssetLibrary() {
+export default function AssetLibrary({onClose}: {onClose: () => void}) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<Category | 'All'>('All')
   const [hover, setHover] = useState('bench2')
   const placing = useDesign(s => s.placing)
   const set = useDesign(s => s.set)
-  const notify = useDesign(s => s.notify)
   const list = useMemo(() => searchAssets(query, category), [query, category])
   const grouped = useMemo(() => CATEGORIES.map(c => [c, list.filter(a => a.category === c)] as const).filter(([, l]) => l.length), [list])
   const pick = (a: AssetDef) => {
-    set({tool: 'place', placing: a.key, selection: []})
-    notify('Click on the plan to place ' + a.label + '. Hold Shift to place several. Esc cancels.')
+    const st = useDesign.getState()
+    set({tool: 'place', placing: a.key, selection: [], level: a.special === 'building' || a.category === 'Campus' || a.category === 'Vehicles' || a.category === 'Landscape' ? st.level : Math.max(0, st.level)})
   }
   return <aside className="sd-library" aria-label="Asset library">
-    <div className="sd-panel-head"><h3><Sparkles size={15}/> Asset library</h3></div>
+    <div className="sd-panel-head"><h3><Sparkles size={15}/> All objects</h3><button type="button" className="sd-link" onClick={onClose} aria-label="Close"><X size={14}/></button></div>
     <label className="sd-search"><Search size={14}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search assets"/></label>
     <div className="sd-chips" role="tablist">
       {(['All', ...CATEGORIES] as const).map(c => <button key={c} type="button" role="tab" aria-selected={category === c} className={category === c ? 'is-active' : ''} onClick={() => setCategory(c)}>{c}</button>)}

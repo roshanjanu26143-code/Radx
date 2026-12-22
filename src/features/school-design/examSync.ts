@@ -1,6 +1,7 @@
 import {supabase} from '../../lib/supabase'
 import {isSeatingBench} from './assets'
 import {floorCode, floorName, levelOf, roomCode, roomTypeCanHostExams, rotateXZ, seatOffsets} from './geometry'
+import {footprintInside, footprintsOverlap, roomDoor} from './openings'
 import type {DesignObject, Room, SchoolDesign, Side} from './types'
 
 /**
@@ -9,7 +10,7 @@ import type {DesignObject, Room, SchoolDesign, Side} from './types'
  * xm / zm / rotation / width / depth / seats are metres from the room centre.
  * benchNumber is stable: a bench keeps its number when it is moved, and new benches get the next free number.
  */
-export interface BenchLayoutSeat { seat: number; label: string; xm: number; zm: number; available: boolean }
+export interface BenchLayoutSeat { seat: number; label: string; xm: number; zm: number; available: boolean; reserved?: boolean }
 export interface BenchLayoutEntry {
   benchNumber: number; label: string; capacity: number; available: boolean; row: number; column: number; x: number; y: number
   xm: number; zm: number; rotation: number; width: number; depth: number; asset: string; objectId: string; seats: BenchLayoutSeat[]
@@ -19,11 +20,20 @@ export interface BenchLayoutEntry {
 export interface ExamRoomMeta {
   source: 'school-design'; buildingName: string; buildingCode: string; floorLevel: number; floorName: string; floorCode: string
   roomNumber: string; roomName: string; roomType: string; widthM: number; depthM: number
-  front: Side; doorSide: Side; doorOffset: number; benches: number; seats: number; unavailableSeats: number
+  front: Side; doorSide?: Side; doorOffset?: number; benches: number; seats: number; unavailableSeats: number
 }
 
 export const roomBenchesOf = (d: SchoolDesign, roomId: string) =>
   d.objects.filter(o => o.roomId === roomId && isSeatingBench(o.asset)).sort((a, b) => a.z - b.z || a.x - b.x)
+
+/** Benches that cannot be trusted for seating: on top of another bench (the lower number wins) or through a wall. */
+export function misplacedBenches(d: SchoolDesign, room: Room): Set<string> {
+  const numbers = benchNumbersFor(d, room.id)
+  const benches = roomBenchesOf(d, room.id).sort((a, b) => numbers.get(a.id)! - numbers.get(b.id)!)
+  const bad = new Set<string>()
+  benches.forEach((b, i) => { if (!footprintInside(b, room) || benches.slice(0, i).some(a => !bad.has(a.id) && footprintsOverlap(a, b))) bad.add(b.id) })
+  return bad
+}
 
 /** Stable bench numbers for a room: existing numbers are kept (first one wins on duplicates), new benches get the next free number. */
 export function benchNumbersFor(d: SchoolDesign, roomId: string): Map<string, number> {
@@ -36,9 +46,11 @@ export function benchNumbersFor(d: SchoolDesign, roomId: string): Map<string, nu
   return out
 }
 
+export const isTeachingBoard = (key: string) => key === 'blackboard' || key === 'whiteboard' || key === 'smartboard'
+
 /** Side of the room the students face: the wall nearest a board in the room, otherwise north. */
 export function roomFront(d: SchoolDesign, room: Room): Side {
-  const board = d.objects.find(o => o.roomId === room.id && /board/.test(o.asset) && o.asset !== 'notice_board')
+  const board = d.objects.find(o => o.roomId === room.id && isTeachingBoard(o.asset))
   if (!board) return 'north'
   const gaps: [Side, number][] = [['north', board.z - (room.z - room.depth / 2)], ['south', room.z + room.depth / 2 - board.z], ['west', board.x - (room.x - room.width / 2)], ['east', room.x + room.width / 2 - board.x]]
   return gaps.sort((a, b) => a[1] - b[1])[0][0]
@@ -56,10 +68,10 @@ export function benchLayout(d: SchoolDesign, room: Room): BenchLayoutEntry[] {
     const column = benches.filter(o => Math.abs(o.z - b.z) < 0.4 && o.x < b.x).length
     const capacity = benchCapacity(b)
     const benchNumber = numbers.get(b.id)!
-    const off = new Set(b.unavailableSeats ?? [])
+    const off = new Set(b.unavailableSeats ?? []), held = new Set(b.reservedSeats ?? [])
     const seats = seatOffsets({...b, seats: capacity}).map((o, s) => {
       const p = rotateXZ(o, 0.25, b.rotation)
-      return {seat: s + 1, label: String(s + 1), xm: round(b.x - room.x + p.x), zm: round(b.z - room.z + p.z), available: !b.unavailable && !off.has(s + 1)}
+      return {seat: s + 1, label: String(s + 1), xm: round(b.x - room.x + p.x), zm: round(b.z - room.z + p.z), available: !b.unavailable && !off.has(s + 1), ...(held.has(s + 1) && !b.unavailable && !off.has(s + 1) ? {reserved: true} : {})}
     })
     return {
       benchNumber, label: (b.benchLabel ?? '').trim() || String(benchNumber), capacity, available: !b.unavailable && seats.some(s => s.available),
@@ -70,9 +82,10 @@ export function benchLayout(d: SchoolDesign, room: Room): BenchLayoutEntry[] {
   }).sort((a, b) => a.benchNumber - b.benchNumber)
 }
 const round = (v: number) => Math.round(v * 100) / 100
-export const benchCapacity = (b: DesignObject) => b.asset === 'desk_single' || b.asset === 'exam_chair_desk' ? 1 : b.asset === 'bench3' ? 3 : Math.min(3, Math.max(1, b.seats ?? 2))
-/** Seats on a bench that can be used for exams. */
-export const benchAvailableSeats = (b: DesignObject) => b.unavailable ? 0 : Array.from({length: benchCapacity(b)}, (_, i) => i + 1).filter(n => !(b.unavailableSeats ?? []).includes(n)).length
+export const MAX_BENCH_SEATS = 6
+export const benchCapacity = (b: DesignObject) => b.asset === 'desk_single' || b.asset === 'exam_chair_desk' ? 1 : Math.min(MAX_BENCH_SEATS, Math.max(1, Math.floor(b.seats ?? (b.asset === 'bench3' ? 3 : 2))))
+/** Seats on a bench that automatic seating can use (not unavailable, not reserved). */
+export const benchAvailableSeats = (b: DesignObject) => b.unavailable ? 0 : Array.from({length: benchCapacity(b)}, (_, i) => i + 1).filter(n => !(b.unavailableSeats ?? []).includes(n) && !(b.reservedSeats ?? []).includes(n)).length
 
 /** Exam seats in a room: the sum of available seats on its available benches (manual capacity only when no benches exist). */
 export function roomCapacity(d: SchoolDesign, room: Room): number {
@@ -85,11 +98,12 @@ export function roomMeta(d: SchoolDesign, room: Room, layout: BenchLayoutEntry[]
   const b = d.buildings.find(v => v.id === room.buildingId)
   const level = levelOf(d, room)
   const floor = b?.floors.find(f => f.id === room.floorId)
+  const door = roomDoor(d, room)
   return {
     source: 'school-design', buildingName: b?.name ?? '', buildingCode: b?.code ?? '', floorLevel: level, floorName: floor?.name || floorName(level), floorCode: floorCode(level),
     roomNumber: room.number, roomName: room.name, roomType: room.type, widthM: round(room.width), depthM: round(room.depth),
-    front: roomFront(d, room), doorSide: room.doorSide, doorOffset: room.doorOffset,
-    benches: layout.length, seats: layout.reduce((s, x) => s + x.seats.filter(v => v.available).length, 0),
+    front: roomFront(d, room), ...(door ? {doorSide: door.side, doorOffset: round(door.offset)} : {}),
+    benches: layout.length, seats: layout.reduce((s, x) => s + x.seats.filter(v => v.available && !v.reserved).length, 0),
     unavailableSeats: layout.reduce((s, x) => s + x.seats.filter(v => !v.available).length, 0),
   }
 }
@@ -123,10 +137,10 @@ export async function syncExamRooms(schoolId: string, d: SchoolDesign): Promise<
       continue
     }
     const layout = benchLayout(d, room)
-    const seats = layout.reduce((s, b) => s + b.seats.filter(x => x.available).length, 0)
+    const seats = layout.reduce((s, b) => s + b.seats.filter(x => x.available && !x.reserved).length, 0)
     const capacity = layout.length ? seats : room.manualCapacity || 0
     if (capacity <= 0) {
-      report.skipped.push(code + (layout.length ? ' (every bench is marked unavailable)' : ' (no benches or capacity)'))
+      report.skipped.push(code + (layout.length ? ' (no usable seats)' : ' (no benches or capacity)'))
       if (linkedId) await supabase.from('school_exam_rooms').update({is_active: false, updated_at: new Date().toISOString()}).eq('school_id', schoolId).eq('id', linkedId)
       continue
     }
@@ -136,7 +150,7 @@ export async function syncExamRooms(schoolId: string, d: SchoolDesign): Promise<
       layout_x: Math.round(room.x), layout_y: Math.round(room.z), layout_width: Math.max(1, Math.round(room.width)), layout_height: Math.max(1, Math.round(room.depth)),
       room_width_ft: Math.round(room.width / 0.3048 * 10) / 10, room_length_ft: Math.round(room.depth / 0.3048 * 10) / 10,
       bench_layout: layout, wing_side: b?.wing ?? 'North Side', floor_number: Math.min(30, levelOf(d, room)), side_order: index + 1,
-      seats_per_bench: layout.some(x => x.capacity === 3) ? 3 : 2, bench_mode: 'manual',
+      seats_per_bench: layout.some(x => x.capacity >= 3) ? 3 : 2, bench_mode: 'manual',
       allotted_standard: room.standard || null, allotted_section: room.section || null, updated_at: new Date().toISOString(),
       design_meta: roomMeta(d, room, layout) as unknown as Record<string, unknown>,
     }
@@ -173,42 +187,71 @@ async function writeRoom(schoolId: string, payload: Record<string, unknown>, tar
   return res
 }
 
-// ---------- Exam allocations (read-only) ----------
+// ---------- Student, exam and duty records (read from the school's own tables) ----------
 
 export interface ExamSchedule { id: string; academic_year: string; exam_name: string; standard_name: string; section_name: string; subject_name: string; exam_date: string; start_time: string | null; end_time: string | null }
 export interface SeatAssignment { exam_schedule_id: string; student_person_id: string; room_id: string; bench_number: number; seat_number: number; exam_date: string; start_time: string | null; end_time: string | null }
-export interface StudentInfo { person_id: string; full_name: string; roll: string; standard: string; section: string }
-export interface ExamData { schedules: ExamSchedule[]; seats: SeatAssignment[]; students: Map<string, StudentInfo>; examRooms: Map<string, {id: string; room_name: string; capacity: number; bench_layout: BenchLayoutEntry[]}> }
+export interface StudentInfo { person_id: string; full_name: string; roll: string; standard: string; section: string; admission?: string }
+export interface DutyRow {
+  room_id: string; exam_date: string; start_time: string; end_time: string; exam_name: string
+  invigilator_person_id: string | null; standard_coordinator_person_id: string | null; exam_supervisor_person_id: string | null; rounds_staff_person_id: string | null; cleaner_person_id: string | null
+}
+export interface Publication { academic_year: string; exam_name: string; revision: number; status: 'published' | 'revising' | 'superseded'; published_at: string; rooms: unknown[]; seats: Record<string, unknown>[] }
+export interface ExamData {
+  schedules: ExamSchedule[]; seats: SeatAssignment[]; students: Map<string, StudentInfo>
+  duties?: DutyRow[]; teachers?: {person_id: string; full_name: string}[]
+  /** newest first; null when the publishing tables are missing */
+  publications?: Publication[] | null
+}
 
-export async function loadExamData(schoolId: string): Promise<ExamData> {
-  const [s, a, p, r] = await Promise.all([
-    supabase.from('school_exam_schedules').select('id,academic_year,exam_name,standard_name,section_name,subject_name,exam_date,start_time,end_time').eq('school_id', schoolId).order('exam_date'),
-    supabase.from('school_exam_seat_assignments').select('exam_schedule_id,student_person_id,room_id,bench_number,seat_number,exam_date,start_time,end_time').eq('school_id', schoolId),
-    supabase.from('school_people').select('person_id,full_name,details').eq('school_id', schoolId).eq('record_type', 'Student'),
-    supabase.from('school_exam_rooms').select('id,room_name,capacity,bench_layout').eq('school_id', schoolId),
-  ])
-  const failed = [s, a, p, r].find(x => x.error)
-  if (failed?.error) throw new Error(failed.error.message)
-  const students = new Map<string, StudentInfo>()
-  for (const row of (p.data ?? []) as {person_id: string; full_name: string; details: Record<string, string> | null}[]) {
-    const det = row.details ?? {}
-    students.set(row.person_id, {person_id: row.person_id, full_name: row.full_name, roll: String(det.roll_number || det.admission_number || row.person_id),
-      standard: String(det.joining_standard || det.standard || ''), section: String(det.section || '')})
-  }
-  return {
-    schedules: (s.data ?? []) as ExamSchedule[], seats: (a.data ?? []) as SeatAssignment[], students,
-    examRooms: new Map(((r.data ?? []) as {id: string; room_name: string; capacity: number; bench_layout: BenchLayoutEntry[]}[]).map(x => [x.id, x])),
+/** Reads every row of a query, 1000 at a time (the API returns at most 1000 rows per request). */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{data: unknown[] | null; error: {message: string} | null}>): Promise<T[]> {
+  const out: T[] = [], size = 1000
+  for (let from = 0; ; from += size) {
+    const {data, error} = await page(from, from + size - 1)
+    if (error) throw new Error(error.message)
+    out.push(...(data ?? []) as T[])
+    if (!data || data.length < size) return out
   }
 }
 
-/** Student counts per standard + section, used by the room information panel. */
-export async function loadSectionStrengths(schoolId: string): Promise<Map<string, number>> {
-  const {data} = await supabase.from('school_people').select('details').eq('school_id', schoolId).eq('record_type', 'Student')
-  const map = new Map<string, number>()
-  for (const row of (data ?? []) as {details: Record<string, string> | null}[]) {
-    const d = row.details ?? {}
-    const key = String(d.joining_standard || d.standard || '') + '|' + String(d.section || '')
-    map.set(key, (map.get(key) ?? 0) + 1)
+export async function loadStudents(schoolId: string): Promise<StudentInfo[]> {
+  const rows = await allRows<{person_id: string; full_name: string; details: Record<string, string> | null}>((a, b) =>
+    supabase.from('school_people').select('person_id,full_name,details').eq('school_id', schoolId).eq('record_type', 'Student').order('person_id').range(a, b))
+  return rows.map(row => {
+    const det = row.details ?? {}
+    return {person_id: row.person_id, full_name: row.full_name, roll: String(det.roll_number || det.admission_number || row.person_id), admission: String(det.admission_number || row.person_id),
+      standard: String(det.joining_standard || det.standard || ''), section: String(det.section || '')}
+  })
+}
+
+export async function loadExamData(schoolId: string): Promise<ExamData> {
+  const [s, seats, students, duties, teachers, pubs] = await Promise.all([
+    supabase.from('school_exam_schedules').select('id,academic_year,exam_name,standard_name,section_name,subject_name,exam_date,start_time,end_time').eq('school_id', schoolId).order('exam_date'),
+    allRows<SeatAssignment>((a, b) => supabase.from('school_exam_seat_assignments').select('exam_schedule_id,student_person_id,room_id,bench_number,seat_number,exam_date,start_time,end_time').eq('school_id', schoolId).order('id').range(a, b)),
+    loadStudents(schoolId),
+    supabase.from('school_exam_room_duties').select('room_id,exam_date,start_time,end_time,exam_name,invigilator_person_id,standard_coordinator_person_id,exam_supervisor_person_id,rounds_staff_person_id,cleaner_person_id').eq('school_id', schoolId),
+    supabase.from('school_people').select('person_id,full_name').eq('school_id', schoolId).eq('record_type', 'Teacher').order('full_name'),
+    supabase.from('school_exam_seat_publications').select('academic_year,exam_name,revision,status,published_at,rooms,seats').eq('school_id', schoolId).order('revision', {ascending: false}),
+  ])
+  const failed = [s, duties, teachers].find(x => x.error)
+  if (failed?.error) throw new Error(failed.error.message)
+  return {
+    schedules: (s.data ?? []) as ExamSchedule[], seats, students: new Map(students.map(x => [x.person_id, x])),
+    duties: (duties.data ?? []) as DutyRow[], teachers: (teachers.data ?? []) as {person_id: string; full_name: string}[],
+    publications: pubs.error ? null : (pubs.data ?? []) as Publication[],
   }
+}
+
+/** School name and logo for report headings. */
+export async function loadSchoolHeading(schoolId: string): Promise<{name: string; logo: string}> {
+  const {data} = await supabase.from('school_tenants').select('school_name,school_logo_url,school_logo_path').eq('school_id', schoolId).maybeSingle()
+  const row = data as {school_name?: string; school_logo_url?: string | null; school_logo_path?: string | null} | null
+  return {name: row?.school_name ?? '', logo: row?.school_logo_path ? supabase.storage.from('school-branding').getPublicUrl(row.school_logo_path).data.publicUrl : row?.school_logo_url ?? ''}
+}
+
+export const strengthsOf = (students: StudentInfo[]) => {
+  const map = new Map<string, number>()
+  students.forEach(s => { const k = s.standard + '|' + s.section; map.set(k, (map.get(k) ?? 0) + 1) })
   return map
 }

@@ -2,14 +2,14 @@ import {memo, useMemo} from 'react'
 import type {ThreeEvent} from '@react-three/fiber'
 import {roomCapacity} from '../examSync'
 import {buildingHeight, roomCode, sortedFloors, wallPoint} from '../geometry'
+import {SIDES, facadeHoles, openingsOnFloor, roomSideHoles, roomWall, wallObjectHoles, type Hole} from '../openings'
 import {useDesign} from '../store'
 import {repeated} from '../textures'
-import type {Building, Floor, Room, SchoolDesign, Side} from '../types'
+import type {Building, DesignObject, Floor, Room, SchoolDesign, Side} from '../types'
 import {material} from './materials'
 import {pressEntity, requestMenu} from './drag'
 import {usePublishLabels, type Label} from './Labels'
 
-export interface Hole { u0: number; u1: number; v0: number; v1: number; kind: 'door' | 'window' | 'entrance' }
 export interface Solid { u0: number; u1: number; v0: number; v1: number }
 
 /** Splits a wall of length x height into solid rectangles around rectangular openings. */
@@ -73,7 +73,8 @@ function Wall({rect, side, height, thickness, inset, elevation, holes, color, te
         <mesh position={[mid, (h.v0 + v1) / 2, 0]}><boxGeometry args={[0.04, v1 - h.v0, 0.06]}/><primitive object={material('#F2F1EA')} attach="material"/></mesh>
       </group>
       if (h.kind === 'door') return <group key={'h' + i}>
-        <mesh position={[h.u0 + 0.04, v1 / 2, (side === 'north' || side === 'west' ? 1 : 1) * 0.32]} rotation={[0, -1.1, 0]} castShadow>
+        {/* leaf standing open into the room, hinged at the left jamb */}
+        <mesh position={[h.u0 + 0.03 + w * 0.12, v1 / 2, (side === 'north' || side === 'east' ? 1 : -1) * w * 0.44]} rotation={[0, side === 'north' || side === 'east' ? 0.27 : -0.27, 0]} castShadow>
           <boxGeometry args={[0.04, v1 - 0.02, w * 0.92]}/><primitive object={material('#8A5E3B', 'wood')} attach="material"/>
         </mesh>
         <mesh position={[mid, v1 + 0.03, 0]}><boxGeometry args={[w + 0.1, 0.06, thickness + 0.04]}/><primitive object={material('#5E4129', 'wood')} attach="material"/></mesh>
@@ -83,46 +84,13 @@ function Wall({rect, side, height, thickness, inset, elevation, holes, color, te
   </group>
 }
 
-const SIDES: Side[] = ['north', 'south', 'east', 'west']
-
-function exteriorHoles(b: Building, side: Side, floor: Floor, length: number): Hole[] {
-  const holes: Hole[] = []
-  if (floor.level === 0 && side === b.entranceSide) {
-    const c = b.entranceOffset * length
-    holes.push({u0: c - 1.4, u1: c + 1.4, v0: 0, v1: 2.6, kind: 'entrance'})
-  }
-  const bays = Math.floor(length / 3.2)
-  for (let i = 0; i < bays; i++) {
-    const c = (i + 0.5) * length / bays
-    if (holes.some(h => h.kind === 'entrance' && c > h.u0 - 1 && c < h.u1 + 1)) continue
-    holes.push({u0: c - 0.8, u1: c + 0.8, v0: 0.9, v1: Math.min(floor.height - 0.6, 2.2), kind: 'window'})
-  }
-  return holes
-}
-
-function roomHoles(room: Room, side: Side, length: number): Hole[] {
-  const holes: Hole[] = []
-  if (side === room.doorSide) { const c = Math.min(length - 0.6, Math.max(0.6, room.doorOffset * length)); holes.push({u0: c - 0.5, u1: c + 0.5, v0: 0, v1: 2.1, kind: 'door'}) }
-  if (side === room.windowSide) {
-    const n = Math.max(1, Math.floor(length / 2.6))
-    for (let i = 0; i < n; i++) {
-      const c = (i + 0.5) * length / n
-      if (holes.some(h => Math.abs(c - (h.u0 + h.u1) / 2) < 1.4)) continue
-      holes.push({u0: c - 0.7, u1: c + 0.7, v0: 0.9, v1: 2.1, kind: 'window'})
-    }
-  }
-  return holes
-}
-
 interface FloorViewProps { b: Building; floor: Floor; elevation: number; mode: 'full' | 'ghost' | 'edit'; cutaway: number | null; rooms: Room[]; design: SchoolDesign; showLabels: boolean; selectedRoomIds: Set<string>; onRoom: (r: Room, e: ThreeEvent<MouseEvent>) => void; onRoomMenu: (r: Room, e: ThreeEvent<MouseEvent>) => void; onBuilding: (e: ThreeEvent<MouseEvent>) => void; onBuildingMenu: (e: ThreeEvent<MouseEvent>) => void; selected: boolean; showRooms: boolean }
 
 const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, rooms, design, showLabels, selectedRoomIds, onRoom, onRoomMenu, onBuilding, onBuildingMenu, selected, showRooms}: FloorViewProps) {
   const ghost = mode === 'ghost'
   const wallH = cutaway ?? floor.height
-  const exterior = useMemo(() => SIDES.map(side => {
-    const {length} = sideFrame(b, side)
-    return {side, holes: exteriorHoles(b, side, floor, length)}
-  }), [b, floor])
+  const openings = useMemo(() => openingsOnFloor(design, floor.id), [design, floor.id])
+  const exterior = useMemo(() => SIDES.map(side => ({side, holes: facadeHoles(b, side, floor, openings)})), [b, floor, openings])
   const slabMap = ghost ? undefined : repeated('concrete', b.width, b.depth, 3)
   return <group>
     <mesh position={[b.x, elevation - 0.1, b.z]} receiveShadow={!ghost} castShadow={!ghost} onPointerDown={ghost ? undefined : onBuilding} onContextMenu={ghost ? undefined : onBuildingMenu} raycast={ghost ? () => null : undefined}>
@@ -133,13 +101,13 @@ const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, r
       color={ghost ? b.color : selected ? '#F3C784' : b.color} texture="brick" opacity={ghost ? 0.12 : 1} onClick={ghost ? undefined : onBuilding} onMenu={ghost ? undefined : onBuildingMenu}/>)}
     {showRooms && !ghost && rooms.map(r => {
       const sel = selectedRoomIds.has(r.id)
-      const roomWall = Math.min(wallH, floor.height - 0.25)
+      const roomH = Math.min(wallH, floor.height - 0.25), t = roomWall(r)
       return <group key={r.id}>
         <mesh position={[r.x, elevation + 0.012, r.z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onPointerDown={e => onRoom(r, e)} onContextMenu={e => onRoomMenu(r, e)}>
           <planeGeometry args={[r.width - 0.02, r.depth - 0.02]}/>
           <meshStandardMaterial map={repeated(r.floorMaterial === 'wood' ? 'wood' : r.floorMaterial === 'concrete' ? 'concrete' : 'tiles', r.width, r.depth, r.floorMaterial === 'wood' ? 2 : 1.2)} color={sel ? '#FCD9A0' : '#ffffff'} roughness={0.75}/>
         </mesh>
-        {SIDES.map(side => { const {length} = sideFrame(r, side); return <Wall key={side} rect={r} side={side} height={roomWall} thickness={0.14} inset={0.07} elevation={elevation} holes={roomHoles(r, side, length)} color={sel ? '#F7C77E' : r.wallColor} onClick={e => onRoom(r, e)} onMenu={e => onRoomMenu(r, e)}/> })}
+        {SIDES.map(side => <Wall key={side} rect={r} side={side} height={roomH} thickness={t} inset={t / 2} elevation={elevation} holes={roomSideHoles(r, side, openings)} color={sel ? '#F7C77E' : r.wallColor} onClick={e => onRoom(r, e)} onMenu={e => onRoomMenu(r, e)}/>)}
       </group>
     })}
     {mode === 'full' && floor.level === 0 && (() => {
@@ -166,6 +134,20 @@ function Roof({b, elevation, onClick, onMenu, selected}: {b: Building; elevation
   </group>
 }
 
+/** Free-standing walls, with their door and window openings cut out. */
+export function WallObjects({items, cut, onPick, onMenu}: {items: {o: DesignObject; elevation: number}[]; cut: number | null; onPick: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; onMenu: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void}) {
+  const design = useDesign(s => s.design)
+  return <>{items.map(({o, elevation}) => {
+    const h = Math.min(o.height, cut ?? Infinity)
+    const holes = wallObjectHoles(o, o.floorId ? openingsOnFloor(design, o.floorId) : [])
+    return <group key={o.id} position={[o.x, elevation + o.y, o.z]} rotation={[0, o.rotation * Math.PI / 180, 0]} onPointerDown={e => onPick(o, e)} onContextMenu={e => { e.stopPropagation(); e.nativeEvent.preventDefault(); onMenu(o, e) }}>
+      {wallSolids(o.width, h, holes).map((s, i) => <mesh key={i} position={[(s.u0 + s.u1) / 2 - o.width / 2, (s.v0 + s.v1) / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[s.u1 - s.u0, s.v1 - s.v0, o.depth]}/><meshStandardMaterial color={o.color ?? '#EFE7D8'} map={o.texture ? repeated(o.texture, o.width, o.height, 2) : undefined} roughness={0.88}/>
+      </mesh>)}
+    </group>
+  })}</>
+}
+
 /**
  * Draws every building for the active level:
  * level -1 = whole campus with roofs; level n = that floor editable, others ghosted or hidden.
@@ -182,13 +164,14 @@ export function BuildingLayer() {
   const tool = useDesign(s => s.tool)
   const setState = useDesign(s => s.set)
   const mode = useDesign(s => s.mode)
+  const inspect = useDesign(s => s.inspect)
   const selectedRoomIds = useMemo(() => new Set(selection.filter(s => s.kind === 'room').map(s => s.id)), [selection])
   const selectedBuildings = useMemo(() => new Set(selection.filter(s => s.kind === 'building').map(s => s.id)), [selection])
   const pickable = tool === 'select'
   const labelList = useMemo<Label[]>(() => {
     if (!labels) return []
-    if (level < 0) return mode === 'seating' ? [] : design.buildings.map(b => ({id: 'b-' + b.id, kind: 'building' as const, x: b.x, y: buildingHeight(b) + 1.2, z: b.z, title: b.name, sub: b.code + ' · ' + b.floors.length + ' floor' + (b.floors.length > 1 ? 's' : '')}))
-    if (mode === 'seating') return []
+    if (level < 0) return mode !== 'design' ? [] : design.buildings.map(b => ({id: 'b-' + b.id, kind: 'building' as const, x: b.x, y: buildingHeight(b) + 1.2, z: b.z, title: b.name, sub: b.code + ' · ' + b.floors.length + ' floor' + (b.floors.length > 1 ? 's' : '')}))
+    if (mode !== 'design' || inspect) return []
     const out: Label[] = []
     for (const b of design.buildings) {
       const f = b.floors.find(x => x.level === level); if (!f) continue
@@ -201,7 +184,7 @@ export function BuildingLayer() {
       }
     }
     return out
-  }, [design, level, labels, mode, selectedRoomIds])
+  }, [design, level, labels, mode, inspect, selectedRoomIds])
   usePublishLabels('buildings', labelList)
   return <group>{design.buildings.map(b => {
     const floors = sortedFloors(b)
@@ -221,13 +204,13 @@ export function BuildingLayer() {
       else if (f.level < level) fmode = ghostOn ? 'ghost' : 'hidden'
       else fmode = 'hidden'
       if (fmode === 'hidden') return null
-      const showRooms = fmode === 'edit' || mode === 'seating'
-      const cut = fmode === 'edit' && cutawayOn && view === '3d' ? 1.3 : fmode === 'edit' && view === '2d' ? 1.3 : null
+      const showRooms = fmode === 'edit' || mode !== 'design'
+      const cut = inspect ? null : fmode === 'edit' && cutawayOn && view === '3d' ? 1.3 : fmode === 'edit' && view === '2d' ? 1.3 : null
       return <FloorView key={f.id} b={b} floor={f} elevation={elevation} mode={fmode === 'edit' ? 'edit' : fmode} cutaway={cut} design={design}
         rooms={design.rooms.filter(r => r.floorId === f.id)} showLabels={labels && fmode === 'edit'} selectedRoomIds={selectedRoomIds}
         onRoom={onRoom} onRoomMenu={onRoomMenu} onBuilding={onBuilding} onBuildingMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)} showRooms={showRooms}/>
     })
-    const showRoof = level < 0 && mode !== 'seating'
+    const showRoof = level < 0 && mode === 'design'
     return <group key={b.id}>
       {parts}
       {showRoof && <Roof b={b} elevation={buildingHeight(b)} onClick={onBuilding} onMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)}/>}

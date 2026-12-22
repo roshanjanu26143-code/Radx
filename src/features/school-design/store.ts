@@ -1,11 +1,12 @@
 import {create} from 'zustand'
 import {newDesign} from './defaults'
-import type {DesignObject, GizmoMode, SchoolDesign, Selection, Tool, ViewPreset} from './types'
+import type {DesignObject, GizmoMode, RoomType, SchoolDesign, Selection, Tool, ViewPreset} from './types'
 
 const HISTORY_LIMIT = 80
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'local' | 'error'
-export type AppMode = 'design' | 'seating'
+/** design = floor plan editor, rooms = dashboard, class = classroom allotment, seating = exam seating */
+export type AppMode = 'design' | 'rooms' | 'class' | 'seating'
 
 /** Live feedback while dragging: guide lines, measurement labels and collisions (world metres). */
 export interface DragInfo {
@@ -57,6 +58,14 @@ interface DesignState {
   /** rotation snapping step in degrees (0 = free) */
   rotSnap: number
   confirm: ConfirmState | null
+  /** thickness of walls drawn with the wall tool (metres) */
+  wallThickness: number
+  /** kind of room the room tool draws */
+  roomType: RoomType
+  /** dimension text and lines on the 2D plan */
+  dimensions: boolean
+  /** room being inspected in first person (3D) */
+  inspect: string | null
 
   load: (design: SchoolDesign) => void
   /** apply a change and record it for undo */
@@ -104,6 +113,10 @@ export const useDesign = create<DesignState>((set, get) => ({
   collisions: true,
   rotSnap: 15,
   confirm: null,
+  wallThickness: 0.2,
+  roomType: 'classroom',
+  dimensions: true,
+  inspect: null,
 
   load: design => set({design, past: [], future: [], selection: [], revision: 0}),
   change: (fn, opts) => {

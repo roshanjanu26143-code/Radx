@@ -5,13 +5,14 @@ import {isSeatingBench} from '../assets'
 import {floorElevation, snapTo} from '../geometry'
 import {useDesign, type DragInfo} from '../store'
 import type {Selection} from '../types'
-import {setHandleHover} from './drag'
+import {resizeRoom} from '../openings'
+import {setHandleHover, type PressEvent} from './drag'
 import {getCamera, groundFromScreen, rayFromScreen, setCanvasCursor} from './Interaction'
 import {usePublishLabels, type Label} from './Labels'
 
-interface Box { kind: Selection['kind']; id: string; x: number; z: number; w: number; d: number; h: number; rot: number; base: number; min: number }
+export interface Box { kind: Selection['kind']; id: string; x: number; z: number; w: number; d: number; h: number; rot: number; base: number; min: number }
 
-function selectedBox(): Box | null {
+export function selectedBox(): Box | null {
   const st = useDesign.getState(), d = st.design
   if (st.selection.length !== 1) return null
   const s = st.selection[0]
@@ -29,7 +30,7 @@ const CURSORS: Record<string, string> = {'1,0': 'ew-resize', '-1,0': 'ew-resize'
 const sizeText = (b: Box, w: number, d: number, h: number) => w.toFixed(2) + ' m × ' + d.toFixed(2) + ' m' + (b.kind === 'object' ? ' × ' + h.toFixed(2) + ' m' : '')
 
 /** Drag one handle: the opposite edge stays put, Shift keeps proportions. */
-function startResize(e: ThreeEvent<PointerEvent>, sx: number, sz: number, top: boolean) {
+export function startResize(e: PressEvent, sx: number, sz: number, top: boolean) {
   if (e.nativeEvent.button !== 0) return
   e.stopPropagation()
   const b0 = selectedBox(); if (!b0) return
@@ -66,7 +67,7 @@ function startResize(e: ThreeEvent<PointerEvent>, sx: number, sz: number, top: b
     }
     cur.change(dd => {
       if (b0.kind === 'building') { const b = dd.buildings.find(x => x.id === b0.id); if (b) { b.width = w; b.depth = d; b.x = cx; b.z = cz } }
-      else if (b0.kind === 'room') { const r = dd.rooms.find(x => x.id === b0.id); if (r) { r.width = w; r.depth = d; r.x = cx; r.z = cz; if (r.templateId) r.customized = true } }
+      else if (b0.kind === 'room') { const r = dd.rooms.find(x => x.id === b0.id); if (r) resizeRoom(dd, r, {x: cx, z: cz, width: w, depth: d}) }
       else { const o = dd.objects.find(x => x.id === b0.id); if (o) { o.width = w; o.depth = d; o.height = h; o.x = cx; o.z = cz } }
     }, {history: false})
     const info: DragInfo = {y: b0.base, guides: [], labels: [{x: cx, z: cz, text: sizeText(b0, w, d, h) + (ev.shiftKey ? ' · proportional' : '')}]}
@@ -83,7 +84,7 @@ function startResize(e: ThreeEvent<PointerEvent>, sx: number, sz: number, top: b
 }
 
 /** Drag the rotation knob: the object turns to face the cursor, snapped unless Shift is held. */
-function startRotate(e: ThreeEvent<PointerEvent>) {
+export function startRotate(e: PressEvent) {
   if (e.nativeEvent.button !== 0) return
   e.stopPropagation()
   const b0 = selectedBox(); if (!b0 || b0.kind !== 'object') return

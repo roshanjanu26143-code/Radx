@@ -1,4 +1,3 @@
-import type {ThreeEvent} from '@react-three/fiber'
 import {duplicateObjects, moveEntity} from '../actions'
 import {isSeatingBench} from '../assets'
 import {floorElevation, snapTo} from '../geometry'
@@ -17,6 +16,9 @@ import {gizmoHovered, groundFromScreen, setCanvasCursor} from './Interaction'
 let handleHover = false
 export const setHandleHover = (v: boolean) => { handleHover = v }
 
+/** Pointer event of either view: the 3D scene or the 2D plan. */
+export interface PressEvent { nativeEvent: PointerEvent | MouseEvent; stopPropagation: () => void }
+
 let lastPress = {key: '', t: 0}
 
 function positionOf(d: SchoolDesign, s: Selection) {
@@ -33,10 +35,10 @@ export function focusEntity(s: Selection) {
 }
 
 /** Pointer-down on a building, room or object in the scene. */
-export function pressEntity(sel: Selection, e: ThreeEvent<PointerEvent | MouseEvent>) {
+export function pressEntity(sel: Selection, e: PressEvent) {
   const st = useDesign.getState()
   const ne = e.nativeEvent as PointerEvent
-  if (ne.button !== 0 || st.tool !== 'select') return
+  if (ne.button !== 0 || st.tool !== 'select' || st.inspect) return
   if (handleHover || gizmoHovered()) return
   e.stopPropagation()
   // exam seating page: only benches move, and only while bench editing is on
