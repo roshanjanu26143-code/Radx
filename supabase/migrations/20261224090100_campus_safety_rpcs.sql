@@ -1306,6 +1306,13 @@ do $$ declare d text; begin
   if position('general.safety_alert' in d) = 0 then execute replace(d, 'when ''general.event_reminder'' then ''manual''', 'when ''general.event_reminder'' then ''manual'' when ''general.safety_alert'' then ''trigger'''); end if;
  end if;
 end $$;
+-- A plan without Campus Safety can still be published without filling in its limits (they count as 0).
+do $$ declare d text := pg_get_functiondef('public.cc_sub_plan_action(text,jsonb,text)'::regprocedure); v_old text := 'where l.version_id = d.id and l.limit_key = c.limit_key))'; begin
+ if position('campus_safety.monitoring' in d) = 0 then
+  if position(v_old in d) = 0 then raise exception 'cc_sub_plan_action has changed; update this migration'; end if;
+  execute replace(d, v_old, 'where l.version_id = d.id and l.limit_key = c.limit_key) and (c.limit_key not like ''safety\_%'' or exists (select 1 from public.subscription_plan_features pf where pf.version_id = d.id and pf.feature_key = ''campus_safety.monitoring'' and pf.is_enabled)))');
+ end if;
+end $$;
 do $$ begin
  if not exists (select 1 from vault.secrets where name = 'safety_worker_secret') then perform vault.create_secret(encode(extensions.gen_random_bytes(32),'hex'),'safety_worker_secret','Shared secret for Campus Safety alert delivery'); end if;
  if not exists (select 1 from cron.job where jobname = 'radx-safety-tick') then perform cron.schedule('radx-safety-tick','* * * * *','select private.safety_tick();'); end if;
