@@ -130,8 +130,8 @@ export function StorageStatusCard({ usedBytes, quotaBytes, onUpgrade }: { usedBy
   </section>
 }
 
-export function ConfirmDialog({ open, title, message, confirmLabel = 'Yes, delete', onConfirm, onCancel, destructive = true }: {
-  open: boolean; title: string; message: string; confirmLabel?: string; onConfirm: () => void | Promise<void>; onCancel: () => void; destructive?: boolean
+export function ConfirmDialog({ open, title, message, confirmLabel = 'Yes, delete', onConfirm, onCancel, destructive = true, icon = <Trash2 size={23}/> }: {
+  open: boolean; title: string; message: string; confirmLabel?: string; onConfirm: () => void | Promise<void>; onCancel: () => void; destructive?: boolean; icon?: ReactNode
 }) {
   const [busy,setBusy] = useState(false)
   useEffect(() => { if (!open) setBusy(false) }, [open])
@@ -140,7 +140,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = 'Yes, delet
   return <div className="radx-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onCancel() }}>
     <section className="radx-modal" role="alertdialog" aria-modal="true" aria-labelledby="radx-confirm-title">
       <button className="radx-modal-close" type="button" onClick={onCancel} disabled={busy} aria-label="Close"><X size={18}/></button>
-      <span className="radx-modal-symbol"><Trash2 size={23}/></span><h2 id="radx-confirm-title">{title}</h2><p>{message}</p>
+      <span className="radx-modal-symbol">{icon}</span><h2 id="radx-confirm-title">{title}</h2><p>{message}</p>
       <div className="radx-modal-actions"><button type="button" className={destructive?'radx-danger-button':'radx-primary-button'} onClick={() => void confirm()} disabled={busy}>{busy && <LoaderCircle size={15} className="radx-spin"/>}{busy?'Working…':confirmLabel}</button><button type="button" className="radx-cancel-button" onClick={onCancel} disabled={busy}>Cancel</button></div>
     </section>
   </div>
