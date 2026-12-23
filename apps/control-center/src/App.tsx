@@ -15,9 +15,8 @@ const pages = {
   SchoolDetail: lazy(() => import('./pages/Schools').then((m) => ({ default: m.SchoolDetailPage }))),
   Users: lazy(() => import('./pages/Insights').then((m) => ({ default: m.UsersPage }))),
   Analytics: lazy(() => import('./pages/Insights').then((m) => ({ default: m.AnalyticsPage }))),
-  Usage: lazy(() => import('./pages/Insights').then((m) => ({ default: m.UsagePage }))),
+  Usage: lazy(() => import('./pages/Usage')),
   Database: lazy(() => import('./pages/Infrastructure').then((m) => ({ default: m.DatabasePage }))),
-  Storage: lazy(() => import('./pages/Infrastructure').then((m) => ({ default: m.StoragePage }))),
   Ai: lazy(() => import('./pages/Infrastructure').then((m) => ({ default: m.AiPage }))),
   Billing: lazy(() => import('./pages/Business').then((m) => ({ default: m.BillingPage }))),
   Subscriptions: lazy(() => import('./pages/Subscriptions')),
@@ -95,7 +94,7 @@ function Shell() {
           <Route path="/p/acadamix/requests" element={r('requests.read', <pages.Requests />)} />
           <Route path="/p/acadamix/requests/:id" element={r('requests.read', <pages.RequestDetail />)} />
           <Route path="/p/acadamix/maps" element={r('maps.read', <pages.Maps />)} />
-          <Route path="/p/acadamix/usage" element={r('usage.read', <pages.Usage />)} />
+          <Route path="/p/acadamix/usage/*" element={r('storage.read', <pages.Usage />)} />
           {/* Any other product: its home page until it gets its own screens. */}
           <Route path="/p/:slug" element={<ProductRoute />} />
           {LEGACY_ACADAMIX.map((l) => <Route key={l} path={`/${l}/*`} element={<Legacy />} />)}
@@ -105,7 +104,7 @@ function Shell() {
           <Route path="/security" element={r('security.read', <pages.Security />)} />
           <Route path="/dependencies" element={r('health.read', <pages.Dependencies />)} />
           <Route path="/database" element={r('database.read', <pages.Database />)} />
-          <Route path="/storage" element={r('storage.read', <pages.Storage />)} />
+          <Route path="/storage" element={<Navigate to="/p/acadamix/usage" replace />} />
           <Route path="/logs" element={r('logs.read', <pages.Logs />)} />
           <Route path="/settings" element={<pages.Settings />} />
           <Route path="*" element={<Empty title="Page not found">This address does not exist in RADX Control Center.</Empty>} />

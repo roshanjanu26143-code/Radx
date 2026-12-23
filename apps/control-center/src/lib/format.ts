@@ -5,7 +5,7 @@ export function fmtBytes(n: unknown): string {
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++ }
   return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${u[i]}`
 }
-export const fmtInr = (n: unknown) => (n === null || n === undefined ? '—' : `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`)
+export const fmtInr = (n: unknown) => (n === null || n === undefined ? '—' : `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 })}`)
 export const fmtUsd = (n: unknown) => (n === null || n === undefined ? '—' : `$${Number(n).toFixed(Number(n) < 1 ? 4 : 2)}`)
 export function fmtDate(s: unknown, withTime = false): string {
   if (!s) return '—'

@@ -27,6 +27,7 @@ export const PRODUCT_CONSOLES: Record<string, Omit<NavItem, 'group'>[]> = {
   acadamix: [
     { to: '', label: 'Overview', icon: LayoutDashboard, perm: 'overview.read' },
     { to: '/schools', label: 'Schools & Tenants', icon: Building2, perm: 'schools.read' },
+    { to: '/usage', label: 'Usage, Storage & Billing', icon: Gauge, perm: 'storage.read' },
     { to: '/users', label: 'Users', icon: Users, perm: 'users.read' },
     { to: '/analytics', label: 'Analytics', icon: BarChart3, perm: 'analytics.read' },
     { to: '/subscriptions', label: 'Subscription Management', icon: Package, perm: 'billing.read' },
@@ -36,7 +37,6 @@ export const PRODUCT_CONSOLES: Record<string, Omit<NavItem, 'group'>[]> = {
     { to: '/campus-safety', label: 'Campus Safety', icon: Cctv, perm: 'safety.read' },
     { to: '/connectors', label: 'Connectors', icon: Plug, perm: 'connectors.read' },
     { to: '/maps', label: 'Maps', icon: MapIcon, perm: 'maps.read' },
-    { to: '/usage', label: 'Usage', icon: Gauge, perm: 'usage.read' },
   ],
 }
 
