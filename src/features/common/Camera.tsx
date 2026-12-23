@@ -19,7 +19,7 @@ export default function CameraDialog({ title, facing = 'user', onCapture, onClos
   }, [side])
   useEffect(() => () => { if (shot) URL.revokeObjectURL(shot.url) }, [shot])
   const close = useCallback(() => onClose(), [onClose])
-  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }; document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key) }, [close])
+  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close() } }; document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key) }, [close])
   const take = () => {
     const v = video.current; if (!v?.videoWidth) return
     const canvas = document.createElement('canvas'); canvas.width = v.videoWidth; canvas.height = v.videoHeight

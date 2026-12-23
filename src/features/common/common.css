@@ -91,3 +91,4 @@
 .an-targets{display:grid;gap:9px;max-height:300px;overflow:auto;border:1px solid var(--ax-border);border-radius:10px;padding:12px}.an-targets>div{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:8px}.an-targets b{color:var(--ax-text);font-size:13px}
 .an-body{white-space:pre-wrap;line-height:1.6;font-size:14px;max-width:75ch;overflow-wrap:anywhere}
 .qr-error{display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid color-mix(in srgb,var(--ax-danger) 45%,transparent);border-radius:10px;color:var(--ax-danger);font-size:13px;margin:10px 0}
+.pg-actions>span{font-size:13px;color:var(--ax-muted)}

@@ -47,7 +47,7 @@ export default function FilterPanel({ schoolId, fields = [], documents = [], onE
   useEffect(() => {
     if (!open) return
     panel.current?.querySelector<HTMLElement>('select,input,button')?.focus()
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus() } }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); button.current?.focus() } }
     const outside = (e: PointerEvent) => { const t = e.target as Node; if (!panel.current?.contains(t) && !button.current?.contains(t)) setOpen(false) }
     document.addEventListener('keydown', key); document.addEventListener('pointerdown', outside)
     return () => { document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', outside) }
