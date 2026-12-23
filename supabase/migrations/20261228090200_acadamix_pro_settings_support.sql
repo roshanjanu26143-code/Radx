@@ -181,6 +181,27 @@ select private.swap_in_function('public.cc_request_action(uuid,text,jsonb)', 'if
 select private.swap_in_function('public.cc_request_action(uuid,text,jsonb)', 'resolved_at = case when v_status in (''approved'',''rejected'',''resolved'') then now()', 'resolved_at = case when v_status in (''approved'',''rejected'',''resolved'',''closed'') then coalesce(resolved_at, now())');
 select private.swap_in_function('public.cc_request_detail(uuid)', '''body'', n.body, ''author''', '''body'', n.body, ''attachments'', n.attachments, ''author''');
 
+/** Which stored file a RADX administrator may open for a request. Every opening is audited; the server then makes a short-lived link. */
+create or replace function public.cc_request_file(p_id uuid, p_path text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v public.platform_admins; r public.platform_requests; v_bucket text; v_name text;
+begin
+ v := private.platform_require('requests.read');
+ select * into r from public.platform_requests where id = p_id;
+ if r.id is null then raise exception 'Request not found'; end if;
+ select 'school-support', x->>'name' into v_bucket, v_name from (select jsonb_array_elements(r.attachments) x union all
+   select jsonb_array_elements(n.attachments) from public.platform_request_notes n where n.request_id = p_id) f where x->>'path' = p_path limit 1;
+ if v_bucket is null and r.source_table = 'school_address_change_requests' then
+  select 'school-admin-requests', x->>'name' into v_bucket, v_name from public.school_address_change_requests s, jsonb_array_elements(s.proof || jsonb_build_array(s.location_photo)) x where s.id = r.source_id::uuid and x->>'path' = p_path limit 1;
+ elsif v_bucket is null and r.source_table = 'school_registration_change_requests' then
+  select 'school-admin-requests', x->>'name' into v_bucket, v_name from public.school_registration_change_requests s, jsonb_array_elements(coalesce(s.attachments,'[]')) x where s.id = r.source_id::uuid and x->>'path' = p_path limit 1;
+ end if;
+ if v_bucket is null then raise exception 'This file does not belong to the request'; end if;
+ perform private.platform_audit(v, 'request.file_opened', 'platform_request', r.request_no, r.school_id, null, jsonb_build_object('file', v_name), null);
+ return jsonb_build_object('bucket', v_bucket, 'path', p_path, 'name', v_name);
+end; $$;
+select private.swap_in_function('public.cc_request_detail(uuid)', '''attachments'', (select count(*) from jsonb_array_elements(coalesce(s.attachments,''[]'')))', '''files'', coalesce(s.attachments,''[]'')');
+
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
 values ('school-support','school-support',false,5242880,array['image/jpeg','image/png','image/webp','application/pdf'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
@@ -246,7 +267,9 @@ begin
    'resolution', r.resolution, 'attachments', r.attachments, 'created_at', r.created_at, 'updated_at', r.updated_at, 'mine', r.submitted_by = v_uid, 'submitted_by', case when v_admin then r.submitted_by_email end,
    'is_linked', r.source_table is not null,
    'messages', coalesce((select jsonb_agg(jsonb_build_object('kind', n.kind, 'body', n.body, 'attachments', n.attachments, 'created_at', n.created_at) order by n.created_at)
-     from public.platform_request_notes n where n.request_id = r.id and n.kind in ('reply','school_message','status')), '[]'::jsonb)) order by r.created_at desc)
+     from public.platform_request_notes n where n.request_id = r.id and n.kind in ('reply','school_message','status')
+      -- who works on it inside RADX stays inside RADX
+      and not (n.kind = 'status' and n.body like 'Assigned to %')), '[]'::jsonb)) order by r.created_at desc)
   from public.platform_requests r where r.school_id = p_school_id and (v_admin or r.submitted_by = v_uid)), '[]'::jsonb);
 end; $$;
 
@@ -328,7 +351,7 @@ select private.swap_in_function('public.cc_ai_update(text,jsonb,text)', 'update 
 
 do $$ declare f text; begin
  foreach f in array array['update_school_contact_phone(text,text)','submit_address_change_request(text,jsonb,text,jsonb,jsonb)','withdraw_address_change_request(uuid)','review_address_change_request(uuid,text,text)',
-  'submit_support_ticket(text,text,text,text,jsonb)','list_support_tickets(text)','reply_support_ticket(text,uuid,text,jsonb)','close_support_ticket(text,uuid)','get_fleet_status(text)','get_bus_track(text,uuid,timestamptz,timestamptz)'] loop
+  'submit_support_ticket(text,text,text,text,jsonb)','list_support_tickets(text)','reply_support_ticket(text,uuid,text,jsonb)','close_support_ticket(text,uuid)','get_fleet_status(text)','get_bus_track(text,uuid,timestamptz,timestamptz)','cc_request_file(uuid,text)'] loop
   execute 'revoke all on function public.'||f||' from public, anon'; execute 'grant execute on function public.'||f||' to authenticated';
  end loop;
  foreach f in array array['school_file_ok(text,text,text)','support_files(text,jsonb)','own_ticket(text,uuid)','student_standard(jsonb)','fee_signature_ok(text)'] loop

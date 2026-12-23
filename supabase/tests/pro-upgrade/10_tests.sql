@@ -169,12 +169,19 @@ select tt.me('a1') is not null as t \gset ig_
 select tt.ok('the Admin sees every ticket of the school', jsonb_array_length(public.list_support_tickets(:'s1')) >= 2);
 reset role;
 select tt.me('c1') is not null as t \gset ig_
+select public.cc_request_action(:'tk','assign', jsonb_build_object('admin_id', (select user_id from public.platform_admins limit 1))) is not null as t \gset ig_
 select public.cc_request_action(:'tk','status','{"status":"waiting_user"}') is not null as t \gset ig_
+select public.cc_request_file((select id from public.platform_requests where source_table = 'school_address_change_requests' limit 1), (select location_photo->>'path' from public.school_address_change_requests limit 1)) as fl \gset
+select tt.ok('RADX can open a proof of the request', :'fl'::jsonb->>'bucket' = 'school-admin-requests');
+select tt.ok('and the opening is audited', exists (select 1 from public.platform_audit_logs where action = 'request.file_opened'));
+select tt.no('a file of another place is refused', format('select public.cc_request_file(%L,%L)', :'tk', 'S2/x/secret.pdf'), 'does not belong');
 select public.cc_ai_update('model', jsonb_build_object('id',(select id from public.ai_platform_models where provider='google' limit 1),'data_terms','no_training'), 'billing is on') is not null as t \gset ig_
 select tt.ok('RADX can record checked AI data terms', (select count(*) from public.ai_platform_models where provider='google' and data_terms='no_training') = 1);
 set role authenticated;
 select tt.me('b1') is not null as t \gset ig_
 select public.reply_support_ticket(:'s1', :'tk', 'It is a thermal printer') is null as t \gset ig_
+select tt.ok('the school does not see who RADX assigned', position('Assigned to' in public.list_support_tickets(:'s1')::text) = 0);
+select tt.no('a school user cannot open RADX file access', format('select public.cc_request_file(%L,%L)', :'tk', 'x'), 'platform_admin|gateway|permission|forbidden');
 select tt.ok('a reply moves the ticket on', (public.list_support_tickets(:'s1')->0->>'status') = 'in_progress');
 select public.close_support_ticket(:'s1', :'tk') is null as t \gset ig_
 select tt.ok('the school can close it', (public.list_support_tickets(:'s1')->0->>'status') = 'closed');
