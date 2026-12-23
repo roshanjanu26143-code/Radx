@@ -25,7 +25,7 @@ export type PushNotice = (notice: Omit<Notice, 'id'>) => void
 const SECTION_INTRO: Record<string, { eyebrow: string; text: string }> = {
   'School Information': { eyebrow: 'SCHOOL IDENTITY', text: 'Registered school details, logo, contact number and ID format.' },
   'Users & Passwords': { eyebrow: 'USER ACCESS', text: 'Logins, roles, permissions, password resets and teacher QR attendance passwords.' },
-  'Connectors': { eyebrow: 'CONNECTORS', text: 'WhatsApp, SMS, bus GPS, Safety Camera and the AI Assistant.' },
+  'Connectors': { eyebrow: 'CONNECTORS', text: 'SMS, bus GPS, Safety Camera and the AI Assistant.' },
   'Data & Storage': { eyebrow: 'DATA & STORAGE', text: 'Actual file storage used by this school and available upgrades.' },
   'Subscription & Billing': { eyebrow: 'SUBSCRIPTION', text: 'Your plan, usage, payments and invoices.' },
   'Audit Log': { eyebrow: 'SECURITY & COMPLIANCE', text: 'Append-only record of administrative activity.' },

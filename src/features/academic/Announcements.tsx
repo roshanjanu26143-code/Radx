@@ -1,3 +1,4 @@
+import { WHATSAPP_AVAILABLE } from '../whatsapp/available'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Paperclip, Plus, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -10,6 +11,8 @@ type Target = { standard: string; section?: string }
 type Audience = 'all' | 'teachers' | 'everyone' | 'classes' | 'standard' | 'section'
 type Item = { id: string; title: string; body: string; content_type: 'message' | 'circular'; audience_type: Audience; standard_name: string | null; section_name: string | null; targets: Target[]; status: string; scheduled_for: string | null; expires_at: string | null; delivery_channels: string[]; attachments: { path: string; name: string }[]; created_at: string; published_at: string | null }
 const CHANNELS = [['in_app', 'Parent inbox'], ['sms', 'SMS'], ['whatsapp', 'WhatsApp'], ['push', 'Browser notification']] as const
+/** What can be chosen now. Older announcements still show every channel they used. */
+const OFFERED = CHANNELS.filter(([k]) => k !== 'whatsapp' || WHATSAPP_AVAILABLE), PHONE = WHATSAPP_AVAILABLE ? 'SMS or WhatsApp' : 'SMS'
 const AUDIENCES: [Audience, string][] = [['all', 'All parents'], ['classes', 'Standards and sections'], ['teachers', 'Teachers'], ['everyone', 'Parents and teachers']]
 const sectionsOf = (s: Standard) => s.sections?.length ? s.sections : [...new Set(Object.values(s.groupSections || {}).flat())]
 const when = (v: string | null) => v ? new Date(v).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
@@ -53,10 +56,10 @@ export default function Announcements({ schoolId, academicYear, standards, notif
 
   const save = async (event: FormEvent) => {
     event.preventDefault(); if (!form) return
-    const teachersOnly = form.audience === 'teachers', channels = form.channels.filter(c => !teachersOnly || c === 'sms' || c === 'whatsapp')
+    const teachersOnly = form.audience === 'teachers', channels = form.channels.filter(c => OFFERED.some(([k]) => k === c) && (!teachersOnly || c === 'sms' || c === 'whatsapp'))
     const from = form.mode === 'schedule' ? new Date(form.from) : null, until = form.until ? new Date(form.until) : null
     const problem = !form.title.trim() || !form.body.trim() ? 'Enter a title and a description.' : form.audience === 'classes' && !form.targets.length ? 'Choose at least one standard or section.'
-      : !channels.length ? (teachersOnly ? 'Teachers have no parent inbox. Choose SMS or WhatsApp.' : 'Choose at least one way to send it.') : from && !(from > new Date()) ? 'The publishing date must be in the future.'
+      : !channels.length ? (teachersOnly ? 'Teachers have no parent inbox. Choose ' + PHONE + '.' : 'Choose at least one way to send it.') : from && !(from > new Date()) ? 'The publishing date must be in the future.'
         : from && !until ? 'Enter an end date for a scheduled announcement.' : until && !(until > (from || new Date())) ? 'The end date must be after the publishing date.' : files.some(f => f.size > 10 * 1048576) ? 'Each document must be 10 MB or smaller.' : ''
     if (problem) { setError(problem); return }
     setBusy(true); setError('')
@@ -91,7 +94,7 @@ export default function Announcements({ schoolId, academicYear, standards, notif
         <label className="is-wide">Description<textarea rows={7} maxLength={10000} value={form.body} onChange={e => set({ body: e.target.value })} required/></label>
         <div className="pg-field is-wide">Who should get it<div className="pg-chips">{AUDIENCES.map(([k, l]) => <button key={k} type="button" aria-pressed={form.audience === k} onClick={() => set({ audience: k })}>{l}</button>)}</div></div>
         {form.audience === 'classes' && <div className="pg-field is-wide">Standards and sections<div className="an-targets">{standards.filter(s => sectionsOf(s).length).map(s => <div key={s.name}><b>{s.name}</b><div className="pg-chips"><button type="button" aria-pressed={has(s.name)} onClick={() => flip(s.name)}>All sections</button>{sectionsOf(s).map(x => <button key={x} type="button" aria-label={s.name + ' ' + x} aria-pressed={has(s.name, x)} onClick={() => flip(s.name, x)}>{x}</button>)}</div></div>)}</div></div>}
-        <div className="pg-field is-wide">How to send it<div className="pg-chips">{CHANNELS.map(([k, l]) => { const no = form.audience === 'teachers' && (k === 'in_app' || k === 'push'); return <button key={k} type="button" disabled={no} aria-pressed={!no && form.channels.includes(k)} onClick={() => set({ channels: form.channels.includes(k) ? form.channels.filter(c => c !== k) : [...form.channels, k] })}>{l}</button> })}</div><small>SMS and WhatsApp only go out when that service is connected in Settings, Connectors.{form.audience === 'everyone' && ' Teachers can only be reached by SMS or WhatsApp.'}</small></div>
+        <div className="pg-field is-wide">How to send it<div className="pg-chips">{OFFERED.map(([k, l]) => { const no = form.audience === 'teachers' && (k === 'in_app' || k === 'push'); return <button key={k} type="button" disabled={no} aria-pressed={!no && form.channels.includes(k)} onClick={() => set({ channels: form.channels.includes(k) ? form.channels.filter(c => c !== k) : [...form.channels, k] })}>{l}</button> })}</div><small>{PHONE} only {WHATSAPP_AVAILABLE ? 'go' : 'goes'} out when that service is connected in Settings, Connectors.{form.audience === 'everyone' && ' Teachers can only be reached by ' + PHONE + '.'}</small></div>
         <div className="pg-field is-wide">Documents<div className="pg-chips"><label><Paperclip size={14}/> Attach documents<input type="file" multiple className="sr-only" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx" onChange={e => { setFiles([...files, ...Array.from(e.target.files || [])]); e.target.value = '' }}/></label>
           {form.kept.map(f => <button key={f.path} type="button" aria-label={'Remove ' + f.name} onClick={() => set({ kept: form.kept.filter(x => x !== f) })}>{f.name} <X size={13}/></button>)}{files.map((f, i) => <button key={f.name + i} type="button" aria-label={'Remove ' + f.name} onClick={() => setFiles(files.filter((_, j) => j !== i))}>{f.name} <X size={13}/></button>)}</div><small>PDF, pictures, Word or Excel, up to 10 MB each.</small></div>
         <label>Publishing<select value={form.mode} onChange={e => set({ mode: e.target.value as typeof form.mode })}><option value="now">Publish now</option><option value="schedule">Publish on a date</option><option value="draft">Save as draft</option></select></label>

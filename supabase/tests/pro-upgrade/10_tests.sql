@@ -214,6 +214,25 @@ select tt.me('a2') is not null as t \gset ig_
 select tt.no('another school cannot see the buses', format('select public.get_fleet_status(%L)', :'s1'), 'cannot open bus tracking');
 select tt.no('nor a bus track', format('select public.get_bus_track(%L,%L,now()-interval ''1 day'',now())', :'s1', :'bus'), 'cannot open bus tracking');
 reset role;
+-- School records are for the school's own users only: a RADX company user with every role reads none of them.
+insert into private.company_admin_members(user_id, role) values ('00000000-0000-0000-0000-0000000000c1','owner') on conflict do nothing;
+insert into storage.objects(bucket_id, name) values ('school-person-photos', :'s1'||'/STU-1/x.jpg'), ('school-support', :'s1'||'/00000000-0000-0000-0000-0000000000a1/x.pdf');
+create temp table company_sees(name text, n bigint); grant all on company_sees to authenticated;
+select count(*) > 0 as has_people from public.school_people \gset
+select tt.ok('there are school records to hide', :'has_people'::boolean);
+set role authenticated;
+select tt.me('c1') is not null as t \gset ig_
+do $$ declare r record; n bigint; begin
+ for r in select c.relname as table_name from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'school_id' and not a.attisdropped
+   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p') and has_table_privilege(c.oid, 'select') loop
+  execute format('select count(*) from public.%I', r.table_name) into n;
+  if n > 0 then insert into company_sees values (r.table_name, n); end if;
+ end loop; end $$;
+select tt.ok('a company user reads no school table except requests sent to RADX and AI switches', not exists (select 1 from company_sees where name not in ('school_registration_change_requests','school_subscription_requests','ai_school_settings','ai_school_capabilities','ai_role_permissions','ai_usage_logs')));
+table company_sees;
+select tt.ok('a company user reads no photos or support files', (select count(*) from storage.objects where bucket_id in ('school-person-photos','school-support')) = 0);
+select tt.no('nor the buses', format('select public.get_fleet_status(%L)', :'s1'), 'cannot open bus tracking');
+reset role;
 set role anon;
 select tt.no('signed out: nothing', format('select public.get_fleet_status(%L)', :'s1'), 'permission denied');
 reset role;

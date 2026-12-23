@@ -1,5 +1,6 @@
 // Connectors shown in Settings → Connectors. Each one opens its own configuration page there.
 import { supabase } from '../../lib/supabase'
+import { WHATSAPP_AVAILABLE } from '../whatsapp/available'
 import { callAi, type AiStatus } from '../ai-assistant/api'
 
 export type ConnectorStatus = { label: string; tone: 'muted' | 'info' | 'warning' | 'success' | 'danger'; error?: string }
@@ -16,7 +17,7 @@ const SMS_STATUS: Record<string, ConnectorStatus> = {
 }
 const UNKNOWN: ConnectorStatus = { label: 'Status not available', tone: 'warning' }
 
-export const CONNECTORS: ConnectorDef[] = [
+const ALL: ConnectorDef[] = [
   {
     key: 'whatsapp', title: 'WhatsApp Business', description: 'Send attendance, fee, exam and transport updates from the school\'s own WhatsApp number.',
     steps: ['Keep the school\'s Meta Business account and a phone number that is not used in the WhatsApp app ready.', 'Select Connect and sign in to Meta in the window that opens.', 'Choose the business and phone number, then return here.', 'Send a test message before you switch on automatic messages.'],
@@ -73,3 +74,4 @@ export const CONNECTORS: ConnectorDef[] = [
     },
   },
 ]
+export const CONNECTORS = ALL.filter(c => c.key !== 'whatsapp' || WHATSAPP_AVAILABLE)

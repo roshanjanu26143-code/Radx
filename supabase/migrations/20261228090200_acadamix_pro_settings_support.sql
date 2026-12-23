@@ -65,7 +65,7 @@ revoke all on public.school_address_change_requests from anon, authenticated;
 grant select on public.school_address_change_requests to authenticated;
 grant all on public.school_address_change_requests to service_role;
 drop policy if exists "School Admin reads address requests" on public.school_address_change_requests;
-create policy "School Admin reads address requests" on public.school_address_change_requests for select to authenticated using (private.is_school_admin(school_id) or private.is_company_admin());
+create policy "School Admin reads address requests" on public.school_address_change_requests for select to authenticated using (private.is_school_admin(school_id));
 
 create or replace function private.school_file_ok(p_school_id text, p_bucket text, p_path text)
 returns boolean language sql stable security definer set search_path = '' as $$
