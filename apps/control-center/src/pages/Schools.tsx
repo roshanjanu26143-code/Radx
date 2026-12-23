@@ -19,7 +19,7 @@ export function SchoolsPage() {
       <ErrorState error={error} retry={reload} />
       {loading && !data ? <Loading /> : data && (
         <Card>
-          <DataTable rows={rows} exportName="schools" searchKeys={['school_name', 'school_id', 'city', 'state', 'contact_email']} onRow={(r) => navigate(`/schools/${r.school_id}`)}
+          <DataTable rows={rows} exportName="schools" searchKeys={['school_name', 'school_id', 'city', 'state', 'contact_email']} onRow={(r) => navigate(`/p/acadamix/schools/${r.school_id}`)}
             toolbar={<select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status"><option value="">All statuses</option><option value="trial">Trial</option><option value="active">Active subscription</option><option value="pending_payment">Awaiting payment</option><option value="expired">Expired</option><option value="suspended">Suspended</option></select>}
             columns={[
               { key: 'school_name', label: 'School', render: (r) => <div className="cell-school">{r.logo_url ? <img src={r.logo_url} alt="" /> : <span className="logo-ph">{r.school_name.slice(0, 1)}</span>}<div><strong>{r.school_name}</strong><small className="muted">{r.school_id}</small></div></div> },
@@ -52,12 +52,12 @@ export function SchoolDetailPage() {
   const act = (action: string, params: Record<string, unknown> = {}) => async (reason: string) => { await api('schools.action', { p_school_id: id, p_action: action, p_params: params, p_reason: reason }); reload() }
 
   if (loading && !d) return <Loading />
-  if (error) return <><Link to="/schools" className="back"><ArrowLeft size={14} />Schools</Link><ErrorState error={error} retry={reload} /></>
+  if (error) return <><Link to="/p/acadamix/schools" className="back"><ArrowLeft size={14} />Schools</Link><ErrorState error={error} retry={reload} /></>
   if (!d) return null
   const s = d.school, sub = d.subscription
   return (
     <>
-      <Link to="/schools" className="back"><ArrowLeft size={14} />Schools</Link>
+      <Link to="/p/acadamix/schools" className="back"><ArrowLeft size={14} />Schools</Link>
       <PageHeader title={s.school_name} description={`${s.school_id} · registered ${fmtDate(s.registered_at)}`}
         actions={<div className="row-gap wrap">
           <Badge value={s.account_status} /><Badge value={sub.plan_status} label={`${sub.plan_code ?? 'No plan'} · ${title(sub.plan_status)}`} />
@@ -106,7 +106,7 @@ export function SchoolDetailPage() {
         <Card title="School activity (school audit log)">{d.activity.length ? <ul className="list">{d.activity.map((a: any, i: number) => <li key={i}><span>{title(a.action)} <small className="muted">{a.module}</small></span><small className="muted">{fmtDate(a.at, true)}</small></li>)}</ul> : <Empty title="No activity recorded" />}</Card>
         <Card title="Platform events">{d.events.length ? <ul className="list">{d.events.map((e: any, i: number) => <li key={i}><span>{title(e.type)}</span><small className="muted">{fmtDate(e.at, true)}</small></li>)}</ul> : <Empty title="No events" />}</Card>
       </div>}
-      {tab === 'requests' && <Card title="Requests">{d.requests.length ? <DataTable rows={d.requests} onRow={(r) => (window.location.href = `/requests/${r.id}`)} columns={[{ key: 'request_no', label: 'Request' }, { key: 'title', label: 'Title' }, { key: 'category', label: 'Category', render: (r) => title(r.category) }, { key: 'priority', label: 'Priority', render: (r) => <Badge value={r.priority} /> }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'created_at', label: 'Submitted', render: (r) => fmtDate(r.created_at) }]} /> : <Empty title="No requests from this school" />}</Card>}
+      {tab === 'requests' && <Card title="Requests">{d.requests.length ? <DataTable rows={d.requests} onRow={(r) => (window.location.href = `/p/acadamix/requests/${r.id}`)} columns={[{ key: 'request_no', label: 'Request' }, { key: 'title', label: 'Title' }, { key: 'category', label: 'Category', render: (r) => title(r.category) }, { key: 'priority', label: 'Priority', render: (r) => <Badge value={r.priority} /> }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'created_at', label: 'Submitted', render: (r) => fmtDate(r.created_at) }]} /> : <Empty title="No requests from this school" />}</Card>}
       {tab === 'security' && <div className="grid-2">
         <Card title="Account security"><KV items={[['Admin last sign-in', fmtDate(d.security.admin_last_sign_in, true)], ['Accounts with temporary password', fmtNum(d.security.role_accounts_pending_password)], ['Inactive role accounts', fmtNum(d.security.role_accounts_inactive)]]} /></Card>
         <Card title="Security events">{d.security.events.length ? <ul className="list">{d.security.events.map((e: any) => <li key={e.id}><span>{e.title}</span><span className="row-gap"><Badge value={e.severity} /><Badge value={e.status} /></span></li>)}</ul> : <Empty title="No security events for this school" />}</Card>

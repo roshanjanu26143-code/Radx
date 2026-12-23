@@ -41,7 +41,7 @@ export function MapsPage() {
         </div>
         <Card title="Schools">
           <DataTable rows={filtered} exportName="school-locations" searchKeys={['school_name', 'school_id', 'city', 'state', 'pincode']} columns={[
-            { key: 'school_name', label: 'School', render: (s) => <Link to={`/schools/${s.school_id}`}>{s.school_name}</Link> }, { key: 'city', label: 'City' }, { key: 'state', label: 'State' }, { key: 'pincode', label: 'PIN' },
+            { key: 'school_name', label: 'School', render: (s) => <Link to={`/p/acadamix/schools/${s.school_id}`}>{s.school_name}</Link> }, { key: 'city', label: 'City' }, { key: 'state', label: 'State' }, { key: 'pincode', label: 'PIN' },
             { key: 'plan_code', label: 'Plan' }, { key: 'account_status', label: 'Account', render: (s) => <Badge value={s.account_status} /> },
             { key: 'loc', label: 'Location', render: (s) => s.latitude !== null ? <span className="small">{Number(s.latitude).toFixed(4)}, {Number(s.longitude).toFixed(4)} <small className="muted">{s.location_source}</small></span> : <span className="muted small">Not set</span> },
             { key: 'x', label: '', render: (s) => can('maps.manage') && <button className="btn btn-sm" onClick={() => setEdit(s)}><MapPin size={13} />Locate</button> }]} />

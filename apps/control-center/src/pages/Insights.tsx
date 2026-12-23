@@ -24,7 +24,7 @@ export function UsersPage() {
         {loading && !data ? <Loading /> : data && <>
           <DataTable rows={data.rows} pageSize={50} exportName="users" columns={[
             { key: 'email', label: 'Email' }, { key: 'kind', label: 'Type', render: (r) => title(r.kind) },
-            { key: 'school_name', label: 'School', render: (r) => r.school_id ? <Link to={`/schools/${r.school_id}`}>{r.school_name ?? r.school_id}</Link> : '—' },
+            { key: 'school_name', label: 'School', render: (r) => r.school_id ? <Link to={`/p/acadamix/schools/${r.school_id}`}>{r.school_name ?? r.school_id}</Link> : '—' },
             { key: 'role', label: 'Role' }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.banned ? 'suspended' : r.status} /> },
             { key: 'mfa', label: 'MFA', render: (r) => (r.mfa ? 'Yes' : 'No') }, { key: 'created_at', label: 'Created', render: (r) => fmtDate(r.created_at) },
             { key: 'last_sign_in_at', label: 'Last sign-in', render: (r) => fmtAgo(r.last_sign_in_at), sort: (r) => r.last_sign_in_at ?? '' }]} />
@@ -108,7 +108,7 @@ export function UsagePage() {
         </div>
         <Card title="School usage against limits" actions={<button className="btn btn-sm" onClick={() => download('school-usage.csv', toCsv(data.schools.map((s: any) => ({ school_id: s.school_id, school: s.school_name, plan: s.plan_code, ...s.current, ...Object.fromEntries(Object.entries(s.limits).map(([k, v]) => [`limit_${k}`, v])) }))))}><Download size={14} />CSV</button>}>
           <DataTable rows={data.schools} searchKeys={['school_name', 'school_id']} columns={[
-            { key: 'school_name', label: 'School', render: (r) => <Link to={`/schools/${r.school_id}`}>{r.school_name}</Link> },
+            { key: 'school_name', label: 'School', render: (r) => <Link to={`/p/acadamix/schools/${r.school_id}`}>{r.school_name}</Link> },
             { key: 'plan_code', label: 'Plan' },
             { key: 'storage', label: 'Storage', render: (r) => <div><small>{fmtBytes(r.current.storage_bytes)}{r.limits.storage_limit_bytes ? ` / ${fmtBytes(r.limits.storage_limit_bytes)}` : ''}</small><Meter value={r.current.storage_bytes} max={r.limits.storage_limit_bytes} /></div> },
             { key: 'students', label: 'Students', render: (r) => <span className={r.limits.student_limit && r.current.students >= r.limits.student_limit ? 'text-bad' : ''}>{fmtNum(r.current.students)}{r.limits.student_limit ? ` / ${fmtNum(r.limits.student_limit)}` : ''}</span> },

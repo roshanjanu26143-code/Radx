@@ -32,14 +32,14 @@ export function PackageList() {
       <strong className="plan-price">{p.category === 'trial' ? `${v?.trial_days ?? '—'} day free trial` : priceLine(v)}</strong>
       <div className="chips">{p.is_recommended && <span className="chip"><Star size={11} />Recommended</span>}{p.category !== 'standard' && <span className="chip">{p.category}</span>}{p.visibility === 'hidden' && <span className="chip">Hidden</span>}{!p.is_active && <span className="chip">Not for sale</span>}{p.draft && p.current && <span className="chip chip-warn">Unpublished changes</span>}</div>
       <p className="small muted">{fmtNum(p.schools)} school{p.schools === 1 ? '' : 's'} · version {p.current?.version_no ?? 'not published'}</p>
-      <footer><Link className="btn btn-sm" to={`/subscriptions/packages/${p.code}`}><Pencil size={13} />{manage ? 'Edit' : 'View'}</Link>
+      <footer><Link className="btn btn-sm" to={`/p/acadamix/subscriptions/packages/${p.code}`}><Pencil size={13} />{manage ? 'Edit' : 'View'}</Link>
         {manage && <><button className="btn btn-sm" onClick={() => setCreating({ from: p })}><Copy size={13} />Duplicate</button>
           {p.status === 'published' ? <button className="btn btn-sm" onClick={() => act(p, 'unpublish', `Unpublish ${v.name}?`, 'New schools can no longer buy it. Schools already on it keep it.', 'Unpublish')}>Unpublish</button>
             : p.status === 'archived' ? <button className="btn btn-sm" onClick={() => act(p, 'restore', `Restore ${v.name}?`, 'It returns as a draft and stays off sale until you publish it.', 'Restore')}>Restore</button>
             : <button className="btn btn-sm" onClick={() => act(p, 'archive', `Archive ${v.name}?`, `${p.schools} school(s) on this package keep it. It is hidden from this list.`, 'Archive', true)}><Archive size={13} />Archive</button>}
           <span className="spacer" /><button className="icon-btn" aria-label={`Move ${v.name} earlier`} onClick={() => move(p, -1)}><ArrowUp size={14} /></button><button className="icon-btn" aria-label={`Move ${v.name} later`} onClick={() => move(p, 1)}><ArrowDown size={14} /></button></>}</footer>
     </article> })}</div> : <Empty title="No packages match">Change the search or filter.</Empty>)}
-    {creating && <CreateDialog from={creating.from} onClose={() => setCreating(null)} onDone={(code) => nav(`/subscriptions/packages/${code}`)} />}
+    {creating && <CreateDialog from={creating.from} onClose={() => setCreating(null)} onDone={(code) => nav(`/p/acadamix/subscriptions/packages/${code}`)} />}
     {compare && d && <CompareDialog d={d} onClose={() => setCompare(false)} />}
     {dialog}
   </>
@@ -84,7 +84,7 @@ export function PackageEditor() {
   useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h) }, [dirty])
   if (error) return <ErrorState error={error} retry={reload} />
   if (loading && !d) return <Loading />
-  if (!plan || !doc) return <Empty title="Package not found"><Link to="/subscriptions/packages">Back to packages</Link></Empty>
+  if (!plan || !doc) return <Empty title="Package not found"><Link to="/p/acadamix/subscriptions/packages">Back to packages</Link></Empty>
   const set = (p: Partial<Doc>) => setDoc({ ...doc, ...p })
   const payload = () => ({ ...doc, name: doc.name.trim(), labels: doc.labels.filter(Boolean), highlights: doc.highlights.filter(Boolean), prices: doc.prices.map((p) => (p.promo_amount_paise === null ? { ...p, promo_starts_at: null, promo_ends_at: null } : p)) })
   const problem = () => { if (doc.name.trim().length < 2) return 'Enter a package name.'
@@ -99,7 +99,7 @@ export function PackageEditor() {
       run: async (r) => { await planAction('publish', { code }, r); reload() } }) }
   const old = plan.versions.filter((v: any) => v.id !== plan.current_version_id && v.status !== 'draft').reduce((n: number, v: any) => n + v.schools, 0)
   return <>
-    <Link to="/subscriptions/packages" className="back"><ArrowLeft size={14} />Packages</Link>
+    <Link to="/p/acadamix/subscriptions/packages" className="back"><ArrowLeft size={14} />Packages</Link>
     <PageHeader title={doc.name || code} description={`${code} · ${plan.current ? `version ${plan.current.version_no} is live` : 'never published'}${plan.draft ? `, version ${plan.draft.version_no} is a draft` : ''}`}
       actions={<><SubBadge value={plan.state} />{manage && <>
         {plan.draft && plan.current && <button className="btn" onClick={() => ask({ title: 'Discard the draft?', description: 'The unpublished changes are removed. The live version is not affected.', confirmLabel: 'Discard draft', danger: true, run: async (r) => { await planAction('discard_draft', { code }, r); reload() } })}>Discard draft</button>}

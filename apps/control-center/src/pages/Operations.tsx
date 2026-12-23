@@ -25,7 +25,7 @@ export function RequestsPage() {
           <form className="search" onSubmit={(e) => { e.preventDefault(); setQ(f.search) }}><input placeholder="Request no., school or title, press Enter" value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} /></form>
           <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} aria-label="Category"><option value="">All categories</option>{CATEGORIES.map((c) => <option key={c} value={c}>{title(c)}</option>)}</select>
         </div>
-        {loading && !data ? <Loading /> : data && <DataTable rows={data.rows} exportName="requests" onRow={(r) => navigate(`/requests/${r.id}`)} empty="No requests match." columns={[
+        {loading && !data ? <Loading /> : data && <DataTable rows={data.rows} exportName="requests" onRow={(r) => navigate(`/p/acadamix/requests/${r.id}`)} empty="No requests match." columns={[
           { key: 'request_no', label: 'Request ID' }, { key: 'school_name', label: 'School', render: (r) => r.school_name ? <span>{r.school_name}<small className="muted"> {r.school_id}</small></span> : '—' },
           { key: 'category', label: 'Category', render: (r) => title(r.category) }, { key: 'title', label: 'Title' }, { key: 'priority', label: 'Priority', render: (r) => <Badge value={r.priority} /> },
           { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'assigned_name', label: 'Assigned' }, { key: 'created_at', label: 'Submitted', render: (r) => fmtDate(r.created_at, true), sort: (r) => r.created_at }]} />}
@@ -43,12 +43,12 @@ export function RequestDetailPage() {
   const [decision, setDecision] = useState<string | null>(null)
   const run = async (action: string, params: Record<string, unknown>) => { setBusy(true); setErr(null); try { await api('requests.action', { p_id: id, p_action: action, p_params: params }); reload() } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); throw e } finally { setBusy(false) } }
   if (loading && !d) return <Loading />
-  if (error) return <><Link to="/requests" className="back"><ArrowLeft size={14} />Requests</Link><ErrorState error={error} retry={reload} /></>
+  if (error) return <><Link to="/p/acadamix/requests" className="back"><ArrowLeft size={14} />Requests</Link><ErrorState error={error} retry={reload} /></>
   if (!d) return null
   const r = d.request, manage = can('requests.manage'), closed = ['approved', 'rejected', 'resolved'].includes(r.status)
   return (
     <>
-      <Link to="/requests" className="back"><ArrowLeft size={14} />Requests</Link>
+      <Link to="/p/acadamix/requests" className="back"><ArrowLeft size={14} />Requests</Link>
       <PageHeader title={r.title} description={`${r.request_no} · ${title(r.category)} · submitted ${fmtDate(r.created_at, true)}`} actions={<div className="row-gap"><Badge value={r.priority} /><Badge value={r.status} /></div>} />
       {err && <div className="alert alert-error">{err}</div>}
       <div className="grid-2-1">
@@ -64,7 +64,7 @@ export function RequestDetailPage() {
           </Card>}
         </div>
         <div className="stack">
-          <Card title="School">{d.school ? <KV items={[['School', <Link to={`/schools/${d.school.school_id}`}>{d.school.school_name}</Link>], ['School ID', d.school.school_id], ['Plan', `${d.school.plan_code ?? '—'} · ${title(d.school.plan_status)}`], ['Account', <Badge value={d.school.account_status} />], ['Submitted by', r.submitted_by_email]]} /> : <p className="muted">Not linked to a school.</p>}</Card>
+          <Card title="School">{d.school ? <KV items={[['School', <Link to={`/p/acadamix/schools/${d.school.school_id}`}>{d.school.school_name}</Link>], ['School ID', d.school.school_id], ['Plan', `${d.school.plan_code ?? '—'} · ${title(d.school.plan_status)}`], ['Account', <Badge value={d.school.account_status} />], ['Submitted by', r.submitted_by_email]]} /> : <p className="muted">Not linked to a school.</p>}</Card>
           {manage && <Card title="Workflow">
             <div className="stack">
               <label className="field"><span>Assigned administrator</span><select value={r.assigned_to ?? ''} disabled={busy} onChange={(e) => run('assign', { admin_id: e.target.value || null }).catch(() => {})}><option value="">Unassigned</option>{d.admins.map((a: any) => <option key={a.user_id} value={a.user_id}>{a.name}</option>)}</select></label>
