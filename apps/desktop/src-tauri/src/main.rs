@@ -99,6 +99,19 @@ fn main() {
                     handle.exit(0);
                 });
             }
+            #[cfg(feature = "selftest")]
+            if std::env::var("RADX_SELFTEST").as_deref() == Ok("documents") {
+                let window = app.get_webview_window("main").expect("the main window exists");
+                std::thread::spawn(move || {
+                    let wait = |s| std::thread::sleep(std::time::Duration::from_secs(s));
+                    wait(10);
+                    let _ = window.eval(include_str!("../../tests/documents.js"));
+                    wait(14);
+                    let _ = window.eval_with_callback("window.__radxTest", |text| {
+                        let _ = std::fs::write(std::env::temp_dir().join("radx-selftest.txt"), text);
+                    });
+                });
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

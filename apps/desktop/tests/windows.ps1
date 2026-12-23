@@ -50,6 +50,31 @@ Start-Process (App); Start-Sleep 3
 Ok (@(Get-Process radx-acadamix).Count -eq 1) 'opening it again does not start a second copy'
 Stop-App
 
+# Documents: a download reaches the Downloads folder, and printing a PDF opens the print dialog
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Names {
+  $ids = @(Get-Process radx-acadamix, msedgewebview2 -ErrorAction SilentlyContinue | ForEach-Object Id)
+  $scope = [Windows.Automation.TreeScope]; $all = [Windows.Automation.Condition]::TrueCondition
+  foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll($scope::Children, $all)) {
+    if ($ids -notcontains $w.Current.ProcessId) { continue }
+    $w.Current.Name
+    foreach ($e in $w.FindAll($scope::Descendants, $all)) { try { $e.Current.Name } catch { } }
+  }
+}
+$saved = Join-Path $env:USERPROFILE 'Downloads\radx-selftest.pdf'
+Remove-Item $saved, $result -ErrorAction SilentlyContinue
+$env:RADX_SELFTEST = 'documents'; Start-Process (App); $env:RADX_SELFTEST = $null
+Start-Sleep 6; [void](Names); Start-Sleep 1
+Ok (-not (@(Names) -match '^(Printer|Destination)\b')) 'no print dialog is open before printing'
+Ok (Wait-For 40 { Test-Path $saved }) 'a downloaded document is in the Downloads folder'
+$opened = Wait-For 30 { @(Names) -match '^(Printer|Destination)\b' }
+Shot '3-print.png'
+[void](Wait-For 20 { Test-Path $result }); $said = Get-Content $result -Raw -ErrorAction SilentlyContinue
+$seen = (@(Names) | Where-Object { $_ } | Select-Object -Unique -First 60) -join ' | '
+Write-Host "page: $said"; Write-Host "on screen: $seen"
+Ok $opened "printing a document opens the print dialog (page: $said; on screen: $seen)"
+Stop-App; Remove-Item $saved, $result -ErrorAction SilentlyContinue
+
 # Updates: four bad offers first, then a good one
 foreach ($case in @(@('none', 'up_to_date'), @('tampered', 'bad_signature'), @('badsum', 'bad_checksum'), @('claims-signed', 'bad_publisher'))) {
   Try-Update $case[0]
