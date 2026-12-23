@@ -1,8 +1,7 @@
-import { allowFeature } from '../features/subscription/entitlements'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertTriangle, BookOpen, Bot, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Download, Info, Layers,
-  Lock, PencilLine, Printer, RefreshCw, Save, Send, Settings2, Sparkles, UserCheck, UserPlus, Users, UserX, X, XCircle,
+  AlertTriangle, BookOpen, Bot, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Info, Layers,
+  Lock, PencilLine, RefreshCw, Save, Send, Settings2, Sparkles, UserCheck, UserPlus, Users, UserX, X, XCircle,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
@@ -11,6 +10,9 @@ import {
   type EngineAssignment, type EngineFixedBlock, type EngineInput, type EnginePeriod, type EngineRequirement, type EngineResult,
   type EngineRoom, type EngineRow, type EngineSection, type EngineSubject, type EngineWorkload, type Proposal, type TeacherCandidate,
 } from '../utils/timetableEngine'
+import FilterPanel, { type FilterField } from '../features/common/FilterPanel'
+import type { DocSection } from '../features/documents'
+import { classTeacherId, qrCorner, standardQrs } from '../features/academic/standardQr'
 import './TimetableScheduler.css'
 
 const TimetableSetup = lazy(() => import('./TimetableSetup'))
@@ -21,7 +23,7 @@ type DbRow = EngineRow & { id: string; is_locked: boolean; source: string; gener
 type Run = { id: string; status: string; created_at: string; summary: Record<string, unknown> | null }
 type Notice = { id: number; tone: 'success' | 'warning' | 'error' | 'info'; title: string; text?: string }
 type Explanation = { summary: string; decisions: string[]; conflicts: { issue: string; suggestion: string }[] }
-type Props = { schoolId: string; schoolName?: string; academicYear: string; standards: Standard[]; teachers: Teacher[]; canManage: boolean; isAdmin?: boolean }
+type Props = { schoolId: string; academicYear: string; standards: Standard[]; teachers: Teacher[]; canManage: boolean; isAdmin?: boolean }
 type AssignTarget = { standard_name: string; section_name: string; subject_id: string; subject_name: string }
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6]
@@ -119,7 +121,7 @@ function AssignTeacherDialog({ target, schoolId, isAdmin, canManage, candidates,
   </div>
 }
 
-export default function TimetableScheduler({ schoolId, schoolName = '', academicYear, standards, teachers, canManage, isAdmin = false }: Props) {
+export default function TimetableScheduler({ schoolId, academicYear, standards, teachers, canManage, isAdmin = false }: Props) {
   const [year, setYear] = useState(academicYear)
   const [years, setYears] = useState<string[]>([academicYear])
   const [periods, setPeriods] = useState<EnginePeriod[]>([])
@@ -154,7 +156,7 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
   const [editMode, setEditMode] = useState(false)
   const [editCell, setEditCell] = useState<{ key: string; day: number; period: number } | null>(null)
   const [viewKey, setViewKey] = useState('')
-  const [printing, setPrinting] = useState(false)
+  const [printStandard, setPrintStandard] = useState(''), [printSection, setPrintSection] = useState('')
   const [showSetup, setShowSetup] = useState(false)
   const step1Ref = useRef<HTMLElement>(null)
   const step3Ref = useRef<HTMLElement>(null)
@@ -406,21 +408,36 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
     setDirty(true)
   }
 
-  // ----- Export -----
-  const exportRows = useMemo(() => [...lockedSelected, ...liveRows].sort((a, b) => a.standard_name.localeCompare(b.standard_name) || a.section_name.localeCompare(b.section_name) || a.day_of_week - b.day_of_week || a.period_number - b.period_number), [lockedSelected, liveRows])
-  const download = () => {
-    if (!allowFeature('reports.exports')) return
-    if (!exportRows.length) { notify('warning', 'No timetable to download yet.'); return }
-    const esc = (v: string | number) => '"' + String(v).replace(/"/g, '""') + '"'
-    const lines = [['Standard', 'Section', 'Day', 'Period', 'Start', 'End', 'Subject', 'Teacher ID', 'Teacher', 'Room'].map(esc).join(',')]
-    for (const r of exportRows) lines.push([r.standard_name, r.section_name, DAY_LABELS[r.day_of_week], periodList.find(p => p.period_number === r.period_number)?.period_label || r.period_number, hhmm(r.start_time), hhmm(r.end_time), subjectName(r.subject_id), r.teacher_person_id || '', teacherName(r.teacher_person_id), roomName(r.room_id)].map(esc).join(','))
-    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'timetable-' + year + '.csv'; a.click(); URL.revokeObjectURL(a.href)
-    notify('success', 'Timetable downloaded', 'CSV file opens in Excel or Google Sheets.')
-  }
-  const print = () => {
-    if (!exportRows.length) { notify('warning', 'No timetable to print yet.'); return }
-    setPrinting(true); window.setTimeout(() => { window.print(); setPrinting(false) }, 200)
+  // ----- Print and download -----
+  const everyRow = useMemo(() => [...fixedRows, ...liveRows], [fixedRows, liveRows])
+  const printable = useMemo(() => standards.flatMap(std => std.sections.map(section => ({ standard: std.name, section }))).filter(x => everyRow.some(r => r.standard_name === x.standard && r.section_name === x.section)), [standards, everyRow])
+  const printFields: FilterField[] = [
+    { key: 'standard', label: 'Standard', value: printStandard, onChange: v => { setPrintStandard(v); setPrintSection('') }, options: [{ value: '', label: 'All' }, ...new Set(printable.map(x => x.standard))] },
+    { key: 'section', label: 'Section', value: printSection, onChange: setPrintSection, options: [{ value: '', label: 'All' }, ...new Set(printable.filter(x => !printStandard || x.standard === printStandard).map(x => x.section))] },
+  ]
+  const buildTimetable = async (scope: 'filtered' | 'all') => {
+    const list = scope === 'all' ? printable : printable.filter(x => (!printStandard || x.standard === printStandard) && (!printSection || x.section === printSection))
+    if (!list.length) return 'There is no timetable for this selection yet.'
+    const qrs = await standardQrs(schoolId, [...new Set(list.map(x => x.standard))]), corners = new Map<string, Awaited<ReturnType<typeof qrCorner>>>()
+    const sections: DocSection[] = []
+    for (const { standard, section } of list) {
+      if (!corners.has(standard)) corners.set(standard, await qrCorner(standard, qrs[standard]))
+      const rows = everyRow.filter(r => r.standard_name === standard && r.section_name === section), classTeacher = classTeacherId(assignments, standard, section)
+      const usedDays = ALL_DAYS.filter(d => days.includes(d) || rows.some(r => r.day_of_week === d))
+      sections.push({
+        name: standard + ' ' + section, corner: corners.get(standard), blocks: [
+          { kind: 'facts', items: [['Standard', standard], ['Section', section], ['Class teacher', classTeacher ? teacherName(classTeacher) : 'Not assigned']] },
+          { kind: 'table', grid: true, head: ['Period', ...usedDays.map(d => DAY_LABELS[d])], strong: periodList.flatMap((p, i) => p.is_break ? [i] : []), rows: periodList.map(p => [p.period_label + '\n' + hhmm(p.start_time) + ' - ' + hhmm(p.end_time), ...usedDays.map(d => {
+            if (p.is_break) return p.period_label
+            const row = rows.find(r => r.day_of_week === d && r.period_number === p.period_number)
+            if (row) return subjectName(row.subject_id) + '\n' + teacherName(row.teacher_person_id)
+            return fixedBlocks.find(b => b.day_of_week === d && b.period_number === p.period_number && ((!b.standard_name && !b.teacher_person_id && !b.room_id) || (b.standard_name === standard && (!b.section_name || b.section_name === section))))?.label || ''
+          })]) },
+          ...(dirty && selectedKeys.has(sectionKey(standard, section)) ? [{ kind: 'text' as const, text: 'This sheet includes changes that are not saved yet.', tone: 'note' as const }] : []),
+        ],
+      })
+    }
+    return { title: 'Class timetable', academicYear: year, orientation: 'landscape' as const, fileName: list.length === 1 ? 'Timetable ' + list[0].standard + ' ' + list[0].section : 'Timetables ' + year, sections }
   }
 
   // ----- Grid -----
@@ -433,13 +450,12 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
     for (const list of byTeacher.values()) if (list.length > 1) list.forEach(r => out.add(sectionKey(r.standard_name, r.section_name) + '|' + r.day_of_week + '|' + r.period_number))
     return out
   }, [fixedRows, liveRows])
-  const grid = (key: string, printMode = false) => {
+  const grid = (key: string) => {
     const rows = rowsFor(key)
     const [standard, section] = key.split(' · ')
-    return <div className={printMode ? 'timetable-all-print' : 'tts-grid-wrap'} key={key}>
-      {printMode && <div className="timetable-print-head"><div><span>{(schoolName || 'AI ACADAMIX').toUpperCase()} · POWERED BY RADX</span><h2>{standard} · {section}</h2><b>Academic Year {year}</b></div></div>}
-      <div className={printMode ? 'timetable-matrix-wrap' : 'tts-grid-scroll'}>
-        <table className={printMode ? 'timetable-matrix' : 'tts-grid'}>
+    return <div className="tts-grid-wrap" key={key}>
+      <div className="tts-grid-scroll">
+        <table className="tts-grid">
           <thead><tr><th>Period</th>{days.map(d => <th key={d}>{DAY_LABELS[d]}</th>)}</tr></thead>
           <tbody>{periodList.map(p => <tr key={p.period_number} className={p.is_break ? 'tts-break' : ''}>
             <th><b>{p.period_label}</b><small>{hhmm(p.start_time)}–{hhmm(p.end_time)}</small></th>
@@ -449,12 +465,12 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
               const block = fixedBlocks.find(b => b.day_of_week === d && b.period_number === p.period_number && ((!b.standard_name && !b.teacher_person_id && !b.room_id) || (b.standard_name === standard && (!b.section_name || b.section_name === section))))
               const clash = clashCells.has(key + '|' + d + '|' + p.period_number)
               const editing = editCell?.key === key && editCell.day === d && editCell.period === p.period_number
-              const editable = editMode && !printMode && !locked && !block
+              const editable = editMode && !locked && !block
               return <td key={d} className={[row ? 'filled' : 'empty', clash ? 'clash' : '', locked ? 'locked' : '', editable ? 'editable' : '', editing ? 'editing' : ''].join(' ')}
                 onClick={() => { if (editable && !editing) setEditCell({ key, day: d, period: p.period_number }) }}>
                 {block && !row ? <span className="tts-block">{block.label}</span>
-                  : row ? <><b>{subjectName(row.subject_id)}{locked && !printMode && <Lock size={10}/>}</b><small>{teacherName(row.teacher_person_id)}</small>{!printMode && row.room_id && <em>{roomName(row.room_id)}</em>}</>
-                    : !printMode && <span className="tts-free">{editable ? '+ Add' : 'Free'}</span>}
+                  : row ? <><b>{subjectName(row.subject_id)}{locked && <Lock size={10}/>}</b><small>{teacherName(row.teacher_person_id)}</small>{row.room_id && <em>{roomName(row.room_id)}</em>}</>
+                    : <span className="tts-free">{editable ? '+ Add' : 'Free'}</span>}
                 {editing && <CellEditor section={selectedSections.find(x => sectionKey(x.standard_name, x.section_name) === key)!} day={d} periodLabel={p.period_label} row={row} subjects={subjects} requirements={requirements} assignments={assignments} teachers={teachers} teacherName={teacherName}
                   isBusy={id => [...fixedRows, ...liveRows].some(r => r.teacher_person_id === id && r.day_of_week === d && r.period_number === p.period_number && sectionKey(r.standard_name, r.section_name) !== key)}
                   onClose={() => setEditCell(null)} onApply={(s, t) => { setCell(key, d, p.period_number, s, t); setEditCell(null) }} />}
@@ -515,8 +531,7 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
         <button type="button" className="secondary-action" onClick={() => { setStep(1); step1Ref.current?.scrollIntoView({ behavior: 'smooth' }) }}><Layers size={14}/> Select standards</button>
         <button type="button" className="primary-action" disabled={busy !== '' || !canManage} onClick={() => void generate()}>{busy === 'generate' ? <RefreshCw size={14} className="tts-spin"/> : <Sparkles size={14}/>} {busy === 'generate' ? 'Generating…' : 'AI generate timetable'}</button>
         <button type="button" className="secondary-action" disabled={!canManage} onClick={startManualEdit}><PencilLine size={14}/> Manual edit</button>
-        <button type="button" className="secondary-action" onClick={download}><Download size={14}/> Download</button>
-        <button type="button" className="secondary-action" onClick={print}><Printer size={14}/> Print</button>
+        <FilterPanel schoolId={schoolId} fields={printFields} documents={[{ id: 'timetable', label: 'Class timetable', build: buildTimetable }]}/>
       </div>
     </header>
 
@@ -669,7 +684,6 @@ export default function TimetableScheduler({ schoolId, schoolName = '', academic
       onClose={() => setAssignTarget(null)}
       onSaved={async name => { const t = assignTarget; setAssignTarget(null); await load(); notify('success', 'Teacher assigned', name + ' now teaches ' + t.subject_name + ' in ' + t.standard_name + ' · ' + t.section_name + '. Scheduling data re-checked.') }}
     />}
-    {printing && <div className="timetable-all-print-container tts-print">{[...selectedKeys].filter(k => rowsFor(k).length).map(k => grid(k, true))}</div>}
     <div className="tts-foot no-print"><ChevronDown size={12}/> {loading ? 'Loading…' : periodList.length + ' time slots · ' + dbRows.length + ' saved lessons in ' + year + ' · ' + rooms.filter(r => r.is_active).length + ' rooms'}</div>
   </div>
 }
