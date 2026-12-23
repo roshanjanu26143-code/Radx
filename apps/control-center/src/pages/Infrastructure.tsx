@@ -5,7 +5,7 @@ import { useApi } from '../lib/useApi'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
 import { fmtAgo, fmtBytes, fmtDate, fmtNum, fmtUsd, todayIST, title } from '../lib/format'
-import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Loading, Meter, Note, PageHeader, Tabs } from '../components/ui'
+import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Loading, Note, PageHeader, Tabs } from '../components/ui'
 import { BarList, Chart } from '../components/Chart'
 
 export function DatabasePage() {
@@ -53,60 +53,6 @@ export function DatabasePage() {
             : <button className="btn" onClick={async () => setBackups(await api('database.backups'))}>Check backups</button>}
         </Card>}
       </>}
-    </>
-  )
-}
-
-export function StoragePage() {
-  const { can } = useAuth()
-  const { data: d, error, loading, reload } = useApi<any>('storage.overview')
-  const [dialog, setDialog] = useState<null | { kind: 'extra'; school: any } | { kind: 'package'; pkg: any }>(null)
-  const [form, setForm] = useState<Record<string, any>>({})
-  return (
-    <>
-      <PageHeader title="Storage" description="Supabase Storage usage measured from stored object metadata." />
-      <ErrorState error={error} retry={reload} />
-      {loading && !d ? <Loading /> : d && <>
-        <div className="kpis">
-          <Kpi label="Total used" value={fmtBytes(d.total.bytes)} hint={`${fmtNum(d.total.files)} files`} />
-          <Kpi label="Not linked to a school" value={fmtBytes(d.unattributed.bytes)} hint={`${fmtNum(d.unattributed.files)} files`} />
-          <Kpi label="Storage packages" value={fmtNum(d.packages.length)} hint={d.packages.length ? '' : 'None configured'} />
-        </div>
-        <div className="grid-2">
-          <Card title="Images and files"><BarList items={d.buckets.map((b: any) => ({ label: b.bucket, value: b.bytes, hint: `${b.files} files` }))} format={fmtBytes} /></Card>
-          <Card title="Uploads (last 90 days)"><Chart kind="bar" data={d.uploads_by_day} x="day" series={[{ key: 'bytes', label: 'Uploaded' }]} format={fmtBytes} emptyLabel="No uploads in the last 90 days." /></Card>
-        </div>
-        <Card title="Usage by school">
-          <DataTable rows={d.schools} searchKeys={['school_name', 'school_id']} exportName="storage-by-school" columns={[
-            { key: 'school_name', label: 'School', render: (r) => <Link to={`/p/acadamix/schools/${r.school_id}`}>{r.school_name}</Link> }, { key: 'plan_code', label: 'Plan' },
-            { key: 'bytes', label: 'Used', align: 'right', render: (r) => fmtBytes(r.bytes) }, { key: 'files', label: 'Files', align: 'right', render: (r) => fmtNum(r.files) },
-            { key: 'limit_bytes', label: 'Limit', render: (r) => r.limit_bytes ? `${fmtBytes(r.limit_bytes)} (${r.limit_source})` : <span className="muted">Not configured</span> },
-            { key: 'meter', label: 'Used %', render: (r) => <Meter value={r.bytes} max={r.limit_bytes} /> },
-            { key: 'extra_bytes', label: 'Extra granted', align: 'right', render: (r) => fmtBytes(r.extra_bytes) },
-            { key: 'x', label: '', render: (r) => can('storage.manage') && <button className="btn btn-sm" onClick={() => { setForm({ gb: Number(r.extra_bytes) / 1073741824 }); setDialog({ kind: 'extra', school: r }) }}>Extra storage</button> },
-          ]} />
-        </Card>
-        <Card title="Storage extension packages" actions={can('storage.manage') && <button className="btn btn-sm" onClick={() => { setForm({ package_code: '', display_name: '', gb: 10, price_inr: '', billing_period: 'yearly', is_active: true }); setDialog({ kind: 'package', pkg: null }) }}>Add package</button>}>
-          {d.packages.length ? <DataTable rows={d.packages} columns={[{ key: 'package_code', label: 'Code' }, { key: 'display_name', label: 'Name' }, { key: 'extra_bytes', label: 'Adds', render: (r) => fmtBytes(r.extra_bytes) }, { key: 'price_inr', label: 'Price', render: (r) => (r.price_inr === null ? '—' : `₹${r.price_inr}`) }, { key: 'billing_period', label: 'Period' }, { key: 'is_active', label: 'Active', render: (r) => (r.is_active ? 'Yes' : 'No') },
-            { key: 'x', label: '', render: (r) => can('storage.manage') && <button className="btn btn-sm" onClick={() => { setForm({ ...r, gb: Number(r.extra_bytes) / 1073741824 }); setDialog({ kind: 'package', pkg: r }) }}>Edit</button> }]} />
-            : <Empty title="No packages configured">Schools see "not published" for storage upgrades until a package exists.</Empty>}
-        </Card>
-        {d.notes.map((n: string) => <Note key={n}>{n}</Note>)}
-      </>}
-      {dialog?.kind === 'extra' && <ActionDialog title={`Extra storage for ${dialog.school.school_name}`} confirmLabel="Save" onClose={() => setDialog(null)}
-        onConfirm={async (reason) => { await api('storage.action', { p_action: 'set_extra', p_params: { school_id: dialog.school.school_id, extra_bytes: Math.round(Number(form.gb) * 1073741824) }, p_reason: reason }); reload() }}
-        description="Extra storage is added on top of the plan limit.">
-        <label className="field"><span>Extra storage (GB)</span><input type="number" min={0} step="0.5" value={form.gb} onChange={(e) => setForm({ ...form, gb: e.target.value })} /></label></ActionDialog>}
-      {dialog?.kind === 'package' && <ActionDialog title={dialog.pkg ? `Edit ${dialog.pkg.package_code}` : 'New storage package'} confirmLabel="Save package" onClose={() => setDialog(null)}
-        onConfirm={async (reason) => { await api('storage.action', { p_action: 'upsert_package', p_params: { package_code: form.package_code, display_name: form.display_name, extra_bytes: Math.round(Number(form.gb) * 1073741824), price_inr: form.price_inr === '' ? null : Number(form.price_inr), billing_period: form.billing_period, is_active: form.is_active }, p_reason: reason }); reload() }}>
-        <div className="grid-2 tight">
-          <label className="field"><span>Code</span><input disabled={!!dialog.pkg} value={form.package_code} onChange={(e) => setForm({ ...form, package_code: e.target.value.toUpperCase() })} placeholder="STORAGE_10GB" /></label>
-          <label className="field"><span>Name</span><input value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} /></label>
-          <label className="field"><span>Adds (GB)</span><input type="number" min={1} value={form.gb} onChange={(e) => setForm({ ...form, gb: e.target.value })} /></label>
-          <label className="field"><span>Price (₹)</span><input type="number" min={0} value={form.price_inr ?? ''} onChange={(e) => setForm({ ...form, price_inr: e.target.value })} /></label>
-          <label className="field"><span>Billing period</span><select value={form.billing_period} onChange={(e) => setForm({ ...form, billing_period: e.target.value })}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="half_yearly">Half-yearly</option><option value="yearly">Yearly</option><option value="one_time">One time</option></select></label>
-          <label className="field check"><input type="checkbox" checked={!!form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /><span>Active (offered to schools)</span></label>
-        </div></ActionDialog>}
     </>
   )
 }
