@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import pickle
 import socketserver
 import threading
 import time
@@ -12,7 +13,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from radx_safety import connect, rules
+from radx_safety import connect, rules, scene
 from radx_safety.app import Gateway, test_connection as try_connection
 from radx_safety.cloud import Cloud, CloudError
 from radx_safety.detect import BAG, PERSON, Box, Detector
@@ -102,22 +103,79 @@ def test_fall_and_help():
     assert play(engine(rule("fall_detected")), lambda t: [person(500)], 10) == []
 
 
-def test_altercation_needs_strong_movement():
-    rng = np.random.default_rng(1)
-    texture = rng.integers(0, 255, (60, 60, 3), np.uint8).repeat(5, 0).repeat(5, 1)
+class LooksLike:
+    """Stands in for the picture model: says how much the area looks like a fight."""
+    finds = frozenset({"smoke_indicator", "fire_indicator"})
 
-    def struggle(t):
-        f = FRAME.copy()
-        dx = int(35 * np.sin(t * 2 * np.pi * 1.2))
-        f[250:550, 430 + dx:730 + dx] = texture
-        return f
+    def __init__(self, likeness):
+        self.likeness, self.asked = likeness, 0
+        heads = np.load(scene.HERE / "scene_heads.npz")
+        self.heads = {k: heads[k] for k in heads.files}
+
+    def fight_likeness(self, frame, area):
+        self.asked += 1
+        return self.likeness
+
+    altercation = scene.Scene.altercation
+
+
+def struggle(t):
+    texture = np.random.default_rng(1).integers(0, 255, (60, 60, 3), np.uint8).repeat(5, 0).repeat(5, 1)
+    f = FRAME.copy()
+    dx, half = int(35 * np.sin(t * 2 * np.pi * 1.2)), 150
+    f[250:550, 430 + dx:430 + dx + half] = texture[:, :half]        # two halves moving against each other
+    f[250:550, 580 - dx:580 - dx + half] = texture[:, half:]
+    return f
+
+
+def fights(likeness, scene_at, seconds=6, frame=struggle, **over):
+    e = engine(rule("physical_altercation", persist_seconds=1, min_confidence=0.7, **over))
+    e.scene = LooksLike(likeness)
+    return play(e, scene_at, seconds, frame=frame), e.scene.asked
+
+
+def test_altercation_needs_the_look_and_two_people():
     pair = lambda t: [person(500), person(570)]
-    still = FRAME.copy()
-    still[250:550, 430:730] = texture
-    r = rule("physical_altercation", persist_seconds=1)
-    assert play(engine(r), pair, 5, frame=still, fps=8) == []                       # talking close together
-    assert len(play(engine(r), pair, 5, frame=struggle, fps=8)) == 1
-    assert play(engine(r), lambda t: [person(100), person(900)], 5, frame=struggle, fps=8) == []   # not near each other
+    found, asked = fights(5.0, pair)
+    assert len(found) == 1 and asked <= 13                                   # looks twice a second, not at every picture
+    assert fights(-3.0, pair, frame=FRAME)[0] == []                          # standing close together
+    assert fights(5.0, lambda t: [person(500)])[0] == []                     # one person alone
+    e = engine(rule("physical_altercation", persist_seconds=1))
+    assert play(e, pair, 6, frame=struggle) == []                            # without the picture model nothing is claimed
+
+
+def test_group_needs_enough_people_near():
+    r = dict(persist_seconds=1, min_confidence=0.7, threshold=4)
+    for places, n in (((420, 500, 570, 650), 1), ((500, 570, 1100, 1190), 0)):
+        e = engine(rule("group_confrontation", **r))
+        e.scene = LooksLike(5.0)
+        assert len(play(e, lambda t: [person(x) for x in places], 6, frame=struggle)) == n
+
+
+def test_weights_file_with_a_program_inside_is_refused(tmp_path):
+    f = tmp_path / "x.pt"
+    f.write_bytes(pickle.dumps(os.system))
+    with pytest.raises(pickle.UnpicklingError):
+        scene.read_weights(f)
+
+
+def test_wrong_download_is_refused_and_removed(tmp_path, monkeypatch):
+    other = tmp_path / "other.pt"
+    other.write_bytes(b"something else")
+    monkeypatch.setenv("RADX_SCENE_WEIGHTS", str(other))
+    with pytest.raises(RuntimeError):
+        scene.fetch_scene(tmp_path)
+    assert sorted(p.name for p in (tmp_path / "scene").iterdir()) == ["scene.onnx"]
+
+
+@pytest.mark.skipif(not os.environ.get("RADX_SCENE_WEIGHTS"), reason="needs the 600 MB weights file")
+def test_real_picture_model(tmp_path):
+    s = scene.Scene(scene.fetch_scene(tmp_path))
+    assert (tmp_path / "scene" / "scene_weights.bin").stat().st_size > 300_000_000 and not (tmp_path / "scene" / "download.pt").exists()
+    v = s.numbers([FRAME[:224, :224], FRAME[:224, :224]])
+    assert v.shape == (2, 512) and np.allclose(np.linalg.norm(v, axis=1), 1, atol=1e-4)
+    scores = s.smoke_fire(FRAME)
+    assert set(scores) == set(s.finds) and max(scores.values()) < 0.8         # a grey picture is not a fire
 
 
 def test_long_condition_is_one_event_then_reminders():

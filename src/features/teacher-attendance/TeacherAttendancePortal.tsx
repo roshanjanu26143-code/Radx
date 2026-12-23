@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Camera, Check, ChevronRight, Eye, EyeOff, LogOut, QrCode, Search, ShieldCheck, Sun, Moon, Users, Wifi, WifiOff } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { extractQrToken, localDate, sessionLabel, SESSION_ORDER, suggestSession, type SessionCode } from './sessions'
+import TeacherSafety, { endTeacherSafety, startTeacherSafety } from './TeacherSafety'
 import './teacher-attendance.css'
 
 type QrInfo = { school_id: string; school_name: string; standard_name: string; sections: string[]; sessions: SessionCode[]; academic_year: string }
@@ -132,8 +133,9 @@ export default function TeacherAttendancePortal({ initialToken = '' }: { initial
     if (busy || !token) return
     setBusy(true); setError('')
     try {
-      const data = await callAttendance<{ teacher: Teacher; assigned_sections: string[]; sessions?: SessionCode[]; submitted?: Submitted[] }>({ action: 'verify_teacher', qr_token: token, teacher_id: teacherId.trim(), password, attendance_date: date })
+      const data = await callAttendance<{ teacher: Teacher; assigned_sections: string[]; sessions?: SessionCode[]; submitted?: Submitted[]; safety_key?: string | null }>({ action: 'verify_teacher', qr_token: token, teacher_id: teacherId.trim(), password, attendance_date: date })
       const available = data.sessions?.length ? data.sessions : sessions
+      startTeacherSafety(data.safety_key, data.teacher.full_name)
       setTeacher(data.teacher); setSections(data.assigned_sections || []); setSessions(available); setSubmitted(data.submitted || [])
       pickDefaults(data.assigned_sections || [], available, data.submitted || [])
       setStep('choose')
@@ -164,7 +166,7 @@ export default function TeacherAttendancePortal({ initialToken = '' }: { initial
 
   const setAll = (mark: Mark) => setMarks(Object.fromEntries(students.map(s => [s.person_id, mark])))
   const toggle = (id: string) => setMarks(m => ({ ...m, [id]: (m[id] || 'PRESENT') === 'PRESENT' ? 'ABSENT' : 'PRESENT' }))
-  const signOut = () => { setTeacher(null); setPassword(''); setTeacherId(''); setStudents([]); setMarks({}); setSubmitted([]); setError(''); setStep(info ? 'signin' : 'scan') }
+  const signOut = () => { if (teacher) endTeacherSafety(); setTeacher(null); setPassword(''); setTeacherId(''); setStudents([]); setMarks({}); setSubmitted([]); setError(''); setStep(info ? 'signin' : 'scan') }
   const anotherSession = () => { setStudents([]); setMarks({}); setError(''); pickDefaults(sections, sessions, submitted); setStep('choose') }
   const scanAnother = () => { signOut(); setInfo(null); setToken(''); setTokenInput(''); setStep('scan'); window.history.replaceState(null, '', '/teacher-attendance') }
 
@@ -182,6 +184,7 @@ export default function TeacherAttendancePortal({ initialToken = '' }: { initial
     </header>
 
     <main className="tap-main">
+      <TeacherSafety/>
       <ol className="tap-steps" aria-label="Progress">{steps.map((name, i) => <li key={name} className={i < stepIndex ? 'done' : i === stepIndex ? 'current' : ''}><span>{i < stepIndex ? <Check size={12} /> : i + 1}</span>{name}</li>)}</ol>
 
       {info && step !== 'scan' && <div className="tap-class-banner">

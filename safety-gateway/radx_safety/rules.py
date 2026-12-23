@@ -1,7 +1,8 @@
 """From boxes to safety events: follow people for a moment, then apply the school's rules for this camera.
 
 Standard rules (restricted area, hours, crowd, unattended bag) follow from where people are.
-Experimental rules (altercation, confrontation, fall, sudden movement) are estimates from body shape and motion strength.
+Experimental rules (altercation, confrontation, fall, sudden movement) are estimates from body shape, movement and, for
+altercations, the picture model.
 They will be wrong at times. That is why Acadamix only ever says "possible" and a person must check.
 """
 import time
@@ -14,13 +15,14 @@ import cv2
 import numpy as np
 
 from .detect import BAG, PERSON, Box
+from .fight import FightWindow, closest
 
 STANDARD = {"restricted_entry", "after_hours_movement", "crowd_gathering", "unusual_occupancy"}
-EXPERIMENTAL = {"crowd_movement", "physical_altercation", "group_confrontation", "fall_detected", "assistance_needed"}
+EXPERIMENTAL = {"crowd_movement", "fall_detected", "assistance_needed"}
+WITH_SCENE = {"physical_altercation", "group_confrontation"}     # need the picture model as well
 WITH_BAGS = {"unattended_object"}
 GAP = 1.5          # seconds a condition may drop out (somebody walks past the camera) without starting again
 REPEAT = 60        # while something goes on, tell Acadamix again this often
-MOTION_WIDTH = 320
 
 
 def in_hours(rule: dict, at: float, tz: str) -> bool:
@@ -113,34 +115,23 @@ class Condition:
 
 
 class CameraRules:
-    def __init__(self, tz: str = "Asia/Kolkata"):
-        self.tz, self.rules, self.zones = tz, {}, []
+    def __init__(self, tz: str = "Asia/Kolkata", scene=None):
+        self.tz, self.rules, self.zones, self.scene = tz, {}, [], scene
         self.tracker = Tracker()
         self.open: dict[tuple, Condition] = {}
-        self._gray, self._gray_at = None, 0.0
+        self.fight = FightWindow()
 
     def configure(self, rules: list[dict], zones: list[dict], tz: str) -> None:
         self.tz, self.rules, self.zones = tz, {r["category_key"]: r for r in rules}, zones
         self.open = {k: c for k, c in self.open.items() if k[0] in self.rules}
 
-    # ---- motion strength inside a box, in body heights per second
-    def _motion(self, frame, at: float):
-        gray = cv2.cvtColor(cv2.resize(frame, (MOTION_WIDTH, round(frame.shape[0] * MOTION_WIDTH / frame.shape[1]))), cv2.COLOR_BGR2GRAY)
-        before, dt = self._gray, at - self._gray_at
-        self._gray, self._gray_at = gray, at
-        if before is None or before.shape != gray.shape or not 0.02 < dt < 1.0:
-            return None
-        flow = cv2.calcOpticalFlowFarneback(before, gray, None, 0.5, 3, 21, 2, 5, 1.1, 0)
-        return np.hypot(flow[..., 0], flow[..., 1]) / dt, MOTION_WIDTH / frame.shape[1]
-
-    @staticmethod
-    def _strength(motion, box, height: float) -> float:
-        if motion is None:
-            return 0.0
-        speed, k = motion
-        x1, y1, x2, y2 = (int(max(0, v * k)) for v in box)
-        part = speed[y1:y2 + 1, x1:x2 + 1]
-        return float(np.percentile(part, 85)) / max(height * k, 1) if part.size else 0.0
+    def _altercation(self, frame, boxes: list[Box], at: float):
+        """(score, area around the two people closest together) or None."""
+        self.fight.move(frame, boxes, at)
+        if self.fight.wants_look(at) and (near := closest(boxes)):
+            self.fight.look(at, self.scene.fight_likeness(frame, near[1]), *near)
+        numbers = self.fight.numbers(at)
+        return None if numbers is None else (self.scene.altercation(numbers), self.fight.area)
 
     def process(self, frame, boxes: list[Box], at: float | None = None, scenes: dict[str, float] | None = None) -> list[dict]:
         """Returns events that lasted long enough. Each: category, confidence, persisted_seconds, detected_at, uid, box."""
@@ -179,35 +170,30 @@ class CameraRules:
                 if not moved and not owner:
                     found[("unattended_object", str(t.id))] = (t.box.score, box(t))
 
+        if self.scene and any(map(on, WITH_SCENE)):
+            hit = self._altercation(frame, boxes, at)
+            if hit:
+                score, (x1, y1, x2, y2) = hit
+                if on("physical_altercation"):
+                    found[("physical_altercation", "")] = (score, (x1, y1, x2, y2))
+                if on("group_confrontation"):
+                    room = max(x2 - x1, y2 - y1) * 0.75
+                    group = [t for t in people if x1 - room < t.box.center[0] < x2 + room and y1 - room < t.box.center[1] < y2 + room]
+                    if len(group) >= (self.rules["group_confrontation"].get("threshold") or 4):
+                        found[("group_confrontation", "")] = (score, around(group))
+
         if EXPERIMENTAL & self.rules.keys():
-            motion = self._motion(frame, at) if len(people) >= 2 and any(map(on, ("physical_altercation", "group_confrontation"))) else None
-            close = []
-            for i, a in enumerate(people):
-                for b in people[i + 1:]:
-                    size = (a.box.h + b.box.h) / 2
-                    if min(a.box.h, b.box.h) / max(a.box.h, b.box.h) > 0.6 and abs(a.box.center[0] - b.box.center[0]) < size * 0.55 and abs(a.box.foot[1] - b.box.foot[1]) < size * 0.3:
-                        close.append((a, b))
-            strong = [(self._strength(motion, around(p), (p[0].box.h + p[1].box.h) / 2), p) for p in close]
-            if strong and on("physical_altercation"):
-                s, pair = max(strong, key=lambda v: v[0])
-                # two people walking side by side stay near 1 body height a second; struggling goes well above it
-                score = min(0.95, (s - 0.9) / 1.6 * 0.5 + 0.5)
-                if s > 0.9:
-                    found[("physical_altercation", "")] = (score * min(1.0, 0.4 + pair[0].box.score), around(pair))
-            if strong and on("group_confrontation"):
-                group = {t.id: t for s, p in strong if s > 0.7 for t in p}
-                if len(group) >= (self.rules["group_confrontation"].get("threshold") or 4):
-                    found[("group_confrontation", "")] = (min(0.95, 0.5 + 0.5 * max(s for s, _ in strong) / 2.5), around(list(group.values())))
             if on("crowd_movement"):
                 fast = [t for t in people if t.speed() > 1.2]
                 if len(fast) >= (self.rules["crowd_movement"].get("threshold") or 6) and len(fast) >= len(people) * 0.6:
                     found[("crowd_movement", "")] = (0.5 + 0.4 * len(fast) / len(people), around(fast))
             for t in people:
-                if t.box.w > 1.25 * t.box.h and t.box.y2 < h - 2:
+                if t.box.w > 1.25 * t.box.h:
+                    cut = t.box.y2 >= h - 2                  # partly below the picture: a fall can end there, but a seated person also looks like this
                     fell = t.stood and at - t.stood < 30     # seen upright shortly before
                     if fell and on("fall_detected"):
-                        found[("fall_detected", str(t.id))] = (min(0.95, 0.35 + 0.6 * t.box.score), box(t))
-                    if on("assistance_needed") and t.speed(3) < 0.2:
+                        found[("fall_detected", str(t.id))] = (min(0.95, 0.45 + 0.5 * t.box.score), box(t))
+                    if on("assistance_needed") and not cut and t.speed(3) < 0.2:
                         found[("assistance_needed", str(t.id))] = (min(0.95, (0.3 if fell else 0.2) + 0.6 * t.box.score), box(t))
         for key, score in (scenes or {}).items():
             if on(key) and score >= self.rules[key]["min_confidence"]:

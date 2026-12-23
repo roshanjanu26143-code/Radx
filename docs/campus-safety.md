@@ -18,6 +18,7 @@ camera / recorder ──LAN──> safety gateway (safety-gateway/) ──HTTPS�
 | Edge functions | `safety-gateway` (gateway sign-in with its own token), `safety-media` (evidence links), `safety-worker` (deliveries) |
 | App | `src/features/campus-safety/`, the CCTV tab in `src/features/school-design/SchoolDesign.tsx` |
 | RADX release, detections, usage | `apps/control-center/src/pages/Safety.tsx` |
+| Teachers: warning in the Teacher Portal, alerts on their phone, detection texts | `supabase/migrations/20261230090000_campus_safety_teachers.sql`, `supabase/functions/_shared/safety/teacher.ts`, `src/features/teacher-attendance/TeacherSafety.tsx` |
 | Gateway | `safety-gateway/` with its own README |
 
 ## Rules the code keeps
@@ -36,7 +37,14 @@ camera / recorder ──LAN──> safety gateway (safety-gateway/) ──HTTPS�
 ## Rights
 
 The Admin has all rights. Every other role starts with the least it needs and no camera; Safety Settings changes it per role
-or person, including which cameras. Teachers have no Acadamix login today, so the app and browser channels cannot reach them.
+or person, including which cameras. 
+Teachers have no Acadamix login. They get the warning in the Teacher Portal after signing in there with their Teacher ID and password: what,
+where and when, without camera, picture, incident number or controls. With "Also when closed" their phone also gets a notification.
+The page holds a random key for this (12 hours, 90 days with phone alerts); the database keeps only its hash. It ends on sign-out,
+or when the teacher, the assignment or the module is switched off.
+
+RADX company users have no way to footage, live pictures, incidents or evidence. The Control Center shows whether the module runs,
+and counts and sizes against the plan, not how many alerts a school had.
 
 ## Subscription
 
@@ -46,8 +54,8 @@ no price is set until RADX does it. Unlike older modules this one is refused by 
 
 ## Going live
 
-1. Apply the two migrations, in order. Nothing is visible to schools yet.
-2. Deploy `safety-gateway` and `safety-worker` (JWT check off, they check their own secrets), `safety-media` (JWT check on) and `platform-admin`.
+1. Apply the three migrations, in order. Nothing is visible to schools yet.
+2. Deploy `safety-gateway` and `safety-worker` (JWT check off, they check their own secrets), `safety-media` (JWT check on), `qr-attendance` (JWT check off) and `platform-admin`.
 3. Secrets: `RADX_APP_URL`; for email `RESEND_API_KEY` and `RADX_EMAIL_FROM`; optional `VAPID_SUBJECT`. Browser push keys and the worker secret make themselves.
 4. Deploy Acadamix and the Control Center.
 5. Control Center: put the features and limits in packages, price the add-ons, then **Campus Safety > Make available**.
@@ -56,7 +64,8 @@ no price is set until RADX does it. Unlike older modules this one is refused by 
 Rollback: turn the module off in the Control Center. It disappears everywhere and detection stops; no data is removed.
 
 Before the first real school: legal review (DPDP Act, state CCTV rules, consent for minors), a check with the school's own cameras,
-and a measured trial of each detection. The detections marked "Early version" are movement rules, not a trained violence model.
+and a measured trial of each detection. What was measured on recorded material is in `safety-gateway/README.md`; no detection was
+measured on a school's cameras yet.
 
 ## Tests
 

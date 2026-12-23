@@ -17,7 +17,7 @@ PGRST_DB_URI="postgres://$PGUSER:$PGPASSWORD@$PGHOST/$DB" PGRST_DB_SCHEMAS=publi
 cp -r "$repo/supabase/functions" "$here/serve.ts" "$here/stack.ts" "$W/"; echo 'export {};' > "$W/empty.ts"
 echo '{"nodeModulesDir":"none","imports":{"https://esm.sh/@supabase/supabase-js@2":"npm:@supabase/supabase-js@2","jsr:@supabase/functions-js/edge-runtime.d.ts":"./empty.ts"}}' > "$W/deno.json"
 cd "$W"; export FUNCTIONS='{}' p=54331
-for f in safety-gateway safety-media safety-worker; do "$T/deno/deno" run -A serve.ts $p functions/$f/index.ts > "$W/$f.log" 2>&1 & FUNCTIONS="$(python3 -c "import json,sys;d=json.loads(sys.argv[1]);d['$f']='http://127.0.0.1:$p';print(json.dumps(d))" "$FUNCTIONS")"; p=$((p+1)); done
+for f in safety-gateway safety-media safety-worker qr-attendance; do "$T/deno/deno" run -A serve.ts $p functions/$f/index.ts > "$W/$f.log" 2>&1 & FUNCTIONS="$(python3 -c "import json,sys;d=json.loads(sys.argv[1]);d['$f']='http://127.0.0.1:$p';print(json.dumps(d))" "$FUNCTIONS")"; p=$((p+1)); done
 "$T/deno/deno" run -A stack.ts > "$W/stack.log" 2>&1 &
 cat > "$W/mtx.yml" <<Y
 logLevel: error

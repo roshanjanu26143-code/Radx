@@ -23,8 +23,8 @@ SCENE_EVERY = 1.0
 
 
 class Gateway:
-    def __init__(self, state: State, cloud: Cloud, detector: Detector, heartbeat: float = HEARTBEAT):
-        self.state, self.cloud, self.detector, self.heartbeat = state, cloud, detector, heartbeat
+    def __init__(self, state: State, cloud: Cloud, detector: Detector, heartbeat: float = HEARTBEAT, scene=None):
+        self.state, self.cloud, self.detector, self.heartbeat, self.scene = state, cloud, detector, heartbeat, scene
         self.config: dict = {"hash": None, "cameras": [], "evidence": {}, "timezone": "Asia/Kolkata"}
         self.cameras: dict[str, video.Camera] = {}
         self.setups: dict[str, dict] = {}
@@ -51,8 +51,12 @@ class Gateway:
     def capabilities(self) -> list[str]:
         """Only what this gateway can really do right now."""
         out = set(self.scenes)
+        if self.scene:
+            out |= self.scene.finds
         if PERSON in self.detector.finds:
             out |= rules.STANDARD | rules.EXPERIMENTAL
+            if self.scene:
+                out |= rules.WITH_SCENE
         if BAG in self.detector.finds:
             out |= rules.WITH_BAGS
         return sorted(out)
@@ -68,7 +72,7 @@ class Gateway:
                     self.rules.pop(cid, None)
             for cid, c in wanted.items():
                 self.setups[cid] = c
-                self.rules.setdefault(cid, rules.CameraRules()).configure(c["rules"], c["zones"], config["timezone"])
+                self.rules.setdefault(cid, rules.CameraRules(scene=self.scene)).configure(c["rules"], c["zones"], config["timezone"])
                 if cid not in self.cameras:
                     cam = self.cameras[cid] = video.Camera(cid, lambda c=c: resolve(c["connection"]["kind"], self.state.unseal(c["connection"]["sealed"]), c["channel"]))
                     cam.start()
@@ -82,7 +86,7 @@ class Gateway:
             seconds = self.processed.get(cid, 0.0)
             self.processed[cid] = seconds - int(seconds)
             cams.append({"id": cid, "status": cam.status, "code": cam.code, "ai": "running" if running else "stopped", "recording": "unknown", "processed_seconds": int(seconds)})
-        return {"version": __version__, "capabilities": self.capabilities, "engine": {"detector": self.detector.name, "models": sorted(self.scenes), "waiting": self.state.waiting()}, "cameras": cams}
+        return {"version": __version__, "capabilities": self.capabilities, "engine": {"detector": self.detector.name, "models": sorted(self.scenes) + (["openclip-vit-b-32"] if self.scene else []), "waiting": self.state.waiting()}, "cameras": cams}
 
     def beat(self) -> None:
         report = self.report()
@@ -133,7 +137,9 @@ class Gateway:
                     boxes = self.detector.find(frame)
                     if time.time() - scene_at.get(cid, 0) >= SCENE_EVERY:
                         scene_at[cid] = time.time()
-                        scene_last[cid] = {k: m.score(frame) for k, m in self.scenes.items() if k in self.rules[cid].rules}
+                        wanted = self.rules[cid].rules
+                        scene_last[cid] = self.scene.smoke_fire(frame) if self.scene and self.scene.finds & wanted.keys() else {}
+                        scene_last[cid] |= {k: m.score(frame) for k, m in self.scenes.items() if k in wanted}    # a school's own model goes first
                     events = self.rules[cid].process(frame, boxes, at, scene_last.get(cid))
                 except Exception as e:
                     log.error("picture check failed: %s", type(e).__name__)
