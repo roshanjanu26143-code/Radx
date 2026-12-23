@@ -81,11 +81,10 @@ export function SchoolDetailPage() {
           <Kpi label="Students" value={fmtNum(d.counts.students)} /><Kpi label="Teachers" value={fmtNum(d.counts.teachers)} /><Kpi label="Staff" value={fmtNum(d.counts.staff)} />
           <Kpi label="Login accounts" value={fmtNum(d.users.role_users + (d.users.admin_present ? 1 : 0))} /><Kpi label="Storage" value={fmtBytes(d.storage.used_bytes)} /><Kpi label="AI requests (30d)" value={fmtNum(d.ai.last_30_days.requests)} />
         </div></Card>
-        <Card title="Students by standard"><BarList items={d.students_by_standard.map((x: any) => ({ label: x.standard, value: x.count }))} empty="No students recorded." /></Card>
         <Card title="Platform audit for this school">{d.platform_audit.length ? <ul className="list">{d.platform_audit.slice(0, 8).map((a: any, i: number) => <li key={i}><span><strong>{title(a.action)}</strong> <small className="muted">{a.admin} · {a.reason}</small></span><small className="muted">{fmtDate(a.at, true)}</small></li>)}</ul> : <Empty title="No platform actions yet" />}</Card>
       </div>}
-      {tab === 'users' && <PeopleTab schoolId={id} kind="users" summary={d.users} />}
-      {tab === 'students' && <PeopleTab schoolId={id} kind="students" summary={d.counts} />}
+      {tab === 'users' && <PeopleTab kind="users" summary={d.users} />}
+      {tab === 'students' && <PeopleTab kind="students" summary={d.counts} />}
       {tab === 'subscription' && <div className="grid-2">
         <Card title="Subscription"><KV items={[['Plan', `${sub.plan_name ?? sub.plan_code ?? '—'}`], ['Status', <Badge value={sub.plan_status} />], ['Selected', fmtDate(sub.plan_selected_at)], ['Trial', `${fmtDate(sub.trial_started_at)} → ${fmtDate(sub.trial_ends_at)}`],
           ['Subscription', `${fmtDate(sub.subscription_started_at)} → ${fmtDate(sub.subscription_ends_at)}`], ['Extra storage', fmtBytes(sub.storage_extra_bytes)]]} />
@@ -102,10 +101,7 @@ export function SchoolDetailPage() {
         <div className="kpis kpis-tight"><Kpi label="Requests" value={fmtNum(d.ai.last_30_days.requests)} /><Kpi label="Failed" value={fmtNum(d.ai.last_30_days.failed)} /><Kpi label="Tokens" value={fmtNum(d.ai.last_30_days.tokens)} /><Kpi label="Estimated cost" value={fmtUsd(d.ai.last_30_days.cost_usd)} /></div>
         {d.ai.settings ? <KV items={[['AI status', <Badge value={d.ai.settings.status} />], ['Daily request limit', fmtNum(d.ai.settings.daily_request_limit)], ['Monthly token limit', fmtNum(d.ai.settings.monthly_token_limit)]]} /> : <Note>AI has not been set up for this school.</Note>}
       </Card>}
-      {tab === 'activity' && <div className="grid-2">
-        <Card title="School activity (school audit log)">{d.activity.length ? <ul className="list">{d.activity.map((a: any, i: number) => <li key={i}><span>{title(a.action)} <small className="muted">{a.module}</small></span><small className="muted">{fmtDate(a.at, true)}</small></li>)}</ul> : <Empty title="No activity recorded" />}</Card>
-        <Card title="Platform events">{d.events.length ? <ul className="list">{d.events.map((e: any, i: number) => <li key={i}><span>{title(e.type)}</span><small className="muted">{fmtDate(e.at, true)}</small></li>)}</ul> : <Empty title="No events" />}</Card>
-      </div>}
+      {tab === 'activity' && <Card title="Platform events">{d.events.length ? <ul className="list">{d.events.map((e: any, i: number) => <li key={i}><span>{title(e.type)}</span><small className="muted">{fmtDate(e.at, true)}</small></li>)}</ul> : <Empty title="No events" />}</Card>}
       {tab === 'requests' && <Card title="Requests">{d.requests.length ? <DataTable rows={d.requests} onRow={(r) => (window.location.href = `/p/acadamix/requests/${r.id}`)} columns={[{ key: 'request_no', label: 'Request' }, { key: 'title', label: 'Title' }, { key: 'category', label: 'Category', render: (r) => title(r.category) }, { key: 'priority', label: 'Priority', render: (r) => <Badge value={r.priority} /> }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'created_at', label: 'Submitted', render: (r) => fmtDate(r.created_at) }]} /> : <Empty title="No requests from this school" />}</Card>}
       {tab === 'security' && <div className="grid-2">
         <Card title="Account security"><KV items={[['Admin last sign-in', fmtDate(d.security.admin_last_sign_in, true)], ['Accounts with temporary password', fmtNum(d.security.role_accounts_pending_password)], ['Inactive role accounts', fmtNum(d.security.role_accounts_inactive)]]} /></Card>
@@ -145,22 +141,13 @@ export function SchoolDetailPage() {
 }
 const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v))
 
-function PeopleTab({ schoolId, kind, summary }: { schoolId: string; kind: 'users' | 'students'; summary: any }) {
-  const { can } = useAuth()
-  const [data, setData] = useState<any>(null)
-  const [ask, setAsk] = useState(false)
-  if (!can('schools.data')) return <Card><Note>Your role can see counts only. Opening a school's {kind} list needs the "schools.data" permission.</Note>
-    <KV items={kind === 'users' ? [['Role accounts', fmtNum(summary.role_users)], ['Admin account', summary.admin_present ? 'Yes' : 'No']] : [['Students', fmtNum(summary.students)]]} /></Card>
+function PeopleTab({ kind, summary }: { kind: 'users' | 'students'; summary: any }) {
   return (
-    <Card title={kind === 'users' ? 'School users' : 'Students'} actions={!data && <button className="btn btn-primary btn-sm" onClick={() => setAsk(true)}>Open list</button>}>
-      {!data && <Note>Personal data opens only with a recorded reason. Emails are masked.</Note>}
-      {data && kind === 'users' && <>
-        {data.admin && <KV items={[['School admin', data.admin.email], ['Created', fmtDate(data.admin.created_at)], ['Last sign-in', fmtDate(data.admin.last_sign_in_at, true)]]} />}
-        <DataTable rows={data.role_users} searchKeys={['email', 'role', 'person_id']} columns={[{ key: 'email', label: 'Email' }, { key: 'role', label: 'Role' }, { key: 'person_id', label: 'Person ID' }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'pages', label: 'Pages', align: 'right' }, { key: 'last_sign_in_at', label: 'Last sign-in', render: (r) => fmtAgo(r.last_sign_in_at) }]} />
-      </>}
-      {data && kind === 'students' && <DataTable rows={data} searchKeys={['name', 'person_id', 'standard', 'section']} columns={[{ key: 'person_id', label: 'Admission no.' }, { key: 'name', label: 'Name' }, { key: 'standard', label: 'Standard' }, { key: 'section', label: 'Section' }, { key: 'admitted_at', label: 'Added', render: (r) => fmtDate(r.admitted_at) }]} />}
-      {ask && <ActionDialog title={`Open ${kind} list`} confirmLabel="Open" onClose={() => setAsk(false)} description="This access is recorded in the platform audit trail with your reason."
-        onConfirm={async (reason) => setData(await api('schools.people', { p_school_id: schoolId, p_kind: kind, p_reason: reason }))} />}
+    <Card title={kind === 'users' ? 'School users' : 'Students'}>
+      <KV items={kind === 'users'
+        ? [['Admin account', summary.admin_present ? 'Yes' : 'No'], ['Role accounts', fmtNum(summary.role_users)], ...Object.entries(summary.by_role ?? {}).map(([role, n]) => [role, fmtNum(Number(n))] as [string, string])]
+        : [['Students', fmtNum(summary.students)]]} />
+      <Note>Names and records are private to the school. RADX sees counts only.</Note>
     </Card>
   )
 }

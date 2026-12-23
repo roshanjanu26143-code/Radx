@@ -1,20 +1,17 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Eye, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useApi } from '../lib/useApi'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
 import { fmtAgo, fmtBytes, fmtDate, fmtNum, fmtUsd, todayIST, title } from '../lib/format'
-import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Loading, Meter, Modal, Note, PageHeader, Tabs } from '../components/ui'
+import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Loading, Meter, Note, PageHeader, Tabs } from '../components/ui'
 import { BarList, Chart } from '../components/Chart'
 
 export function DatabasePage() {
-  const { can } = useAuth()
   const { data: d, error, loading, reload } = useApi<any>('database.overview')
   const [tab, setTab] = useState('tables')
   const [backups, setBackups] = useState<any>(null)
-  const [preview, setPreview] = useState<{ table: string; data?: any; offset: number } | null>(null)
-  const [ask, setAsk] = useState<string | null>(null)
   return (
     <>
       <PageHeader title="Database" description="Health and structure of the shared Supabase Postgres database. Read-only: no SQL can be run from here."
@@ -39,9 +36,8 @@ export function DatabasePage() {
             { key: 'rls', label: 'RLS', render: (r) => <Badge value={r.rls ? 'ok' : 'failed'} label={r.rls ? `on · ${r.policies} policies` : 'off'} /> },
             { key: 'dead_rows', label: 'Dead rows', align: 'right', render: (r) => fmtNum(r.dead_rows) },
             { key: 'last_autovacuum', label: 'Last vacuum', render: (r) => fmtAgo(r.last_autovacuum) },
-            { key: 'x', label: '', render: (r) => r.schema === 'public' && can('database.explore') ? <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); setAsk(r.table) }}><Eye size={13} />Rows</button> : null },
           ]} />
-          {!can('database.explore') && <Note>Row preview needs the database.explore permission (Technical Administrator or Super Owner).</Note>}
+          <Note>RADX's own tables only. Tables that hold school data are not listed, and no rows can be opened.</Note>
         </Card>}
         {tab === 'queries' && <Card title="Most expensive statements" subtitle="From pg_stat_statements; literals are normalised.">
           {d.long_running.length > 0 && <Note tone="warn">{d.long_running.length} queries have been running for over 30 seconds.</Note>}
@@ -57,12 +53,6 @@ export function DatabasePage() {
             : <button className="btn" onClick={async () => setBackups(await api('database.backups'))}>Check backups</button>}
         </Card>}
       </>}
-      {ask && <ActionDialog title={`Preview rows of ${ask}`} confirmLabel="Open preview" onClose={() => setAsk(null)} description="Read-only. Personal and secret columns are masked. Your reason is recorded in the audit trail."
-        onConfirm={async (reason) => { const data = await api('database.preview', { p_table: ask, p_limit: 25, p_offset: 0, p_reason: reason }); setPreview({ table: ask, data, offset: 0 }) }} />}
-      {preview?.data && <Modal title={`${preview.table} (rows ${preview.offset + 1}-${preview.offset + preview.data.rows.length} of ~${fmtNum(preview.data.total_estimate)})`} wide onClose={() => setPreview(null)}>
-        <div className="table-scroll"><table className="table"><thead><tr>{preview.data.columns.map((c: any) => <th key={c.name}>{c.name}{c.masked && <small className="muted"> (masked)</small>}</th>)}</tr></thead>
-          <tbody>{preview.data.rows.map((r: any, i: number) => <tr key={i}>{preview.data.columns.map((c: any) => <td key={c.name}><code className="code-sm">{r[c.name] === null ? 'null' : typeof r[c.name] === 'object' ? JSON.stringify(r[c.name]) : String(r[c.name])}</code></td>)}</tr>)}</tbody></table></div>
-      </Modal>}
     </>
   )
 }
@@ -79,12 +69,11 @@ export function StoragePage() {
       {loading && !d ? <Loading /> : d && <>
         <div className="kpis">
           <Kpi label="Total used" value={fmtBytes(d.total.bytes)} hint={`${fmtNum(d.total.files)} files`} />
-          <Kpi label="Buckets" value={fmtNum(d.buckets.length)} />
           <Kpi label="Not linked to a school" value={fmtBytes(d.unattributed.bytes)} hint={`${fmtNum(d.unattributed.files)} files`} />
           <Kpi label="Storage packages" value={fmtNum(d.packages.length)} hint={d.packages.length ? '' : 'None configured'} />
         </div>
         <div className="grid-2">
-          <Card title="By bucket"><BarList items={d.buckets.map((b: any) => ({ label: `${b.bucket}${b.public ? ' (public)' : ''}`, value: b.bytes, hint: `${b.files} files` }))} format={fmtBytes} /></Card>
+          <Card title="Images and files"><BarList items={d.buckets.map((b: any) => ({ label: b.bucket, value: b.bytes, hint: `${b.files} files` }))} format={fmtBytes} /></Card>
           <Card title="Uploads (last 90 days)"><Chart kind="bar" data={d.uploads_by_day} x="day" series={[{ key: 'bytes', label: 'Uploaded' }]} format={fmtBytes} emptyLabel="No uploads in the last 90 days." /></Card>
         </div>
         <Card title="Usage by school">
@@ -97,10 +86,6 @@ export function StoragePage() {
             { key: 'x', label: '', render: (r) => can('storage.manage') && <button className="btn btn-sm" onClick={() => { setForm({ gb: Number(r.extra_bytes) / 1073741824 }); setDialog({ kind: 'extra', school: r }) }}>Extra storage</button> },
           ]} />
         </Card>
-        <div className="grid-2">
-          <Card title="Largest files" subtitle="Metadata only; files are never opened here."><DataTable rows={d.large_files} pageSize={10} columns={[{ key: 'name', label: 'Object', render: (r) => <span className="truncate" title={r.name}><small className="muted">{r.bucket}/</small>{r.name}</span> }, { key: 'bytes', label: 'Size', align: 'right', render: (r) => fmtBytes(r.bytes) }, { key: 'mimetype', label: 'Type' }, { key: 'created_at', label: 'Uploaded', render: (r) => fmtDate(r.created_at) }, { key: 'last_accessed_at', label: 'Last access', render: (r) => fmtAgo(r.last_accessed_at) }]} /></Card>
-          <Card title="By file type"><BarList items={d.by_mimetype.map((m: any) => ({ label: m.type, value: m.bytes, hint: `${m.files} files` }))} format={fmtBytes} /></Card>
-        </div>
         <Card title="Storage extension packages" actions={can('storage.manage') && <button className="btn btn-sm" onClick={() => { setForm({ package_code: '', display_name: '', gb: 10, price_inr: '', billing_period: 'yearly', is_active: true }); setDialog({ kind: 'package', pkg: null }) }}>Add package</button>}>
           {d.packages.length ? <DataTable rows={d.packages} columns={[{ key: 'package_code', label: 'Code' }, { key: 'display_name', label: 'Name' }, { key: 'extra_bytes', label: 'Adds', render: (r) => fmtBytes(r.extra_bytes) }, { key: 'price_inr', label: 'Price', render: (r) => (r.price_inr === null ? '—' : `₹${r.price_inr}`) }, { key: 'billing_period', label: 'Period' }, { key: 'is_active', label: 'Active', render: (r) => (r.is_active ? 'Yes' : 'No') },
             { key: 'x', label: '', render: (r) => can('storage.manage') && <button className="btn btn-sm" onClick={() => { setForm({ ...r, gb: Number(r.extra_bytes) / 1073741824 }); setDialog({ kind: 'package', pkg: r }) }}>Edit</button> }]} />
@@ -135,7 +120,6 @@ export function AiPage() {
   const logs = useApi<any>(tab === 'logs' ? 'ai.logs' : null, { p_school_id: filters.school || null, p_status: filters.status || null, p_model: filters.model || null, p_page: filters.page })
   const [dlg, setDlg] = useState<null | { kind: string; target?: any }>(null)
   const [form, setForm] = useState<Record<string, any>>({})
-  const [conv, setConv] = useState<any>(null)
   const save = (kind: string, params: Record<string, unknown>) => async (reason: string) => { await api('ai.update', { p_kind: kind, p_params: params, p_reason: reason }); reload() }
   return (
     <>
@@ -169,8 +153,7 @@ export function AiPage() {
             <DataTable rows={logs.data.rows} pageSize={50} exportName="ai-requests" columns={[
               { key: 'id', label: 'Request ID' }, { key: 'school_id', label: 'School ID' }, { key: 'at', label: 'Time', render: (r) => fmtDate(r.at, true) }, { key: 'model', label: 'Model' }, { key: 'kind', label: 'Type' },
               { key: 'tokens', label: 'Tokens (in/out)', render: (r) => `${fmtNum(r.input_tokens)} / ${fmtNum(r.output_tokens)}` }, { key: 'latency_ms', label: 'Duration', align: 'right', render: (r) => (r.latency_ms === null ? '—' : `${fmtNum(r.latency_ms)} ms`) },
-              { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'error_code', label: 'Error' },
-              { key: 'x', label: '', render: (r) => can('ai.prompts') && r.conversation_id ? <button className="btn btn-sm" onClick={() => setDlg({ kind: 'conversation', target: r })}>Conversation</button> : null }]} />
+              { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'error_code', label: 'Error' }]} />
             <div className="pager"><span className="muted small">{logs.data.total} requests</span><button className="btn btn-sm" disabled={filters.page === 0} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><button className="btn btn-sm" disabled={(filters.page + 1) * 50 >= logs.data.total} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>
           </>}
         </Card>}
@@ -201,9 +184,6 @@ export function AiPage() {
           <label className="field"><span>Daily requests</span><input type="number" value={form.daily_request_limit ?? ''} onChange={(e) => setForm({ ...form, daily_request_limit: e.target.value })} /></label>
           <label className="field"><span>Monthly tokens</span><input type="number" value={form.monthly_token_limit ?? ''} onChange={(e) => setForm({ ...form, monthly_token_limit: e.target.value })} /></label></div>
       </ActionDialog>}
-      {dlg?.kind === 'conversation' && <ActionDialog title="Open AI conversation" confirmLabel="Open (redacted)" onClose={() => setDlg(null)} description="Messages are shown with emails and phone numbers redacted. This access is audited."
-        onConfirm={async (reason) => setConv(await api('ai.conversation', { p_conversation_id: dlg.target.conversation_id, p_reason: reason }))} />}
-      {conv && <Modal title={`Conversation · ${conv.school_id}`} wide onClose={() => setConv(null)}><div className="convo">{conv.messages.map((m: any, i: number) => <div key={i} className={`msg msg-${m.role}`}><small className="muted">{m.role} · {fmtDate(m.at, true)}</small><p>{m.text}</p></div>)}</div></Modal>}
     </>
   )
 }

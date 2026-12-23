@@ -63,7 +63,7 @@ reset role;
 select pg_temp.act('00000000-0000-0000-0000-0000000000f2','aal2',true);
 set role authenticated;
 select pg_temp.expect_error($$select public.cc_school_action('S1','suspend','{}','testing suspend')$$, 'forbidden:schools.manage', 'analyst cannot suspend');
-select pg_temp.expect_error($$select public.cc_school_people('S1','students','looking around')$$, 'forbidden:schools.data', 'analyst cannot open student lists');
+select pg_temp.expect_error($$select public.cc_school_people('S1','students','looking around')$$, '%private to the school%', 'analyst cannot open student lists');
 select pg_temp.expect_error($$select public.cc_logs('audit',null,null,null,0)$$, 'forbidden:audit.read', 'analyst cannot read audit');
 do $$ begin if (public.cc_overview()->'schools'->>'total')::int <> 2 then raise exception 'FAIL overview school count'; end if; raise warning 'ok analyst reads overview from real rows'; end $$;
 reset role;
@@ -102,13 +102,7 @@ do $$ declare v jsonb; begin
  if (select (x->>'students')::int from jsonb_array_elements(v) x where x->>'school_id' = 'S1') <> 1 then raise exception 'FAIL students per school'; end if;
  raise warning 'ok schools list counts students and storage from real rows';
 end $$;
-do $$ declare v jsonb; begin
- v := public.cc_database_preview('school_people', 10, 0, 'checking data shape');
- if v::text like '%9876543210%' then raise exception 'FAIL explorer leaked a phone number'; end if;
- raise warning 'ok database explorer masks personal JSON';
-end $$;
-select pg_temp.expect_error($$select public.cc_database_preview('school_people', 10, 0, '')$$, '%reason%', 'explorer requires a reason');
-select pg_temp.expect_error($$select public.cc_database_preview('users', 10, 0, 'look at auth')$$, '%public schema%', 'explorer refuses non-public tables');
+-- Row preview, people lists and AI conversations: see 30_school_data_privacy_tests.sql
 
 -- 5. Suspension is enforced server-side and audited
 select public.cc_school_action('S1','suspend','{}','Unpaid invoices for 90 days');

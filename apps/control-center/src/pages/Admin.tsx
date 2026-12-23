@@ -103,7 +103,7 @@ function SchoolMap({ schools }: { schools: any[] }) {
 
 /* ---------------------------- System logs --------------------------- */
 
-const SOURCES = ['all', 'audit', 'auth', 'api', 'event', 'security', 'ai', 'payment', 'email', 'connector', 'school', 'deployment']
+const SOURCES = ['all', 'audit', 'auth', 'api', 'event', 'security', 'ai', 'payment', 'email', 'connector', 'deployment']
 
 export function LogsPage() {
   const { can } = useAuth()
@@ -116,7 +116,7 @@ export function LogsPage() {
   const [audit, setAudit] = useState<any>(null); const [open, setOpen] = useState<any>(null)
   return (
     <>
-      <PageHeader title="System Logs" description="Audit trail, sign-ins, API calls, platform events, security, AI, payments, email, connectors, school activity and deployments. Personal data is masked."
+      <PageHeader title="System Logs" description="Audit trail, sign-ins, API calls, platform events, security, AI, payments, email, connectors and deployments. Personal data is masked."
         actions={can('audit.read') && <button className="btn btn-sm" onClick={async () => setAudit(await api('audit.verify'))}><ShieldCheck size={14} />Verify audit integrity</button>} />
       {audit && <Note tone={audit.ok ? 'info' : 'warn'}>{audit.ok ? `Audit trail intact: ${fmtNum(audit.rows)} entries verified against the hash chain.` : `Audit chain broken at entries ${audit.broken.join(', ')}.`}</Note>}
       <div className="filters">

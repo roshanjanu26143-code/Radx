@@ -9,22 +9,20 @@ import { useAuth } from '../auth/AuthProvider'
 import { api, auditedDownload } from '../lib/api'
 
 export function UsersPage() {
-  const [kind, setKind] = useState(''); const [search, setSearch] = useState(''); const [page, setPage] = useState(0); const [q, setQ] = useState('')
-  const { data, error, loading, reload } = useApi<any>('users.list', { p_search: q || null, p_kind: kind || null, p_page: page })
+  const [search, setSearch] = useState(''); const [page, setPage] = useState(0); const [q, setQ] = useState('')
+  const { data, error, loading, reload } = useApi<any>('users.list', { p_search: q || null, p_kind: null, p_page: page })
   return (
     <>
-      <PageHeader title="Users" description="Every sign-in account across Acadamix and RADX. Emails are masked." />
+      <PageHeader title="Users" description="RADX administrator accounts. School accounts are counted, never listed; a school's contact email is on its school page." />
       <ErrorState error={error} retry={reload} />
       {data && <div className="kpis"><Kpi label="Accounts" value={fmtNum(data.summary.total)} /><Kpi label="Signed in (7 days)" value={fmtNum(data.summary.signed_in_7d)} /><Kpi label="Signed in (30 days)" value={fmtNum(data.summary.signed_in_30d)} /><Kpi label="Unconfirmed email" value={fmtNum(data.summary.unconfirmed)} /></div>}
       <Card>
         <div className="table-toolbar">
-          <form className="search" onSubmit={(e) => { e.preventDefault(); setPage(0); setQ(search) }}><input placeholder="Search email or school ID, press Enter" value={search} onChange={(e) => setSearch(e.target.value)} /></form>
-          <select value={kind} onChange={(e) => { setKind(e.target.value); setPage(0) }} aria-label="Account type"><option value="">All account types</option><option value="school_admin">School admins</option><option value="school_role">School role users</option><option value="platform_admin">RADX administrators</option><option value="unlinked">Not linked to a school</option></select>
+          <form className="search" onSubmit={(e) => { e.preventDefault(); setPage(0); setQ(search) }}><input placeholder="Search email, press Enter" value={search} onChange={(e) => setSearch(e.target.value)} /></form>
         </div>
         {loading && !data ? <Loading /> : data && <>
           <DataTable rows={data.rows} pageSize={50} exportName="users" columns={[
             { key: 'email', label: 'Email' }, { key: 'kind', label: 'Type', render: (r) => title(r.kind) },
-            { key: 'school_name', label: 'School', render: (r) => r.school_id ? <Link to={`/p/acadamix/schools/${r.school_id}`}>{r.school_name ?? r.school_id}</Link> : '—' },
             { key: 'role', label: 'Role' }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.banned ? 'suspended' : r.status} /> },
             { key: 'mfa', label: 'MFA', render: (r) => (r.mfa ? 'Yes' : 'No') }, { key: 'created_at', label: 'Created', render: (r) => fmtDate(r.created_at) },
             { key: 'last_sign_in_at', label: 'Last sign-in', render: (r) => fmtAgo(r.last_sign_in_at), sort: (r) => r.last_sign_in_at ?? '' }]} />
