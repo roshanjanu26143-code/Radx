@@ -81,6 +81,7 @@ create policy "Page users read standard QR" on public.school_classroom_qr for se
 -- Gives a QR to each standard that has none, and returns them all. Existing codes are never touched.
 create or replace function public.ensure_standard_qr(p_school_id text, p_standards text[])
 returns table(id uuid, standard_name text, qr_token text, created_at timestamptz) language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
 begin
  if not private.has_page(p_school_id, array['Standard','Timetable','Attendance']) then raise exception 'You do not have access to standard QR codes'; end if;
  if coalesce(array_length(p_standards,1),0) > 40 then raise exception 'Too many standards'; end if;
