@@ -11,6 +11,10 @@ export default {
   turbopack: { root: fileURLToPath(new URL('.', import.meta.url)) },
   // Only for a test server on this computer; Next.js otherwise refuses pictures from private addresses.
   images: { dangerouslyAllowLocalIP: api.hostname === '127.0.0.1', formats: ['image/avif', 'image/webp'], qualities: [75, 85], remotePatterns: [{ protocol: api.protocol.slice(0, -1), hostname: api.hostname, port: api.port, pathname: '/storage/v1/object/public/radx-website/**' }] },
+  // Addresses from before every product had its own pages. The Windows app opens /release-notes.
+  async redirects() {
+    return ['versions', 'release-notes', 'release-notes/:version'].map((p) => ({ source: `/${p}`, destination: `/acadamix/${p}`, permanent: false }))
+  },
   async headers() {
     return [{ source: '/:path*', headers: [
       { key: 'Content-Security-Policy', value: csp }, { key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

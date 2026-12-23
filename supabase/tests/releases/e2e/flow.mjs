@@ -26,7 +26,7 @@ const create = async (version, channel, file) => {
 const id = async () => new URL(p.url()).pathname.split('/').pop()
 
 // Settings and first empty state
-ok((await product()).latest === null && (await fetch(`${WEB}/get/windows`)).status === 404, 'no file is handed out before a release exists')
+ok((await product()).latest === null && (await fetch(`${WEB}/get/acadamix/latest`)).status === 404, 'no file is handed out before a release exists')
 await go('/website/downloads'); await p.getByText('There is no Stable download').waitFor()
 await go('/website/settings'); await p.getByLabel(/^Public key/).fill(readFileSync(`${F}/key.pub`, 'utf8')); await btn('Save').click(); await confirm('Save'); await p.getByText('Settings saved').waitFor(); console.log('ok the update key is saved')
 
@@ -34,10 +34,10 @@ await go('/website/settings'); await p.getByLabel(/^Public key/).fill(readFileSy
 await create('1.0.0', 'stable', '1.0.0.exe'); const first = await id()
 ok(await btn('Publish').isDisabled() && await p.getByText('Confirm on a Windows computer').isVisible(), 'Stable cannot be published before the signature is confirmed on Windows')
 await shot('admin-release-blocked')
-ok(!(await product()).releases.length && (await fetch(`${WEB}/release-notes/1.0.0`)).status === 404, 'a version in Testing is not public')
+ok(!(await product()).releases.length && (await fetch(`${WEB}/acadamix/release-notes/1.0.0`)).status === 404, 'a version in Testing is not public')
 await upload('broken.exe', null, 'Replace'); await dialog().getByText('This is not a Windows .exe installer').waitFor(); console.log('ok a file that is not an installer is refused'); await btn('Cancel').click()
 await btn('Confirm signature').click(); await confirm('I checked it on Windows'); await btn('Publish').click(); await confirm('Publish now', '1.0.0'); await p.getByText('Latest stable').first().waitFor()
-await until('the website offers 1.0.0 within about a minute', async () => (await (await fetch(`${WEB}/download`)).text()).includes(`/get/${first}`))
+await until('the website offers 1.0.0 within about a minute', async () => (await (await fetch(`${WEB}/download`)).text()).includes(`/get/acadamix/${first}`))
 let w = await ctx.newPage(); await w.goto(`${WEB}/download`); const [d] = await Promise.all([w.waitForEvent('download'), w.locator('main').getByRole('link', { name: 'Download for Windows' }).click()])
 ok(sha(readFileSync(await d.path())) === sha(readFileSync(`${F}/1.0.0.exe`)) && /\.exe$/.test(d.suggestedFilename()), `the download button gives the uploaded installer (${d.suggestedFilename()})`); await w.close(); w = await ctx.newPage()
 
@@ -46,10 +46,10 @@ await create('1.2.0-beta.1', 'beta', '1.2.0-beta.1.exe'); await btn('Publish').c
 let x = await product(); ok(x.latest.version === '1.0.0' && x.releases.length === 2, 'a Beta is listed but Stable 1.0.0 stays the default'); ok(x.releases.find((r) => r.channel === 'beta').signed === false, 'the unsigned Beta is reported as unsigned')
 await create('1.1.0', 'stable', '1.1.0.exe'); const second = await id(); await btn('Confirm signature').click(); await confirm('I checked it on Windows'); await btn('Publish').click(); await confirm('Publish now', '1.1.0'); await p.getByText('Latest stable').first().waitFor(); ok((await product()).latest.version === '1.1.0', '1.1.0 is the latest Stable')
 await shot('admin-release-published'); await go('/website/versions'); await shot('admin-versions')
-await until('the version history shows all three', async () => { const t = await (await fetch(`${WEB}/versions`)).text(); return ['1.0.0', '1.1.0', '1.2.0-beta.1'].every((v) => t.includes(`id="${v}"`)) })
-for (const [path, name] of [['/download', 'web-download'], ['/versions', 'web-versions'], ['/release-notes', 'web-notes'], ['/support', 'web-support']]) { await w.goto(WEB + path); await w.reload(); await w.waitForTimeout(500); await shot(name, w) }
+await until('the version history shows all three', async () => { const t = await (await fetch(`${WEB}/acadamix/versions`)).text(); return ['1.0.0', '1.1.0', '1.2.0-beta.1'].every((v) => t.includes(`id="${v}"`)) })
+for (const [path, name] of [['/download', 'web-download'], ['/acadamix/download', 'web-product-download'], ['/acadamix/versions', 'web-versions'], ['/acadamix/release-notes', 'web-notes'], ['/support', 'web-support']]) { await w.goto(WEB + path); await w.reload(); await w.waitForTimeout(500); await shot(name, w) }
 await go(`/website/versions/${second}`); await btn('Withdraw').click(); await dialog().getByLabel(/^Message for users/).fill('Use 1.0.0'); await dialog().getByLabel(/unsafe/).check(); await confirm('Withdraw', '1.1.0'); await p.getByText('can never be restored').waitFor()
-ok((await product()).latest.version === '1.0.0' && (await fetch(`${WEB}/get/${second}`)).status === 410, 'the withdrawn version cannot be downloaded and 1.0.0 is offered again'); ok(!(await (await fetch(`${WEB}/versions`)).text()).includes('1.1.0') && (await fetch(`${WEB}/release-notes/1.1.0`)).status === 404, 'it is gone from the website at once'); ok(!(await p.getByRole('button', { name: 'Restore' }).count()), 'an unsafe version cannot be restored')
+ok((await product()).latest.version === '1.0.0' && (await fetch(`${WEB}/get/acadamix/${second}`)).status === 410, 'the withdrawn version cannot be downloaded and 1.0.0 is offered again'); ok(!(await (await fetch(`${WEB}/acadamix/versions`)).text()).includes('1.1.0') && (await fetch(`${WEB}/acadamix/release-notes/1.1.0`)).status === 404, 'it is gone from the website at once'); ok(!(await p.getByRole('button', { name: 'Restore' }).count()), 'an unsafe version cannot be restored')
 
 // Channels, analytics, history, content
 await go('/website/channels'); await btn('Add tester').click(); await dialog().getByLabel(/^Name/).fill('Green Valley School'); await confirm('Create code').catch(() => {}); await p.getByText('It is shown only now').waitFor(); console.log('ok a tester code is shown once'); await btn('I saved it').click()
@@ -63,6 +63,14 @@ await go('/website/products'); await p.getByLabel('Status of Transport managemen
 // Contact form
 await w.goto(`${WEB}/support#contact`); await w.getByLabel('Name').fill('Test Person'); await w.getByLabel('Email').fill('test@example.com'); await w.getByLabel('Message').fill('I would like to know more about the app.'); await w.getByRole('button', { name: 'Send message' }).click(); await w.getByText('Your message was sent').waitFor(); console.log('ok the contact form is answered with a reference')
 await go('/requests'); await p.getByText('Test Person').first().waitFor(); console.log('ok the message is in Requests')
+
+// A second product
+const page = async (path) => { const r = await fetch(WEB + path, { redirect: 'manual' }); return { status: r.status, to: r.headers.get('location'), text: await r.text() } }
+ok((await page('/')).text.includes('RADX Sample Two') && (await page('/products')).text.includes('href="/sample-two"') && (await page('/download')).text.includes('RADX Sample Two'), 'a second product is on the home page, the product list and the download centre')
+ok((await page('/sample-two')).text.includes('First area') && !(await page('/sample-two')).text.includes('class="plans"') && (await page('/acadamix')).text.includes('School records are private records'), 'it has its own page without the texts and prices of Acadamix')
+ok(!(await page('/sample-two/versions')).text.includes('1.0.0') && (await page('/sample-two/release-notes/1.0.0')).status === 404 && (await fetch(`${WEB}/get/sample-two/${first}`)).status === 404, 'versions and installers of Acadamix are not mixed into it')
+ok((await page('/no-such-product')).status === 404 && (await page('/no-such-product/download')).status === 404 && (await page('/release-notes')).to?.endsWith('/acadamix/release-notes'), 'an unknown product is not found and the old address still leads to the notes')
+for (const [path, name] of [['/', 'web-home-two'], ['/products', 'web-products'], ['/sample-two', 'web-sample-two'], ['/acadamix', 'web-acadamix'], ['/download', 'web-download-two']]) { await w.goto(WEB + path); await w.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)) } scrollTo(0, 0) }); await w.waitForTimeout(500); await shot(name, w) }
 
 // Another administrator
 await ctx.addCookies([{ name: 'role', value: 'padmin', url: CC }]); await go(`/website/versions/${first}`); ok(await p.getByText('Only the RADX Super Admin can create').isVisible() && !(await p.getByRole('button', { name: /Withdraw|Deprecate|Edit/ }).count()), 'another administrator sees no release controls')

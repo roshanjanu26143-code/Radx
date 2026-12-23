@@ -157,6 +157,20 @@ select pg_temp.err($$select cc_website_action('product','{"slug":"acadamix","fea
 select pg_temp.err($$select cc_website_action('settings','{"site_url":"javascript:alert(1)"}','automated test')$$, 'One of the values%', 'the website address must be https');
 select pg_temp.ok(pg_temp.pub()->'settings' ? 'update_public_key' = false and jsonb_array_length(pg_temp.pub()->'plans'->'plans') >= 0, 'settings and plans come from the database');
 reset role;
+
+-- RADX is the company, with any number of products
+select pg_temp.ok(p->'home'->'content' ? 'products' and not p->'home'->'content' ? 'capabilities' and p->'acadamix'->'content' ? 'capabilities' and p->'acadamix'->'content'->'security'->>'title' = 'School records are private records' and p->'acadamix'->'content'->'hero'->>'title' = 'RADX Acadamix', 'the home page is about RADX and the school texts are on the Acadamix page') from (select pg_temp.pub()->'pages' p) x;
+select pg_temp.ok((select content ? 'capabilities' from website_page_revisions where page_key = 'home' and revision = 1), 'the earlier home page can still be brought back');
+insert into release_products(slug, name, summary, features, is_public, sort_order) values ('clinic-one','RADX Clinic One','A made-up product for this test.','[]',false,2);
+select pg_temp.ok(jsonb_array_length(pg_temp.pub()->'products') = 1 and not pg_temp.pub()->'pages' ? 'clinic-one', 'a new product is not on the website before RADX shows it');
+select pg_temp.ok((select draft->'hero'->>'title' = 'RADX Clinic One' and published is null from website_pages where key = 'clinic-one'), 'a new product gets its own unpublished page');
+update release_products set is_public = true where slug = 'clinic-one';
+select pg_temp.ok(jsonb_array_length(pg_temp.pub()->'products') = 2 and pg_temp.pub()->'products'->1->>'slug' = 'clinic-one' and not pg_temp.pub()->'pages' ? 'clinic-one', 'a public product is listed, its unfinished page is not');
+select pg_temp.err($$insert into release_products(slug, name) values ('download','Download')$$, '%release_products_slug_reserved%', 'a product cannot take the address of a website page');
+insert into app_releases(product_id, version, channel, created_by) select id, '1.0.1', 'stable', '00000000-0000-0000-0000-0000000000f1' from release_products where slug = 'clinic-one';
+select release_internal_set_file((select r.id from app_releases r join release_products p on p.id = r.product_id where p.slug = 'clinic-one'), '00000000-0000-0000-0000-0000000000f1', '1.1.1.1', 'test', jsonb_build_object('path','x/y.exe','size',4000000,'sha256',repeat('a',64),'version','1.0.1','signature_status','unsigned'));
+select pg_temp.ok((select r.file_name = 'RADX-Clinic-One-1.0.1-Setup.exe' from app_releases r join release_products p on p.id = r.product_id where p.slug = 'clinic-one'), 'two products can use the same version number and the installer is named after its product');
+select pg_temp.ok((release_resolve_download('clinic-one', (select r.id::text from app_releases r join release_products p on p.id = r.product_id where p.slug = 'acadamix' and r.status = 'published' limit 1), 'website')->>'code') = 'not_found', 'a release is only handed out under its own product');
 select pg_temp.ok(website_contact('Asha','asha@school.test','Buying','We would like a demonstration.') like 'WEB-%', 'the website can send a message');
 select pg_temp.ok(exists (select 1 from platform_requests where category = 'website_contact' and school_id is null), 'a website message arrives in Requests');
 select pg_temp.err($$select website_contact('A','x','','short')$$, 'invalid_message', 'an incomplete message is refused');

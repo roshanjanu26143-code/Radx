@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const Strata = ({ className = '' }: { className?: string }) => <div className={`strata ${className}`} aria-hidden="true"><i /><i /><i /><i /><i /></div>
 
 /** A product picture inside a plain Windows-style frame. */
-export function AppWindow({ src, alt, title = 'RADX Acadamix', priority, dark, sizes = '(max-width: 900px) 100vw, 1100px' }: { src: string; alt: string; title?: string; priority?: boolean; dark?: string; sizes?: string }) {
+export function AppWindow({ src, alt, title = 'RADX', priority, dark, sizes = '(max-width: 900px) 100vw, 1100px' }: { src: string; alt: string; title?: string; priority?: boolean; dark?: string; sizes?: string }) {
   return <figure className="window">
     <div className="window-bar" aria-hidden="true"><b>{title}</b><svg width="112" height="12" viewBox="0 0 112 12" fill="none" stroke="currentColor"><path d="M4 6.5h10M52 1.5h9v9h-9zM98 1.5l9 9m0-9l-9 9" /></svg></div>
     <Image className={dark ? 'only-light' : undefined} src={src} alt={alt} width={2000} height={1250} sizes={sizes} quality={85} priority={priority} />
