@@ -30,13 +30,13 @@ const crc32 = (bytes: Uint8Array) => {
   for (let i = 0; i < bytes.length; i++) crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8)
   return (crc ^ 0xffffffff) >>> 0
 }
-export const zip = (files: { name: string; content: string }[]) => {
+export const zip = (files: { name: string; content: string | Uint8Array }[]) => {
   const parts: Uint8Array[] = []
   const central: Uint8Array[] = []
   let offset = 0
   for (const file of files) {
     const name = encoder.encode(file.name)
-    const data = encoder.encode(file.content)
+    const data = typeof file.content === 'string' ? encoder.encode(file.content) : file.content
     const crc = crc32(data)
     const local = new DataView(new ArrayBuffer(30))
     local.setUint32(0, 0x04034b50, true)
