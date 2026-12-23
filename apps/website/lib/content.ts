@@ -9,13 +9,14 @@ export const API = process.env.RADX_SITE_API ?? 'https://rofbsjdsxqwbccnoyvyp.su
 
 export type NoteItem = { category: string; body: string }
 export type Release = { id: string; version: string; channel: string; status: 'published' | 'deprecated'; summary: string; min_windows: string; tested_windows: string; file_name: string; file_size: number; sha256: string; signed: boolean; publisher: string | null; mandatory_reason: string | null; status_note: string; published_at: string; notes: NoteItem[] }
-export type Feature = { key: string; title: string; description: string; status: 'available' | 'beta' | 'coming_soon'; points?: string[]; image?: string | null }
+export type Feature = { key: string; title: string; description: string; status: 'available' | 'beta' | 'coming_soon'; points?: string[]; image?: string | null; image_dark?: string | null }
 export type Product = { slug: string; name: string; tagline: string; summary: string; features: Feature[]; latest: Release | null; releases: Release[] }
-export type Plan = { product?: string; code: string; name: string; description: string; highlights: string[] | null; recommended: boolean; trial_days: number | null; currency: string; prices: { interval: string; months: number; net_paise: number }[] }
+export type Plan = { product?: string; code: string; name: string; description: string; highlights: string[] | null; recommended: boolean; trial_days: number | null; currency: string; prices: { interval: string; months: number; net_paise: number }[]; features?: Record<string, boolean>; limits?: Record<string, number | null> }
+export type PriceList = { plans: Plan[]; gst_enabled: boolean; trial: { enabled: boolean; plan: Plan } | null; addons: { product?: string; code: string; name: string; description: string; monthly_price_paise: number; eligible_plan_codes: string[] }[]; limits: { key: string; name: string; unit: string; planned: boolean }[]; modules: { key: string; name: string; features: { key: string; name: string; description: string; planned: boolean }[] }[] }
 type Page = { title: string; description: string; content: Record<string, any>; updated_at: string }
 export type Site = {
   settings: { site_url: string | null; company_name: string; tagline: string; support_email: string | null; support_phone: string | null; address: string | null; notice: string; contact_enabled: boolean; indexing_enabled: boolean }
-  pages: Record<string, Page | undefined>; plans: { plans: Plan[]; gst_enabled: boolean } | null; channels: { code: string; name: string; description: string }[]; products: Product[]
+  pages: Record<string, Page | undefined>; plans: PriceList | null; channels: { code: string; name: string; description: string }[]; products: Product[]
 }
 const EMPTY: Site = { settings: { site_url: null, company_name: 'RADX', tagline: 'Intelligent Technology. Simplified Management.', support_email: null, support_phone: null, address: null, notice: '', contact_enabled: false, indexing_enabled: false }, pages: {}, plans: null, channels: [], products: [] }
 
@@ -46,7 +47,10 @@ export const getSite = cache(async (): Promise<Site> => {
 /** RADX can have any number of products. Each has its own page and downloads under /<slug>. */
 export const findProduct = (s: Site, slug: string) => s.products.find((p) => p.slug === slug) ?? null
 /** The RADX price list belongs to Acadamix until the server names another product on a plan. */
-export const plansOf = (s: Site, slug: string) => s.plans?.plans.filter((x) => (x.product ?? 'acadamix') === slug && x.prices.some((y) => y.interval === 'monthly')) ?? []
+export function pricesOf(s: Site, slug: string): PriceList | null {
+  const l = s.plans; const of = (x: { product?: string }) => (x.product ?? 'acadamix') === slug; const plans = l?.plans.filter(of) ?? []; if (!l || !plans.some((x) => x.prices.length)) return null
+  return { ...l, plans, trial: l.trial && of(l.trial.plan) ? l.trial : null, addons: l.addons?.filter(of) ?? [], limits: l.limits ?? [], modules: l.modules ?? [] }
+}
 /** The picture that stands for a product: the first one among its features. */
 export const pictureOf = (p: Product) => p.features.find((f) => f.image)?.image ?? null
 

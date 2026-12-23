@@ -31,12 +31,14 @@ RADX is the company. RADX Acadamix is its first product. `public.release_product
 |---|---|
 | `/`, `/products`, `/about`, `/support` | RADX and every product that is shown on the website |
 | `/download` | the newest Stable version of every product |
-| `/<slug>`, `/<slug>/download`, `/<slug>/versions`, `/<slug>/release-notes` | one product |
+| `/<slug>`, `/<slug>/pricing`, `/<slug>/download`, `/<slug>/versions`, `/<slug>/release-notes` | one product |
 
 - A new row in `release_products` is hidden until `is_public` is on. The database gives it an unpublished page in Website Content with the same key. Until that page is published, the website uses the product's summary and features. No code change or deployment is needed.
 - A product cannot take an address the website already uses (`release_products_slug_reserved`, in `20261226100000_radx_website_products.sql`). Add new website pages to that list.
 - Version numbers, installers, downloads and update checks are kept apart per product. The installer is named after the product.
-- Plans without a `product` are shown on the Acadamix page.
+- Plans without a `product` belong to Acadamix. The price page shows the published plans, limits, features and add-ons from Subscription Management. A feature marked "planned" there is shown as planned, and a feature that no plan has is left out. A product without prices has no price page.
+- Every feature of a product is listed on its page, the ones with a picture first. A feature that also has `image_dark` shows both themes of the app next to each other; Acadamix has this for "Light or dark, your choice".
+- The website itself has one fixed look and no theme button: amber for the company, orange for a product, light amber for every other page. The colours are at the top of `apps/website/app/globals.css`.
 - A second product needs its own desktop app and build. `apps/desktop` and the "Windows app" action are for Acadamix.
 
 ## Rules the database keeps
