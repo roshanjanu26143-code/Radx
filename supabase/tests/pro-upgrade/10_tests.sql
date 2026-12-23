@@ -228,7 +228,7 @@ do $$ declare r record; n bigint; begin
   execute format('select count(*) from public.%I', r.table_name) into n;
   if n > 0 then insert into company_sees values (r.table_name, n); end if;
  end loop; end $$;
-select tt.ok('a company user reads no school table except requests sent to RADX and AI switches', not exists (select 1 from company_sees where name not in ('school_registration_change_requests','school_subscription_requests','ai_school_settings','ai_school_capabilities','ai_role_permissions','ai_usage_logs')));
+select tt.ok('a company user reads no school table except requests sent to RADX', not exists (select 1 from company_sees where name not in ('school_registration_change_requests','school_subscription_requests')));
 table company_sees;
 select tt.ok('a company user reads no photos or support files', (select count(*) from storage.objects where bucket_id in ('school-person-photos','school-support')) = 0);
 select tt.no('nor the buses', format('select public.get_fleet_status(%L)', :'s1'), 'cannot open bus tracking');
