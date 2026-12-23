@@ -1,6 +1,6 @@
 name: Windows app
 
-# Pull requests: builds two test versions and really installs, starts, updates, upgrades and removes them on Windows.
+# Pull requests: builds a test Beta and a newer Stable version and really installs, starts, updates, upgrades and removes them on Windows.
 # Run by hand (Actions > Windows app > Run workflow): builds one release installer to upload in RADX Control Center.
 # See docs/radx-website-releases.md.
 on:
@@ -43,7 +43,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
-      matrix: { version: ['1.0.0', '1.0.1'] }
+      matrix: { version: ['1.0.0-beta.1', '1.0.1'] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -87,15 +87,15 @@ jobs:
         with: { path: files }
       - name: The checks of the RADX server accept the real installer
         shell: bash
-        run: deno run --no-config --allow-read apps/desktop/tests/check-installer.ts files/test-1.0.0/*-setup.exe files/test-1.0.0/*-setup.exe.sig "$(cat files/test-key/test.key.pub)" 1.0.0
+        run: deno run --no-config --allow-read apps/desktop/tests/check-installer.ts files/test-1.0.0-beta.1/*-setup.exe files/test-1.0.0-beta.1/*-setup.exe.sig "$(cat files/test-key/test.key.pub)" 1.0.0-beta.1
         env: { DENO_NO_PACKAGE_JSON: '1' }
       - name: Install, start, update, upgrade and remove
         shell: pwsh
         run: |
-          $old = (Get-Item files/test-1.0.0/*-setup.exe).FullName; $new = (Get-Item files/test-1.0.1/*-setup.exe).FullName
+          $old = (Get-Item files/test-1.0.0-beta.1/*-setup.exe).FullName; $new = (Get-Item files/test-1.0.1/*-setup.exe).FullName
           $server = Start-Process node -ArgumentList 'apps/desktop/tests/update-server.mjs', "`"$new`"", "`"$new.sig`"", '1.0.1' -PassThru -RedirectStandardOutput server.log
           Start-Sleep 2
-          try { ./apps/desktop/tests/windows.ps1 -Old $old -New $new -Shots shots } finally { Get-Content server.log; Stop-Process $server }
+          try { ./apps/desktop/tests/windows.ps1 -Old $old -OldVersion 1.0.0-beta.1 -OldTitle 'RADX Acadamix 1.0.0 Beta 1' -New $new -NewVersion 1.0.1 -NewTitle 'RADX Acadamix 1.0.1' -Shots shots } finally { Get-Content server.log; Stop-Process $server }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'screens-${{ matrix.os }}', path: shots, retention-days: 7 }
@@ -115,6 +115,7 @@ jobs:
       - name: Check the signing settings
         shell: bash
         run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "::error::Releases are built from main only."; exit 1; fi
           if [ -z "$RADX_UPDATE_PUBKEY" ] || [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "::error::Set the variable RADX_UPDATE_PUBKEY and the secret RADX_UPDATE_PRIVATE_KEY first (docs/radx-website-releases.md)."; exit 1
           fi

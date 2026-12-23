@@ -61,6 +61,8 @@ RADX is the company. RADX Acadamix is its first product. `public.release_product
 
 ## Making a release
 
+The version type is part of the number: `1.0.0` is Stable, `1.0.0-beta.1` is Beta, `1.0.0-alpha.1` is Alpha. The app shows it in the window title and in Help, About. Release builds only run from `main`. The app carries its own copy of the pages, so apply the database changes of `main` before you publish a build of it.
+
 1. GitHub, Actions, "Windows app", Run workflow, version `1.0.0` (or `1.0.0-beta.1`). Download the result: the installer and its `.sig`.
 2. Try it on a Windows 10 and a Windows 11 computer. For Stable, open Properties, Digital Signatures.
 3. Control Center: Version Management, New version, upload both files, details, notes, Move to Testing, Confirm signature, Publish or Schedule.

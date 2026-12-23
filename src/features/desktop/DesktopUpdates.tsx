@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Download, RefreshCw, ShieldAlert, X } from 'lucide-react'
-import { checkForUpdate, desktopInfo, installUpdate, onMenu, updateSettings, type Channel, type DesktopInfo, type Step, type UpdateInfo } from './bridge'
+import { checkForUpdate, desktopInfo, installUpdate, onMenu, updateSettings, versionType, type Channel, type DesktopInfo, type Step, type UpdateInfo } from './bridge'
 import './desktop.css'
 
 const CATEGORY: Record<string, string> = { breaking: 'Please note', security: 'Security', features: 'New', improvements: 'Improved', performance: 'Faster', fixes: 'Fixed' }
+const TYPE = { Stable: 'The version for every school.', Beta: 'An early version for schools that agreed to test. It can contain faults.', Alpha: 'A very early version for testing inside RADX.' }
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 const megabytes = (bytes: number) => (bytes / 1048576).toFixed(1) + ' MB'
 
@@ -42,6 +43,7 @@ export default function DesktopUpdates() {
   }
 
   if (!info || panel === 'closed') return null
+  const kind = versionType(info.version)
   const update = state?.update ?? null, required = Boolean(update?.mandatory)
   const website = (path: string, label: string) => state?.site_url && <a className="desk-link" href={state.site_url + path} target="_blank" rel="noreferrer">{label}</a>
   const close = () => setPanel('closed')
@@ -65,7 +67,8 @@ export default function DesktopUpdates() {
           {problem && website('/download', 'Download from the website')}
         </div></>}
     </> : panel === 'about' && <>
-      <h2 id="desk-title">RADX Acadamix {info.version}</h2>
+      <h2 id="desk-title">RADX Acadamix {kind.number} <span className={`desk-type is-${kind.type.toLowerCase()}`}>{kind.type}{kind.build && ` ${kind.build}`}</span></h2>
+      <p className="desk-muted">{TYPE[kind.type]}</p>
       {checking ? <p className="desk-muted">Checking for updates…</p> : state && !problem && !state.installed_withdrawn && <p className="desk-ok"><CheckCircle2 size={17} />You have the newest version.</p>}
       <div className="desk-actions"><button type="button" className="secondary-action" disabled={checking} onClick={() => void check(true)}><RefreshCw size={16} />Check again</button>{website('/release-notes', 'Release notes')}{website('/support', 'Support')}</div>
     </>}
