@@ -34,7 +34,7 @@ export function Kpi({ label, value, hint, tone, delta }: { label: string; value:
 
 const STATUS: Record<string, 'good' | 'warn' | 'bad' | 'info' | 'neutral'> = {
   ok: 'good', active: 'good', connected: 'good', success: 'good', captured: 'good', sent: 'good', delivered: 'good', resolved: 'good', approved: 'good', processed: 'good', READY: 'good', verified: 'good',
-  trial: 'info', new: 'info', under_review: 'info', in_progress: 'info', investigating: 'info', queued: 'info', sending: 'info', received: 'info', normal: 'info', low: 'neutral',
+  waiting_user: 'warn', closed: 'neutral', trial: 'info', new: 'info', under_review: 'info', in_progress: 'info', investigating: 'info', queued: 'info', sending: 'info', received: 'info', normal: 'info', low: 'neutral',
   degraded: 'warn', pending_payment: 'warn', pending: 'warn', warn: 'warn', high: 'warn', medium: 'warn', authorized: 'warn', unknown: 'neutral', not_configured: 'neutral', skipped: 'neutral', ignored: 'neutral', dismissed: 'neutral', setup_pending: 'neutral', disabled: 'neutral', open: 'warn',
   down: 'bad', suspended: 'bad', expired: 'bad', failed: 'bad', error: 'bad', rejected: 'bad', bounced: 'bad', critical: 'bad', urgent: 'bad', refunded: 'neutral', partially_refunded: 'warn', denied: 'bad', failure: 'bad',
 }

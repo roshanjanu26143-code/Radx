@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { pageAll } from '../lib/pageAll'
 import { supabase } from '../lib/supabase'
 import DepthHero from '../features/depth3d/DepthHero'
 import {
@@ -15,6 +16,8 @@ type BusRow = { status: string }
 type ExamRow = { id: string; exam_date: string; is_published: boolean }
 type AuditRow = { action: string; entity_type: string; created_at: string }
 
+/** Lists that can pass 1,000 rows are read in parts, in the same { data, error } form as the other queries. */
+const read = async <T,>(query: Parameters<typeof pageAll<T>>[0]) => { try { return { data: await pageAll<T>(query), error: null } } catch (e) { return { data: null, error: e as Error } } }
 const today = () => {
   const d = new Date()
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
@@ -55,6 +58,7 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
   const [feeStructures, setFeeStructures] = useState<FeeStructure[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
   const [buses, setBuses] = useState<BusRow[]>([])
+  const [waived, setWaived] = useState(0)
   const [routeCount, setRouteCount] = useState(0)
   const [allotmentCount, setAllotmentCount] = useState(0)
   const [subjectCount, setSubjectCount] = useState(0)
@@ -70,11 +74,11 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
     setError('')
     const day = today()
     const results = await Promise.all([
-      supabase.from('school_people').select('record_type,details').eq('school_id', schoolId),
+      read<PersonRow>((from, to) => supabase.from('school_people').select('record_type,details').eq('school_id', schoolId).order('id').range(from, to)),
       supabase.from('school_attendance_sessions').select('id,attendance_date').eq('school_id', schoolId).eq('attendance_date', day),
       supabase.from('school_teacher_attendance').select('id').eq('school_id', schoolId).eq('attendance_date', day),
-      supabase.from('school_fee_structures').select('standard_name,amount,is_active,academic_year').eq('school_id', schoolId).eq('academic_year', academicYear),
-      supabase.from('school_fee_payments').select('paid_amount,paid_on,academic_year').eq('school_id', schoolId).eq('academic_year', academicYear),
+      supabase.from('school_fee_structures').select('id,standard_name,amount,is_active,academic_year').eq('school_id', schoolId).eq('academic_year', academicYear),
+      read<Payment>((from, to) => supabase.from('school_fee_payments').select('paid_amount,paid_on,academic_year').eq('school_id', schoolId).eq('academic_year', academicYear).order('id').range(from, to)),
       supabase.from('school_transport_buses').select('status').eq('school_id', schoolId),
       supabase.from('school_transport_routes').select('id').eq('school_id', schoolId).eq('is_active', true),
       supabase.from('school_transport_allotments').select('id').eq('school_id', schoolId).eq('status', 'active'),
@@ -82,7 +86,8 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
       supabase.from('school_academic_timetable').select('id').eq('school_id', schoolId).eq('academic_year', academicYear),
       supabase.from('school_exam_schedules').select('id,exam_date,is_published').eq('school_id', schoolId).eq('academic_year', academicYear),
       supabase.from('school_workspace_state').select('standards').eq('school_id', schoolId).maybeSingle(),
-      supabase.from('school_audit_logs').select('action,entity_type,created_at').eq('school_id', schoolId).order('created_at', { ascending: false }).limit(5)
+      supabase.from('school_audit_logs').select('action,entity_type,created_at').eq('school_id', schoolId).order('created_at', { ascending: false }).limit(5),
+      supabase.from('school_fee_discounts').select('discount_amount,fee_structure_id').eq('school_id', schoolId).eq('status', 'approved')
     ])
     const failed = results.slice(0, 12).find(result => result.error)
     if (failed?.error) {
@@ -90,13 +95,14 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
       setLoading(false)
       return
     }
-    const [peopleRes, sessionsRes, teacherRes, structuresRes, paymentsRes, busesRes, routesRes, allotmentsRes, subjectsRes, timetableRes, examsRes, workspaceRes, auditRes] = results
+    const [peopleRes, sessionsRes, teacherRes, structuresRes, paymentsRes, busesRes, routesRes, allotmentsRes, subjectsRes, timetableRes, examsRes, workspaceRes, auditRes, discountsRes] = results
     const sessions = (sessionsRes.data || []) as AttendanceSession[]
     setPeople((peopleRes.data || []) as PersonRow[])
     setAttendanceSessions(sessions)
     setTeacherPresent(teacherRes.data?.length || 0)
     setFeeStructures((structuresRes.data || []) as FeeStructure[])
     setPayments((paymentsRes.data || []) as Payment[])
+    setWaived((discountsRes.data || []).filter(row => (structuresRes.data || []).some(fee => fee.id === row.fee_structure_id && fee.is_active)).reduce((sum, row) => sum + Number(row.discount_amount || 0), 0))
     setBuses((busesRes.data || []) as BusRow[])
     setRouteCount(routesRes.data?.length || 0)
     setAllotmentCount(allotmentsRes.data?.length || 0)
@@ -130,12 +136,12 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
     const enrolled = people.filter(person => {
       if (person.record_type !== 'Student') return false
       const details = person.details || {}
-      const standard = String(details.standard_name || details.standard || details.class_name || details.grade || '')
-      return standard === fee.standard_name
+      const standard = String(details.joining_standard || details.standard || '')
+      return fee.standard_name === 'All Standards' || standard === fee.standard_name
     }).length
     return sum + Number(fee.amount || 0) * enrolled
   }, 0)
-  const outstanding = Math.max(expected - collected, 0)
+  const outstanding = Math.max(expected - waived - collected, 0)
   const activeBuses = buses.filter(row => row.status === 'active').length
   const inactiveBuses = buses.length - activeBuses
   const upcomingExams = exams.filter(row => row.exam_date >= today()).length

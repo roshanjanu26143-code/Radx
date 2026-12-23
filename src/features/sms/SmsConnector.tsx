@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, BarChart3, CheckCircle2, FileText, History, Info, MessageSquare, PlugZap, RefreshCw, Send, Settings2, ShieldCheck, ShieldOff, Users, XCircle, Zap } from 'lucide-react'
+import { AlertTriangle, BarChart3, CheckCircle2, FileText, History, Info, PlugZap, RefreshCw, Send, Settings2, ShieldCheck, ShieldOff, Users, XCircle, Zap } from 'lucide-react'
 import { STATUS_META, connector, fmtDateTime, fmtMoney, fmtNumber, rpc, type Overview } from './api'
 import SetupWizard from './SetupWizard'
 import TemplatesPanel from './TemplatesPanel'
@@ -61,12 +61,7 @@ export default function SmsConnector({ schoolId, schoolName, userRole, standards
 
   return <div className="ax-settings sms-connector">
     <section className="sms-hero">
-      <div className="sms-brand"><MessageSquare size={26} /></div>
-      <div className="sms-hero-text">
-        <span className="section-eyebrow">SETTINGS · COMMON SETUP · CONNECTORS</span>
-        <h2>SMS</h2>
-        <p>Send DLT-compliant SMS to parents from this school's own SMS provider account and sender ID. {schoolName ? `Configured for ${schoolName} only.` : ''}</p>
-      </div>
+      <div className="sms-hero-text"><p>{schoolName ? `Used for ${schoolName} only. ` : ''}Messages go out from the school's own provider account.</p></div>
       <div className="sms-hero-status">
         <span className={'sms-status sms-status-' + meta.tone}><i />{meta.label}</span>
         {overview?.is_simulated && <span className="sms-sim-badge">SIMULATED · development only</span>}

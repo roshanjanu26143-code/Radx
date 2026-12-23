@@ -11,5 +11,5 @@ type Props = { schoolId: string; schoolName?: string; academicYear: string; stan
 export default function AcademicPlanning({ schoolId, schoolName = '', academicYear, standards, teachers, page, userRole, allowedPages }: Props) {
   const canManage = userRole === 'Admin' || (userRole !== 'Teacher' && allowedPages.includes(page))
   if (page === 'Subjects') return <Suspense fallback={<section className="workspace-panel"><p>Loading subjects…</p></section>}><SubjectManagement schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} standards={standards} canManage={canManage}/></Suspense>
-  return <Suspense fallback={<section className="workspace-panel"><p>Loading timetable…</p></section>}><TimetableScheduler schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} standards={standards} teachers={teachers} canManage={canManage} isAdmin={userRole === 'Admin'}/></Suspense>
+  return <Suspense fallback={<section className="workspace-panel"><p>Loading timetable…</p></section>}><TimetableScheduler schoolId={schoolId} academicYear={academicYear} standards={standards} teachers={teachers} canManage={canManage} isAdmin={userRole === 'Admin'}/></Suspense>
 }

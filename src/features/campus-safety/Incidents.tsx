@@ -1,31 +1,36 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, Camera as CameraIcon, MapPin } from 'lucide-react'
-import { CHANNEL, dateTime, DELIVERY, errorText, media, placeText, PRIORITY, rpc, STATUS, type Incident, type IncidentRow, type Priority } from './api'
+import { CHANNEL, dateTime, day, DELIVERY, errorText, media, placeText, PRIORITY, rpc, STATUS, type Incident, type IncidentRow, type Priority } from './api'
+import FilterPanel, { describeFilters, type FilterField } from '../common/FilterPanel'
+import { incidentDoc, type ReportRow } from './documents'
 import { can, refreshAlerts, useSafety } from './store'
 import { Dialog, Head, Note, PriorityIcon, StatusTag } from './ui'
 
 const FILTERS = [['open', 'All open'], ['waiting', 'Waiting for staff'], ['acknowledged', 'Acknowledged'], ['under_investigation', 'Under investigation'], ['confirmed', 'Confirmed by staff'], ['escalated', 'Escalated'], ['resolved', 'Resolved'], ['false_alert', 'False alerts'], ['closed', 'All closed'], ['', 'Everything']]
 
 /** AI Detection Alerts shows what still needs a person; Incident Centre shows everything. */
-export default function Incidents({ schoolId, alertsOnly, onLive, onDesign }: { schoolId: string; alertsOnly?: boolean; onLive: (cameraId: string) => void; onDesign: (cameraId: string | null, incidentId: string) => void }) {
+export default function Incidents({ schoolId, academicYear, alertsOnly, onLive, onDesign }: { schoolId: string; academicYear: string; alertsOnly?: boolean; onLive: (cameraId: string) => void; onDesign: (cameraId: string | null, incidentId: string) => void }) {
   const wanted = useSafety(s => s.openIncident), newest = useSafety(s => s.alerts[0]?.id), count = useSafety(s => s.alerts.length)
   const [open, setOpen] = useState(''), [rows, setRows] = useState<IncidentRow[] | null>(null), [total, setTotal] = useState(0), [page, setPage] = useState(1), [error, setError] = useState('')
-  const [f, setF] = useState({ status: alertsOnly ? 'open' : '', priority: '', search: '', kind: 'detection' })
+  const [f, setF] = useState({ status: alertsOnly ? 'open' : '', priority: '', search: '', kind: 'detection', from: '', to: '' }), exports = useSafety(s => can(s.access, 'export_reports'))
   useEffect(() => { if (wanted) { setOpen(wanted); useSafety.setState({ openIncident: null }) } }, [wanted])
   const load = useCallback(async () => {
-    try { const r = await rpc<{ total: number; rows: IncidentRow[] }>('safety_incidents', { p_school_id: schoolId, p_filter: { ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), limit: 25, page } }); setRows(r.rows); setTotal(r.total); setError('') } catch (e) { setError(errorText(e)) }
+    try { const r = await rpc<{ total: number; rows: IncidentRow[] }>('safety_incidents', { p_school_id: schoolId, p_filter: { ...Object.fromEntries(Object.entries({ ...f, from: f.from && f.from + 'T00:00:00+05:30', to: f.to && f.to + 'T23:59:59+05:30' }).filter(([, v]) => v)), limit: 25, page } }); setRows(r.rows); setTotal(r.total); setError('') } catch (e) { setError(errorText(e)) }
   }, [schoolId, f, page])
   useEffect(() => { if (open) return; const t = window.setTimeout(() => void load(), f.search ? 300 : 0), i = window.setInterval(() => void load(), 15_000); return () => { window.clearTimeout(t); window.clearInterval(i) } }, [load, open, newest, count, f.search])
   if (open) return <Detail key={open} schoolId={schoolId} id={open} onBack={() => setOpen('')} onLive={onLive} onDesign={onDesign}/>
   const set = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setPage(1) }
+  const fields: FilterField[] = [{ key: 'search', label: 'Number, camera or place', type: 'search', value: f.search, onChange: search => set({ search }), placeholder: 'Search' }, { key: 'status', label: 'Status', value: f.status, onChange: status => set({ status }), options: (alertsOnly ? FILTERS.slice(0, 2) : [FILTERS[FILTERS.length - 1], ...FILTERS.slice(0, -1)]).map(([value, label]) => ({ value, label })) }, { key: 'priority', label: 'Priority', value: f.priority, onChange: priority => set({ priority }), options: [{ value: '', label: 'All' }, ...(Object.keys(PRIORITY) as Priority[]).map(p => ({ value: p, label: PRIORITY[p] }))] },
+    ...(alertsOnly ? [] : [{ key: 'kind', label: 'Kind', value: f.kind, onChange: (kind: string) => set({ kind }), options: [{ value: 'detection', label: 'AI detections' }, { value: 'health', label: 'Camera problems' }] }, { key: 'from', label: 'From', type: 'date' as const, value: f.from, onChange: (from: string) => set({ from }) }, { key: 'to', label: 'To', type: 'date' as const, value: f.to, onChange: (to: string) => set({ to }) }])]
+  // The report comes from the server, which checks the right to export and writes it to the access history.
+  const build = async (scope: 'filtered' | 'all') => {
+    if (f.kind === 'health' && scope === 'filtered') return 'Camera problems are not part of the incident report. Choose AI detections.'
+    const to = scope === 'filtered' && f.to ? f.to : day(new Date()), from = scope === 'filtered' && f.from ? f.from : day(new Date(Date.parse(to) - 364 * 86400_000)), q = f.search.trim().toLowerCase()
+    const list = (await rpc<ReportRow[]>('safety_report', { p_school_id: schoolId, p_from: from, p_to: to })).filter(r => (alertsOnly ? !r.closed_at : true) && (scope === 'all' || ((!f.priority || r.priority === f.priority) && (!q || [r.incident_no, r.title, r.camera_name, r.camera_code, placeText(r)].join(' ').toLowerCase().includes(q)) && (!f.status || (f.status === 'open' ? !r.closed_at : f.status === 'closed' ? !!r.closed_at : f.status === 'waiting' ? !r.closed_at && !r.acknowledged_at : r.status === f.status)))))
+    return list.length ? incidentDoc(list, { title: alertsOnly ? 'Open safety alerts' : 'Campus safety incidents', academicYear, fileName: alertsOnly ? 'Open safety alerts' : 'Campus safety incidents', filters: [from + ' to ' + to, scope === 'filtered' ? describeFilters(fields.filter(x => !['from', 'to'].includes(x.key))) : ''].filter(Boolean).join(' · ') }) : 'No real detections for this selection. Simulations are never part of a report.'
+  }
   return <>
-    <Head title={alertsOnly ? 'AI Detection Alerts' : 'Incident Centre'} text={alertsOnly ? 'Open alerts that a person has to check. An alert is a sign from the camera, not proof.' : 'Every alert, what staff decided, and what was done.'}/>
-    <div className="cs-filters">
-      <input type="search" placeholder="Search number, camera or place" aria-label="Search incidents" value={f.search} onChange={e => set({ search: e.target.value })}/>
-      <select aria-label="Status" value={f.status} onChange={e => set({ status: e.target.value })}>{(alertsOnly ? FILTERS.slice(0, 2) : FILTERS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-      <select aria-label="Priority" value={f.priority} onChange={e => set({ priority: e.target.value })}><option value="">All priorities</option>{(Object.keys(PRIORITY) as Priority[]).map(p => <option key={p} value={p}>{PRIORITY[p]}</option>)}</select>
-      {!alertsOnly && <select aria-label="Kind" value={f.kind} onChange={e => set({ kind: e.target.value })}><option value="detection">AI detections</option><option value="health">Camera problems</option></select>}
-    </div>
+    <Head title={alertsOnly ? 'AI Detection Alerts' : 'Incident Centre'} text={alertsOnly ? 'Open alerts that a person has to check. An alert is a sign from the camera, not proof.' : 'Every alert, what staff decided, and what was done.'}><FilterPanel schoolId={schoolId} fields={fields} documents={exports ? [{ id: 'incidents', label: alertsOnly ? 'Open alerts' : 'Incident report', build }] : []}/></Head>
     {error && <Note tone="bad">{error}</Note>}
     {!rows ? !error && <div className="cs-empty" role="status">Loading…</div> : !rows.length ? <div className="cs-empty"><b>{alertsOnly ? 'Nothing is waiting' : 'No incidents found'}</b>{alertsOnly ? 'New alerts appear here and at the top of every page.' : 'Change the filters to see more.'}</div> : <div className="cs-table-wrap"><table className="cs-table"><thead><tr><th>Priority</th><th>Incident</th><th>Place</th><th>Time</th><th>Status</th><th>Assigned to</th></tr></thead>
       <tbody>{rows.map(i => <tr key={i.id} data-open onClick={() => setOpen(i.id)}><td><span className="cs-row" style={{ flexWrap: 'nowrap' }}><PriorityIcon p={i.priority}/>{PRIORITY[i.priority]}</span></td><td><button type="button" className="cs-link" onClick={e => { e.stopPropagation(); setOpen(i.id) }}>{i.title}</button><div className="cs-small cs-muted">{i.incident_no}{i.event_count > 1 && ` · seen ${i.event_count} times`}</div>{i.is_simulated && <span className="cs-sim">Simulation</span>}</td><td>{placeText(i)}<div className="cs-small cs-muted">{i.camera_code}</div></td><td>{dateTime(i.detected_at)}</td><td><StatusTag i={i}/></td><td>{i.assigned_name ?? '–'}</td></tr>)}</tbody></table></div>}

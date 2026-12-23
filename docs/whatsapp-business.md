@@ -1,6 +1,8 @@
 # WhatsApp Business (Meta Cloud API) — per-school connector
 
-Settings → Common Setup → Connectors → WhatsApp Business (page route: Connectors → WhatsApp).
+**On hold (2026-12-23):** schools are not offered WhatsApp. `src/features/whatsapp/available.ts` hides the connector card and the announcement channel; set it to `true` to bring them back.
+
+Settings → Connectors → WhatsApp Business.
 Every school connects **its own** WhatsApp Business Account and phone number through Meta Embedded Signup.
 RADX never sends from a shared number. Meta bills each school directly for its messages.
 

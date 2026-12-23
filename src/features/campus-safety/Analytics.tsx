@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Printer } from 'lucide-react'
-import { buildWorkbook } from '../../utils/xlsx'
-import { dateTime, day, duration, errorText, placeText, PRIORITY, rpc, STATUS, type IncidentRow } from './api'
+import FilterPanel, { type FilterField } from '../common/FilterPanel'
+import type { SchoolDoc } from '../documents'
+import { incidentDoc, type ReportRow } from './documents'
+import { dateTime, day, duration, errorText, placeText, PRIORITY, rpc, STATUS } from './api'
 import { can, useSafety } from './store'
 import { Head, Note } from './ui'
 
@@ -14,10 +15,9 @@ const back = (n: number) => day(new Date(Date.now() - n * 86400_000))
 const RANGES = [['Today', 0, 0], ['Yesterday', 1, 1], ['Last 7 days', 6, 0], ['Last 30 days', 29, 0]] as const
 function useRange() {
   const [name, setName] = useState<string>('Last 30 days'), [from, setFrom] = useState(() => back(29)), [to, setTo] = useState(() => back(0))
-  const bar = <div className="cs-filters cs-noprint">{RANGES.map(([l, a, b]) => <button key={l} type="button" className={'cs-btn' + (name === l ? ' is-on' : '')} aria-pressed={name === l} onClick={() => { setName(l); setFrom(back(a)); setTo(back(b)) }}>{l}</button>)}
-    <button type="button" className={'cs-btn' + (name === 'Custom' ? ' is-on' : '')} aria-pressed={name === 'Custom'} onClick={() => setName('Custom')}>Custom</button>
-    {name === 'Custom' && <><input type="date" aria-label="From" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)}/><input type="date" aria-label="To" value={to} min={from} max={back(0)} onChange={e => e.target.value && setTo(e.target.value)}/></>}</div>
-  return { from, to, bar }
+  const fields: FilterField[] = [{ key: 'period', label: 'Period', required: true, value: name, onChange: v => { setName(v); const r = RANGES.find(x => x[0] === v); if (r) { setFrom(back(r[1])); setTo(back(r[2])) } }, options: [...RANGES.map(r => r[0]), 'Custom'] },
+    ...(name === 'Custom' ? [{ key: 'from', label: 'From', type: 'date' as const, required: true, value: from, onChange: (v: string) => { if (v) { setFrom(v); if (v > to) setTo(v) } } }, { key: 'to', label: 'To', type: 'date' as const, required: true, value: to, onChange: (v: string) => { if (v) { setTo(v); if (v < from) setFrom(v) } } }] : [])]
+  return { from, to, fields, label: name + ', ' + short(from) + ' to ' + short(to) }
 }
 function useAnalytics(schoolId: string, from: string, to: string) {
   const [d, setD] = useState<Data | null>(null), [error, setError] = useState('')
@@ -42,10 +42,15 @@ function Days({ rows }: { rows: Data['by_day'] }) {
 const Bars = ({ rows }: { rows: ({ label: string } & Count)[] }) => { const max = Math.max(1, ...rows.map(r => r.detected)); return <div>{rows.map(r => <div className="cs-hbar" key={r.label} title={`${r.label}: ${r.detected} detected, ${r.confirmed} confirmed`}><span>{r.label}</span><span className="cs-num">{r.detected} <span className="cs-muted cs-small">/ {r.confirmed} confirmed</span></span><div><i style={{ width: `${r.detected / max * 100}%` }}/>{r.confirmed > 0 && <i style={{ width: `${r.confirmed / max * 100}%` }}/>}</div></div>)}</div> }
 const falseRate = (c: Count) => c.detected ? Math.round((c.false_alerts ?? 0) / c.detected * 100) + '%' : '–'
 
-export function Analytics({ schoolId }: { schoolId: string }) {
-  const { from, to, bar } = useRange(), { d, error } = useAnalytics(schoolId, from, to)
+export function Analytics({ schoolId, academicYear }: { schoolId: string; academicYear: string }) {
+  const { from, to, fields, label } = useRange(), { d, error } = useAnalytics(schoolId, from, to)
+  const build = (): SchoolDoc | string => !d ? 'The numbers are still loading.' : { title: 'Safety analytics', academicYear, filters: label, fileName: 'Safety analytics', sections: [{ name: 'Analytics', blocks: [
+    { kind: 'facts', items: [['Detected by AI', d.totals.ai_detected], ['Confirmed by staff', d.totals.staff_confirmed], ['False alerts', d.totals.false_alerts], ['Still open', d.totals.unresolved], ['Typical time to acknowledge', duration(d.totals.ack_seconds)], ['Typical time to close', duration(d.totals.resolve_seconds)]] },
+    ...([['Type', d.by_category.map(c => ({ ...c, label: c.name }))], ['Building and floor', d.by_place.map(c => ({ ...c, label: [c.building, c.floor].filter(Boolean).join(', ') }))], ['Day', d.by_day.filter(r => r.detected).map(c => ({ ...c, label: short(c.day) }))]] as [string, ({ label: string } & Count)[]][]).filter(x => x[1].length).map(([h, rows]) => ({ kind: 'table' as const, head: [h, 'Detected', 'Confirmed', 'False alerts'], rows: rows.map(r => [r.label, r.detected, r.confirmed, r.false_alerts ?? 0]) })),
+    ...(d.cameras.length ? [{ kind: 'table' as const, head: ['Camera', 'Name', 'Online', 'Times lost'], rows: d.cameras.map(c => [c.code, c.name, c.uptime == null ? 'No data' : c.uptime + '%', c.drops]) }] : []),
+  ] }] }
   const t = d?.totals, any = !!t?.ai_detected
-  return <><Head title="Safety Analytics" text="An AI detection is only a sign. “Confirmed” means a member of staff checked it. Simulations are not counted."/>{bar}
+  return <><Head title="Safety Analytics" text="An AI detection is only a sign. “Confirmed” means a member of staff checked it. Simulations are not counted."><FilterPanel schoolId={schoolId} fields={fields} documents={[{ id: 'analytics', label: 'Safety analytics', scopes: ['filtered'], build }]}/></Head><p className="cs-muted" style={{ margin: '0 0 12px' }}>{label}</p>
     {error && <Note tone="bad">{error}</Note>}
     {!d || !t ? !error && <div className="cs-empty" role="status">Loading…</div> : <>
       <div className="cs-tiles">{([[t.ai_detected, 'Detected by AI'], [t.staff_confirmed, 'Confirmed by staff'], [t.false_alerts, 'False alerts'], [t.unresolved, 'Still open'], [duration(t.ack_seconds), 'Typical time to acknowledge'], [duration(t.resolve_seconds), 'Typical time to close'], [t.escalated, 'Escalated']] as const).map(([v, l]) => <div className="cs-tile" key={l}><b>{v}</b><span>{l}</span></div>)}</div>
@@ -57,21 +62,16 @@ export function Analytics({ schoolId }: { schoolId: string }) {
   </>
 }
 
-type Row = IncidentRow & { confirmed: boolean; resolution_notes: string | null }
-export function Reports({ schoolId, schoolName }: { schoolId: string; schoolName: string }) {
-  const access = useSafety(s => s.access), { from, to, bar } = useRange(), [rows, setRows] = useState<Row[] | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
+export function Reports({ schoolId, schoolName, academicYear }: { schoolId: string; schoolName: string; academicYear: string }) {
+  const access = useSafety(s => s.access), { from, to, fields, label } = useRange(), [rows, setRows] = useState<ReportRow[] | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => { setRows(null) }, [from, to])
   const title = `Campus safety report, ${short(from)} to ${short(to)}`
-  const make = async () => { setBusy(true); setError(''); try { setRows(await rpc<Row[]>('safety_report', { p_school_id: schoolId, p_from: from, p_to: to })) } catch (e) { setError(errorText(e)) } setBusy(false) }
+  const make = async () => { setBusy(true); setError(''); try { setRows(await rpc<ReportRow[]>('safety_report', { p_school_id: schoolId, p_from: from, p_to: to })) } catch (e) { setError(errorText(e)) } setBusy(false) }
   const sum = useMemo(() => rows && [['Detected by AI', rows.length], ['Confirmed by staff', rows.filter(r => r.confirmed).length], ['False alerts', rows.filter(r => r.status === 'false_alert').length], ['Still open', rows.filter(r => !r.closed_at).length]] as [string, number][], [rows])
-  const excel = () => {
-    if (!rows || !sum) return
-    const blob = buildWorkbook([{ name: 'Incidents', header: 0, widths: [16, 26, 13, 24, 32, 12, 20, 20, 20, 20, 40], rows: [['Number', 'What the AI detected', 'Priority', 'Status', 'Place', 'Camera', 'Detected', 'Acknowledged', 'Closed', 'Verified by staff', 'Outcome'], ...rows.map(r => [r.incident_no, r.title, PRIORITY[r.priority], STATUS[r.status], placeText(r), r.camera_code, dateTime(r.detected_at), r.acknowledged_at ? dateTime(r.acknowledged_at) : '', r.closed_at ? dateTime(r.closed_at) : '', r.confirmed ? 'Yes' : r.status === 'false_alert' ? 'False alert' : 'No', r.resolution_notes ?? ''])] }, { name: 'Summary', bold: [0], widths: [26, 14], rows: [[title], [schoolName], ...sum] }])
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `campus-safety-${from}-to-${to}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-  }
+  const build = async () => { const list = rows || await rpc<ReportRow[]>('safety_report', { p_school_id: schoolId, p_from: from, p_to: to }); setRows(list); return list.length ? incidentDoc(list, { title: 'Campus safety report', academicYear, filters: label, fileName: `Campus safety ${from} to ${to}` }) : 'No incidents in this period.' }
   if (!can(access, 'export_reports')) return <Note>Your role cannot open safety reports.</Note>
-  return <><Head title="Incident Reports" text="For school leaders. Each report you make is written to the access history."/>{bar}
-    <div className="cs-row cs-noprint" style={{ marginBottom: 14 }}><button type="button" className="cs-btn is-solid" disabled={busy} onClick={() => void make()}>{busy ? 'Making the report…' : 'Make report'}</button>{rows && rows.length > 0 && <><button type="button" className="cs-btn" onClick={excel}><Download size={15}/> Excel</button><button type="button" className="cs-btn" onClick={() => window.print()}><Printer size={15}/> Print or save as PDF</button></>}</div>
+  return <><Head title="Incident Reports" text="For school leaders. Each report you make is written to the access history."><FilterPanel schoolId={schoolId} fields={fields} documents={[{ id: 'report', label: 'Incident report', scopes: ['filtered'], build }]}/></Head>
+    <div className="cs-row cs-noprint" style={{ marginBottom: 14 }}><button type="button" className="cs-btn is-solid" disabled={busy} onClick={() => void make()}>{busy ? 'Making the report…' : 'Show report'}</button><span className="cs-muted">{label}</span></div>
     {error && <Note tone="bad">{error}</Note>}
     {rows && sum && <section className="cs-card"><h3>{title}</h3><p className="cs-muted">{schoolName}. AI detections are signs, not proof. Only incidents marked as confirmed were verified by staff.</p><div className="cs-tiles" style={{ marginBottom: 14 }}>{sum.map(([l, v]) => <div className="cs-tile" key={l}><b>{v}</b><span>{l}</span></div>)}</div>
       {rows.length ? <div className="cs-table-wrap"><table className="cs-table"><thead><tr><th>Number</th><th>Detected</th><th>What</th><th>Place</th><th>Status</th><th>Outcome</th></tr></thead><tbody>{rows.map(r => <tr key={r.id}><td>{r.incident_no}</td><td>{dateTime(r.detected_at)}</td><td>{r.title}<div className="cs-small cs-muted">{PRIORITY[r.priority]}</div></td><td>{placeText(r)}<div className="cs-small cs-muted">{r.camera_code}</div></td><td>{STATUS[r.status]}</td><td>{r.resolution_notes ?? '–'}</td></tr>)}</tbody></table></div> : <p>No incidents in this period.</p>}</section>}

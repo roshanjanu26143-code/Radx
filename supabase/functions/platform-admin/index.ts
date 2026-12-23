@@ -136,7 +136,7 @@ const NESTED: Record<string, string[]> = {
   "storage.action": ["billing_period", "display_name", "extra_bytes", "is_active", "package_code", "price_inr", "school_id", "sort_order"],
   "ai.update": ["daily_request_limit", "default_daily_request_limit", "default_monthly_token_limit", "id", "input_cost_per_mtok", "is_enabled",
     "max_output_tokens", "monthly_token_limit", "output_cost_per_mtok", "per_user_minute_limit", "priority", "school_id", "service_enabled", "status",
-    "usage_alert_percent"],
+    "usage_alert_percent", "data_terms"],
   "billing.action": ["billing_period", "code", "description", "features", "id", "kind", "name", "price_inr", "school_id", "storage_limit_bytes",
     "trial_days", "user_limit", "valid_until", "value"],
   "subscriptions.plan": ["category", "code", "codes", "doc", "effective_from", "effective_until", "is_recommended", "mode", "name", "new_code", "school_id", "sort_order", "visibility"],
@@ -502,6 +502,7 @@ const CUSTOM: Record<string, string[]> = {
   "audit.export": ["name", "rows"],
   "subscriptions.refund": ["payment_id", "amount_paise", "reason"],
   "releases.upload_url": ["release_id"],
+  "requests.file": ["p_id", "p_path"],
   "releases.verify": ["release_id", "path", "update_signature"],
   "website.media_url": ["mime_type"],
   "website.media_save": ["path", "label"],
@@ -843,6 +844,12 @@ Deno.serve(async (req: Request) => {
           throw new HttpError(502, "refund_failed", `Razorpay did not accept the refund: ${message.slice(0, 160)}`);
         }
       }
+    } else if (action === "requests.file") {
+      // The database checks that the file belongs to this request and writes the audit entry. The link works for five minutes.
+      const file = await callRpc(client, "cc_request_file", { p_id: str(params.p_id, 40), p_path: str(params.p_path, 400) }) as { bucket: string; path: string; name: string };
+      const { data, error } = await service.storage.from(file.bucket).createSignedUrl(file.path, 300);
+      if (error) throw new HttpError(404, "file_unavailable", "The file is no longer in storage.");
+      result = { url: data.signedUrl, name: file.name };
     } else if (action === "releases.upload_url") {
       // The browser sends the installer straight to private storage with a one-time link for one new file name.
       const target = await callRpc(client, "cc_release_upload_target", { p_release_id: str(params.release_id, 40) }) as { prefix: string };

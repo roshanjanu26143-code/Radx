@@ -22,6 +22,9 @@ export default function AiLauncher({ schoolId, schoolName, hidden, onOpenSetting
     return () => { cancelled = true }
   }, [schoolId])
 
+  // "Open chat" elsewhere in the app
+  useEffect(() => { const show = () => { setMounted(true); setOpen(true) }; window.addEventListener('radx-open-ai', show); return () => window.removeEventListener('radx-open-ai', show) }, [])
+
   if (!available || hidden) return null
   const toggle = () => { if (open) setOpen(false); else { setMounted(true); setOpen(true) } }
   return <>

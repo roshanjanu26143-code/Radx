@@ -1,7 +1,7 @@
 {
   "name": "ai-acadamix",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,6 +14,10 @@
     "@react-three/fiber": "^9.1.2",
     "@supabase/supabase-js": "^2.57.0",
     "@tauri-apps/api": "^2.13.0",
+    "docx": "^9.19.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "qrcode.react": "4.2.0",
     "react": "^19.1.0",
@@ -22,10 +26,12 @@
     "zustand": "^5.0.5"
   },
   "devDependencies": {
+    "@types/leaflet": "^1.9.23",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.7",
     "@types/three": "^0.176.0",
     "@vitejs/plugin-react": "^4.7.0",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "~5.8.3",
     "vite": "^6.3.5"
   }

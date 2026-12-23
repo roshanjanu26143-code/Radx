@@ -44,11 +44,12 @@ const PAGE_FEATURE: Record<string, string> = {
   'Academic/Standards': 'academic.standards', 'Academic/Subjects': 'academic.subjects', 'Academic/Timetable': 'academic.timetable', 'Academic/Exam Schedule': 'academic.exams', 'Academic/Attendance Reports': 'academic.attendance_reports',
   'Academic/Seat Allotment': 'academic.seat_allotment', 'Academic/Student Performance': 'academic.performance', 'Academic/Marks Entry': 'academic.marks',
   'Transport/Live tracking': 'transport.live_tracking', 'Transport/Routes': 'transport.management', 'Transport/Students': 'transport.management', 'Transport/Buses': 'transport.management',
-  'Peoples/Students': 'peoples.records', 'Peoples/Teachers': 'peoples.records', 'Peoples/Staff': 'peoples.records', 'Peoples/Driver & Cleaner': 'peoples.records', 'Peoples/Teacher Allotment': 'peoples.teacher_allotment',
-  'Peoples/Announcements': 'peoples.announcements', 'Peoples/Parent Book': 'peoples.parent_book', 'Peoples/Attendance': 'academic.attendance',
+  'Peoples/Students': 'peoples.records', 'Peoples/Teachers': 'peoples.records', 'Peoples/Staff': 'peoples.records', 'Peoples/Driver & Cleaner': 'peoples.records', 'Academic/Teacher Allotment': 'peoples.teacher_allotment',
+  'Academic/Announcements': 'peoples.announcements', 'Peoples/Parent Book': 'peoples.parent_book', 'Academic/Attendance': 'academic.attendance',
   'Finance/Fees Structure': 'finance.fee_structures', 'Finance/Finance': 'finance.fees', 'Finance/Fees': 'finance.fees', 'Finance/Pending Fees': 'finance.fees',
-  'AI/AI Assistant': 'ai.assistant', 'Connectors/WhatsApp': 'connectors.whatsapp', 'Connectors/SMS': 'connectors.sms', 'Connectors/GPS - Bus': 'transport.live_tracking',
-  'Settings/Audit Log': 'settings.audit_log', 'Settings/AI Assistant Settings': 'ai.assistant', 'Settings/QR Attendance Passwords': 'academic.qr_attendance',
+  'Settings/Audit Log': 'settings.audit_log',
   'School Plan/School Design': 'school_design.workspace', 'School Plan/3D Exam Seating': 'school_design.exam_seating',
 }
+/** Connector pages open inside Settings and are checked one by one. */
+export const CONNECTOR_FEATURE: Record<string, string | undefined> = { whatsapp: 'connectors.whatsapp', sms: 'connectors.sms', gps: 'transport.live_tracking', ai: 'ai.assistant' }
 export const featureForPage = (parent: string, child: string) => PAGE_FEATURE[parent + '/' + child] as string | undefined

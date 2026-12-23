@@ -254,7 +254,7 @@ async function searchStaff(ctx: ToolContext, input: Input) {
   const limit = optInt(input, "limit", 1, 50, 25);
   const staff = await loadStaff(ctx);
   const hits = staff.filter((x) => (type === "any" || x.type === type) && (!q || matchText(x.name, q) || matchText(x.id, q) || matchText(x.work, q)));
-  const assignments = await rows<{ teacher_person_id: string; standard_name: string; section_name: string; subject_name: string }>(ctx, "school_teacher_class_assignments", "teacher_person_id,standard_name,section_name,subject_name", "Teacher allotment (Peoples)", (qq) => qq.eq("is_active", true)).catch(() => []);
+  const assignments = await rows<{ teacher_person_id: string; standard_name: string; section_name: string; subject_name: string }>(ctx, "school_teacher_class_assignments", "teacher_person_id,standard_name,section_name,subject_name", "Teacher allotment (Academic)", (qq) => qq.eq("is_active", true)).catch(() => []);
   const byTeacher = groupBy(assignments, (a) => a.teacher_person_id);
   return {
     total_matches: hits.length,
@@ -275,7 +275,7 @@ async function subjectAssignments(ctx: ToolContext, input: Input) {
   const std = optStr(input, "standard");
   const [subjects, assignments, strengths, staff] = await Promise.all([
     rows<{ standard_name: string; subject_name: string; group_name: string | null; academic_year: string }>(ctx, "school_academic_subjects", "standard_name,subject_name,group_name,academic_year", "Subjects (Academic)", (q) => q.eq("is_active", true)),
-    rows<{ teacher_person_id: string; standard_name: string; section_name: string; subject_name: string }>(ctx, "school_teacher_class_assignments", "teacher_person_id,standard_name,section_name,subject_name", "Teacher allotment (Peoples)", (q) => q.eq("is_active", true)),
+    rows<{ teacher_person_id: string; standard_name: string; section_name: string; subject_name: string }>(ctx, "school_teacher_class_assignments", "teacher_person_id,standard_name,section_name,subject_name", "Teacher allotment (Academic)", (q) => q.eq("is_active", true)),
     rows<{ standard_name: string; section_name: string; student_count: number }>(ctx, "school_section_strengths", "standard_name,section_name,student_count", "Section strengths (Academic)", undefined, "standard_name"),
     loadStaff(ctx).catch(() => []),
   ]);
@@ -338,14 +338,14 @@ async function timetable(ctx: ToolContext, input: Input) {
 
 // ---------- Examinations & performance ----------
 type Exam = { id: string; academic_year: string; exam_name: string; standard_name: string; section_name: string | null; subject_name: string; exam_date: string; max_marks: number | null; pass_marks: number | null; is_published: boolean };
-type ExamMark = { exam_schedule_id: string; student_person_id: string; marks_obtained: number | null };
+type ExamMark = { exam_schedule_id: string; student_person_id: string; marks_obtained: number | null; is_absent?: boolean };
 
 function loadExams(ctx: DataContext) {
   return cached(ctx, "exams", () => rows<Exam>(ctx, "school_exam_schedules", "id,academic_year,exam_name,standard_name,section_name,subject_name,exam_date,max_marks,pass_marks,is_published", "Exam schedules (Academic → Exam Schedule)"));
 }
 async function loadMarks(ctx: DataContext, examIds: string[]) {
   const out: ExamMark[] = [];
-  for (const ids of chunkArray(examIds, 150)) out.push(...await rows<ExamMark>(ctx, "school_exam_marks", "exam_schedule_id,student_person_id,marks_obtained", "Exam marks (Academic → Marks Entry)", (q) => q.in("exam_schedule_id", ids)));
+  for (const ids of chunkArray(examIds, 150)) out.push(...await rows<ExamMark>(ctx, "school_exam_marks", "exam_schedule_id,student_person_id,marks_obtained,is_absent", "Exam marks (Academic → Marks Entry)", (q) => q.in("exam_schedule_id", ids)));
   return out;
 }
 
@@ -376,7 +376,7 @@ async function examResults(ctx: ToolContext, input: Input) {
     const passes = e.pass_marks === null ? null : scored.filter((m) => Number(m.marks_obtained) >= Number(e.pass_marks)).length;
     return {
       exam: k.split("|")[0], standard: e.standard_name, subject: e.subject_name, max_marks: max, pass_marks: e.pass_marks,
-      students_with_marks: scored.length, average_marks: scored.length ? money(sum(scored, (m) => Number(m.marks_obtained)) / scored.length) : null,
+      students_with_marks: scored.length, absent: list.filter((m) => m.is_absent).length, average_marks: scored.length ? money(sum(scored, (m) => Number(m.marks_obtained)) / scored.length) : null,
       average_percent: max && scored.length ? pct(sum(scored, (m) => Number(m.marks_obtained)), max * scored.length) : null,
       passed: passes, failed: passes === null ? null : scored.length - passes, pass_rate_percent: passes === null ? null : pct(passes, scored.length),
     };
@@ -457,14 +457,17 @@ async function feeLedger(ctx: DataContext, input: Input) {
     const year = optStr(input, "academic_year") || years.at(-1) || "";
     const yearStructures = structures.filter((x) => x.academic_year === year);
     const payments = await rows<Payment>(ctx, "school_fee_payments", "fee_structure_id,student_person_id,academic_year,paid_amount,payment_method,paid_on,receipt_number", "Fee payments and receipts (Finance)", (q) => year ? q.eq("academic_year", year) : q);
+    const discounts = await rows<{ fee_structure_id: string; student_person_id: string; discount_amount: number }>(ctx, "school_fee_discounts", "fee_structure_id,student_person_id,discount_amount", "Approved fee discounts (Finance)", (q) => q.eq("status", "approved"));
     const students = await loadStudents(ctx).catch(() => []);
+    const discountBy = groupBy(discounts, (d) => d.student_person_id);
     const paidBy = groupBy(payments, (p) => p.student_person_id);
     const ledger = students.map((st) => {
-      const applicable = yearStructures.filter((f) => sameStandard(f.standard_name, st.standard));
+      const applicable = yearStructures.filter((f) => f.standard_name === "All Standards" || sameStandard(f.standard_name, st.standard));
       const expected = sum(applicable, (f) => Number(f.amount));
       const paid = sum(paidBy.get(st.id) || [], (p) => Number(p.paid_amount));
+      const discount = sum((discountBy.get(st.id) || []).filter((d) => applicable.some((f) => f.id === d.fee_structure_id)), (d) => Number(d.discount_amount));
       const overdue = applicable.filter((f) => f.due_date && f.due_date < ctx.today);
-      return { id: st.id, name: st.name, standard: st.standard, section: st.section, expected: money(expected), paid: money(paid), pending: money(Math.max(expected - paid, 0)), overdue_amount_due: money(sum(overdue, (f) => Number(f.amount))) };
+      return { id: st.id, name: st.name, standard: st.standard, section: st.section, expected: money(expected), discount: money(discount), paid: money(paid), pending: money(Math.max(expected - discount - paid, 0)), overdue_amount_due: money(sum(overdue, (f) => Number(f.amount))) };
     });
     return { academic_year: year, available_years: years, structures: yearStructures, payments, students: ledger };
   });
@@ -479,8 +482,8 @@ async function feeSummary(ctx: ToolContext, input: Input) {
   const byMonth = [...groupBy(l.payments, (p) => p.paid_on.slice(0, 7)).entries()].sort().map(([m, list]) => ({ month: m, collected: money(sum(list, (p) => Number(p.paid_amount))), receipts: list.length }));
   return {
     academic_year: l.academic_year, other_years: l.available_years.filter((y) => y !== l.academic_year),
-    definition: "Expected = sum of active fee structures for each student's standard. Collected = recorded payments for the year. Pending = expected − paid per student (never below zero).",
-    totals: { students: l.students.length, expected: money(expected), collected: money(collected), pending: money(pending), collection_rate_percent: pct(collected, expected), receipts: l.payments.length },
+    definition: "Expected = sum of active fee structures for each student's standard. Collected = recorded payments for the year. Pending = expected − approved discounts − paid per student (never below zero).",
+    totals: { students: l.students.length, expected: money(expected), discounts: money(sum(l.students, (x) => x.discount)), collected: money(collected), pending: money(pending), collection_rate_percent: pct(collected, expected), receipts: l.payments.length },
     by_standard: [...groupBy(l.students, (x) => x.standard || "(no standard)").entries()].sort((a, b) => standardOrder(a[0]) - standardOrder(b[0])).map(([k, list]) => ({
       standard: k, students: list.length, expected: money(sum(list, (x) => x.expected)), paid: money(sum(list, (x) => x.paid)), pending: money(sum(list, (x) => x.pending)), collection_rate_percent: pct(sum(list, (x) => x.paid), sum(list, (x) => x.expected)),
     })),
@@ -622,7 +625,7 @@ async function proposeAnnouncement(ctx: ToolContext, input: Input) {
   if (audience === "section" && !sec) throw new BadInput("section is required for a section audience");
   if (!ctx.caller.access.is_admin && !ctx.caller.access.pages.includes("Announcements")) throw new AiError("permission_denied", "Your role cannot create announcements.", 403);
   const params = { title, body, content_type: contentType, audience_type: audience, standard_name: audience === "all" ? null : std, section_name: audience === "section" ? sec : null };
-  const preview = { kind: "Announcement draft", will_do: "Save this as a DRAFT in Peoples → Announcements. Nothing is sent to parents; publishing stays a separate manual step.", ...params };
+  const preview = { kind: "Announcement draft", will_do: "Save this as a DRAFT in Academic → Announcements. Nothing is sent to parents; publishing stays a separate manual step.", ...params };
   const { data, error } = await ctx.caller.serviceDb.from("ai_action_requests").insert({
     school_id: ctx.caller.schoolId, user_id: ctx.caller.userId, conversation_id: ctx.conversationId, action_type: "draft_announcement",
     title: `Draft announcement: ${title}`, params, preview, idempotency_key: crypto.randomUUID(),

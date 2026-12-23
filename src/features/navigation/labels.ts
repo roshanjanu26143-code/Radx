@@ -6,12 +6,10 @@ const GROUP_LABELS: Record<string, string> = { 'School Plan': 'School design' }
 
 const PAGE_LABELS: Record<string, Record<string, string>> = {
   Admission: { 'Create Student': 'Student', 'Create Teacher': 'Teacher', 'Create Staff': 'Staff', 'Create Driver & Cleaner': 'Driver & cleaner', Documentation: 'Documents' },
-  Academic: { 'Exam Schedule': 'Exam schedule', 'Attendance Reports': 'Attendance reports', 'Seat Allotment': 'Seat allotment', 'Student Performance': 'Student performance', 'Marks Entry': 'Marks entry' },
+  Academic: { 'Exam Schedule': 'Exam schedule', 'Attendance Reports': 'Attendance reports', 'Seat Allotment': 'Seat allotment', 'Student Performance': 'Student performance', 'Marks Entry': 'Mark entry', 'Teacher Allotment': 'Teacher allotment', Attendance: 'QR attendance' },
   Transport: { Students: 'Bus students' },
-  Peoples: { 'Teacher Allotment': 'Teacher allotment', 'Driver & Cleaner': 'Drivers & cleaners', 'Parent Book': 'Parent book', Attendance: 'QR attendance' },
+  Peoples: { 'Driver & Cleaner': 'Drivers & cleaners', 'Parent Book': 'Parent book' },
   Finance: { Finance: 'Finance overview', Fees: 'Collect fees', 'Fees Structure': 'Fee structure', 'Pending Fees': 'Pending fees' },
-  Connectors: { WhatsApp: 'WhatsApp Business', 'GPS - Bus': 'GPS for buses' },
-  Settings: { 'AI Assistant Settings': 'AI Assistant' },
   'School Plan': { 'School Design': 'Rooms & floor plan', '3D Exam Seating': '3D exam seating' },
 }
 
