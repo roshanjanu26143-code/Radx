@@ -191,8 +191,6 @@
 .ax-plan-card.current{border-color:var(--ax-active-border);background:var(--ax-active)}
 .ax-design-link{display:flex;justify-content:space-between;align-items:center;gap:16px}
 .ax-design-link p{margin:0;color:var(--ax-muted);font-size:13px;max-width:640px}
-.ax-audit-filters label{flex-direction:column}
-.ax-audit-filters input[type=date],.ax-audit-filters select{width:auto!important;min-width:140px}
 
 /* Modal */
 .ax-modal-backdrop{position:fixed;inset:0;background:rgba(10,12,14,.5);display:grid;place-items:center;z-index:1000;padding:16px}

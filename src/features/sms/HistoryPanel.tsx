@@ -1,14 +1,15 @@
 import { Fragment, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, History, RefreshCw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, History, RefreshCw } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { CATEGORY_LABEL, fmtDateTime, fmtMoney, fmtNumber, type MessageLog, type MessageStatus } from './api'
-import { exportCsv, exportXlsx } from './exportReport'
+import FilterPanel, { describeFilters, type FilterField } from '../common/FilterPanel'
+import { tableDoc } from '../documents'
 import type { Notify } from './SmsConnector'
 
 type StandardOption = { name: string; sections: string[] }
 const STATUSES: MessageStatus[] = ['queued', 'processing', 'submitted', 'sent', 'delivered', 'failed', 'cancelled']
 const STATUS_TONE: Record<MessageStatus, string> = { queued: 'idle', processing: 'idle', submitted: 'warn', sent: 'warn', delivered: 'ok', failed: 'bad', cancelled: 'idle' }
-const PAGE = 50
+const PAGE = 50, LIMIT = 5000
 const today = () => new Date().toISOString().slice(0, 10)
 const monthStart = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10) }
 
@@ -24,8 +25,10 @@ export default function HistoryPanel({ schoolId, standards, notify }: { schoolId
   const [rate, setRate] = useState<number | null>(null)
   const [open, setOpen] = useState<string | null>(null)
 
-  const query = (select: string, opts?: { count?: 'exact'; head?: boolean }) => {
+  const query = (select: string, opts?: { count?: 'exact'; head?: boolean }, everything = false) => {
     let q = supabase.from('sms_message_logs').select(select, opts).eq('school_id', schoolId)
+    if (everything) return q
+    q = q
       .gte('queued_at', new Date(f.from + 'T00:00:00+05:30').toISOString()).lte('queued_at', new Date(f.to + 'T23:59:59.999+05:30').toISOString())
     if (f.standard) q = q.eq('standard_name', f.standard)
     if (f.section) q = q.eq('section_name', f.section)
@@ -52,21 +55,37 @@ export default function HistoryPanel({ schoolId, standards, notify }: { schoolId
   useEffect(() => { supabase.from('sms_connections').select('cost_per_sms').eq('school_id', schoolId).maybeSingle().then(({ data }) => setRate(data?.cost_per_sms ?? null)) }, [schoolId])
   useEffect(() => { setPage(0); void load(0) }, [schoolId, f])
 
-  const exportRows = async (kind: 'csv' | 'xlsx') => {
-    const { data, error } = await query('*').order('queued_at', { ascending: false }).limit(5000)
-    if (error) { notify('error', error.message); return }
-    const list = (data || []) as unknown as MessageLog[]
-    const header = ['Date and Time', 'Recipient Number', 'Student Name', 'Admission Number', 'Standard', 'Section', 'Message Category', 'Template Name', 'Sender', 'Provider Message ID', 'Delivery Status', 'Failure Reason', 'Message', 'Simulated']
-    const body = list.map(r => [fmtDateTime(r.queued_at), r.recipient_phone.replace(/^\+/, ''), r.student_name || '', r.admission_number || '', r.standard_name || '', r.section_name || '',
-      CATEGORY_LABEL[r.category as keyof typeof CATEGORY_LABEL] || r.category, r.template_name || '', r.sender_header || '', r.provider_message_id || '', r.status, r.failure_reason || '', r.rendered_text || '', r.is_simulated ? 'yes' : ''])
-    const name = `sms-history-${schoolId}-${f.from}-to-${f.to}`
-    if (kind === 'csv') exportCsv([header, ...body], name); else exportXlsx([header, ...body], name)
-    void supabase.rpc('log_school_admin_event', { p_school_id: schoolId, p_action: 'sms.history_exported', p_module: 'SMS', p_entity_type: 'sms_message_logs', p_details: { rows: list.length, format: kind, from: f.from, to: f.to } })
-    if (list.length === 5000) notify('warning', 'Export limited to the latest 5,000 messages. Narrow the date range for older ones.')
-  }
-
   const sections = standards.find(s => s.name === f.standard)?.sections || []
   const set = (patch: Partial<Filters>) => setF({ ...f, ...patch })
+  const fields: FilterField[] = [
+    { key: 'from', label: 'From', type: 'date', value: f.from, required: true, onChange: v => { if (v) set({ from: v }) } },
+    { key: 'to', label: 'To', type: 'date', value: f.to, required: true, onChange: v => { if (v) set({ to: v }) } },
+    { key: 'standard', label: 'Standard', value: f.standard, onChange: v => set({ standard: v, section: '' }), options: [{ value: '', label: 'All' }, ...standards.map(s => s.name)] },
+    ...(f.standard ? [{ key: 'section', label: 'Section', value: f.section, onChange: (v: string) => set({ section: v }), options: [{ value: '', label: 'All' }, ...sections] }] : []),
+    { key: 'category', label: 'Category', value: f.category, onChange: v => set({ category: v }), options: [{ value: '', label: 'All' }, ...Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label }))] },
+    { key: 'status', label: 'Status', value: f.status, onChange: v => set({ status: v }), options: [{ value: '', label: 'All' }, ...STATUSES] },
+    { key: 'phone', label: 'Recipient number', type: 'search', value: f.phone, onChange: v => set({ phone: v }), placeholder: '98765' },
+  ]
+  /** At most the latest 5,000 messages, read 1,000 at a time because the server never returns more at once. */
+  const build = async (scope: 'filtered' | 'all') => {
+    const list: MessageLog[] = []
+    for (let offset = 0; offset < LIMIT; offset += 1000) {
+      const { data, error } = await query('*', undefined, scope === 'all').order('queued_at', { ascending: false }).order('id').range(offset, offset + 999)
+      if (error) throw new Error(error.message)
+      list.push(...((data || []) as unknown as MessageLog[]))
+      if (!data || data.length < 1000) break
+    }
+    if (!list.length) return 'There are no messages for this selection.'
+    void supabase.rpc('log_school_admin_event', { p_school_id: schoolId, p_action: 'sms.history_exported', p_module: 'SMS', p_entity_type: 'sms_message_logs', p_details: { rows: list.length, scope, from: scope === 'all' ? null : f.from, to: scope === 'all' ? null : f.to } })
+    if (list.length >= LIMIT) notify('warning', 'The document has the latest 5,000 messages. Choose a shorter period for older ones.')
+    return tableDoc({
+      title: 'SMS history', fileName: 'SMS history' + (scope === 'all' ? '' : ' ' + f.from + ' to ' + f.to),
+      filters: scope === 'all' ? 'All messages' : [f.from + ' to ' + f.to, describeFilters(fields)].filter(Boolean).join(' · '),
+      head: ['Date and time', 'Recipient', 'Student', 'Adm. no.', 'Class', 'Category', 'Template', 'Provider message ID', 'Status', 'Failure reason', 'Message'],
+      widths: [13, 13, 14, 10, 10, 11, 12, 14, 10, 12, 26],
+      rows: list.map(r => [fmtDateTime(r.queued_at), r.recipient_phone, r.student_name, r.admission_number, [r.standard_name, r.section_name].filter(Boolean).join(' '), CATEGORY_LABEL[r.category as keyof typeof CATEGORY_LABEL] || r.category, r.template_name, r.provider_message_id, r.status + (r.is_simulated ? ' (simulated)' : ''), r.failure_reason, r.rendered_text]),
+    })
+  }
   return <div className="ax-stack">
     <section className="sms-stat-grid sms-stat-grid-small">
       <div className="sms-stat"><div><small>Total SMS sent</small><b>{fmtNumber(summary.sent)}</b></div></div>
@@ -79,17 +98,7 @@ export default function HistoryPanel({ schoolId, standards, notify }: { schoolId
     <section className="ax-card ax-stack">
       <div className="ax-card-head"><div><h3><History size={15} /> SMS history</h3><p className="ax-muted">Every SMS this school queued, with its provider status. Times are IST.</p></div>
         <div className="ax-row-actions"><button className="secondary-action ax-compact" onClick={() => load()}><RefreshCw size={13} /> Refresh</button>
-          <button className="secondary-action ax-compact" onClick={() => exportRows('csv')}><Download size={13} /> CSV</button>
-          <button className="secondary-action ax-compact" onClick={() => exportRows('xlsx')}><Download size={13} /> Excel</button></div></div>
-      <div className="sms-filters">
-        <label>From<input type="date" value={f.from} max={f.to} onChange={e => set({ from: e.target.value })} /></label>
-        <label>To<input type="date" value={f.to} min={f.from} onChange={e => set({ to: e.target.value })} /></label>
-        <label>Standard<select value={f.standard} onChange={e => set({ standard: e.target.value, section: '' })}><option value="">All</option>{standards.map(s => <option key={s.name}>{s.name}</option>)}</select></label>
-        <label>Section<select value={f.section} disabled={!f.standard} onChange={e => set({ section: e.target.value })}><option value="">All</option>{sections.map(s => <option key={s}>{s}</option>)}</select></label>
-        <label>Category<select value={f.category} onChange={e => set({ category: e.target.value })}><option value="">All</option>{Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-        <label>Status<select value={f.status} onChange={e => set({ status: e.target.value })}><option value="">All</option>{STATUSES.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
-        <label>Recipient number<input inputMode="tel" value={f.phone} onChange={e => set({ phone: e.target.value })} placeholder="98765…" /></label>
-      </div>
+          <FilterPanel schoolId={schoolId} fields={fields} documents={[{ id: 'sms', label: 'SMS history', build }]}/></div></div>
       <div className="ax-table-wrap"><table className="ax-table sms-history-table">
         <thead><tr><th>Date & time</th><th>Recipient</th><th>Student</th><th>Adm. no.</th><th>Category</th><th>Template</th><th>Provider message ID</th><th>Status</th><th>Failure reason</th></tr></thead>
         <tbody>{loading && !rows.length ? <tr><td colSpan={9} className="ax-muted">Loading…</td></tr> : rows.length === 0 ? <tr><td colSpan={9} className="ax-muted">No SMS in this period.</td></tr>

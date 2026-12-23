@@ -166,6 +166,32 @@ Deno.test("fee expected/paid/pending per student", async () => {
   assertEquals(pend.students[0].pending, 6000);
 });
 
+Deno.test("approved discounts and All Standards fees are counted; pending discounts are not", async () => {
+  const db = new FakeDb({
+    school_people: people,
+    school_fee_structures: [{ school_id: "SCHA", id: "f1", academic_year: "2026-27", standard_name: "All Standards", fee_name: "Tuition", amount: 10000, due_date: "2026-07-01", is_active: true }],
+    school_fee_payments: [{ school_id: "SCHA", id: "p1", fee_structure_id: "f1", student_person_id: "A-2", academic_year: "2026-27", paid_amount: 4000, payment_method: "Cash", paid_on: "2026-11-20", receipt_number: "R1" }],
+    school_fee_discounts: [{ school_id: "SCHA", id: "d1", fee_structure_id: "f1", student_person_id: "A-2", discount_amount: 1500, status: "approved" },
+      { school_id: "SCHA", id: "d2", fee_structure_id: "f1", student_person_id: "A-1", discount_amount: 9000, status: "pending" },
+      { school_id: "SCHB", id: "d3", fee_structure_id: "f1", student_person_id: "A-1", discount_amount: 9000, status: "approved" }],
+  });
+  const out = JSON.parse((await runTool(ctxFor(["fee_analysis"], db), "get_fee_summary", {})).content);
+  assertEquals(out.totals.discounts, 1500);
+  assertEquals(out.totals.pending, 14500);
+});
+
+Deno.test("absent students are counted on their own, not as a zero", async () => {
+  const db = new FakeDb({
+    school_people: people,
+    school_exam_schedules: [{ school_id: "SCHA", id: "e1", academic_year: "2026-27", exam_name: "Term 1", standard_name: "Standard 5", section_name: null, subject_name: "Maths", exam_date: "2026-09-01", max_marks: 100, pass_marks: 35, is_published: true }],
+    school_exam_marks: [{ school_id: "SCHA", exam_schedule_id: "e1", student_person_id: "A-1", marks_obtained: 80, is_absent: false }, { school_id: "SCHA", exam_schedule_id: "e1", student_person_id: "A-2", marks_obtained: null, is_absent: true }],
+  });
+  const out = JSON.parse((await runTool(ctxFor(["examination"], db), "get_exam_results", { exam_name: "Term 1" })).content);
+  assertEquals(out.subject_summary[0].absent, 1);
+  assertEquals(out.subject_summary[0].average_percent, 80);
+  assertEquals(out.subject_summary[0].students_with_marks, 1);
+});
+
 Deno.test("announcement drafts need the Announcements page even with the capability", async () => {
   const r = await runTool(ctxFor(["workflows"], explodingDb, { pages: ["Students"] }), "propose_announcement_draft", { title: "Holiday", body: "School closed on Friday for maintenance." });
   assert(r.isError && r.content.includes("permission_denied"));

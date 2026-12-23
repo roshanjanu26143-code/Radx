@@ -1,9 +1,8 @@
-import { allowFeature } from '../features/subscription/entitlements'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { AlertTriangle, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileSpreadsheet, FileText, Info, Layers, Pencil, Plus, Printer, RotateCcw, Search, Sparkles, Trash2, X, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { exportSubjects, groupRows, type ExportFormat, type ExportSubjectRow } from '../utils/subjectExport'
+import FilterPanel, { describeFilters, type FilterField } from '../features/common/FilterPanel'
+import { deliver, type SchoolDoc } from '../features/documents'
 import './SubjectManagement.css'
 
 /* ---------- data shapes (unchanged table: school_academic_subjects) ---------- */
@@ -84,9 +83,6 @@ export default function SubjectManagement({ schoolId, schoolName = '', academicY
   const [plan, setPlan] = useState<Plan | null>(null)
   const [viewing, setViewing] = useState<Summary | null>(null)
   const [deleting, setDeleting] = useState<Summary | null>(null)
-  const [exportOpen, setExportOpen] = useState(false)
-  const [lastResult, setLastResult] = useState<ScheduleResult | null>(null)
-  const [printRows, setPrintRows] = useState<{ rows: ExportSubjectRow[]; scope: string } | null>(null)
   const [activeGroup, setActiveGroup] = useState('BIO-MAT')
 
   const standardOrder = useMemo(() => new Map(standards.map((s, i) => [s.name, i])), [standards])
@@ -122,7 +118,6 @@ export default function SubjectManagement({ schoolId, schoolName = '', academicY
   useEffect(() => { void load() }, [schoolId])
 
   const yearRows = useMemo(() => allRows.filter(r => r.academic_year === academicYear), [allRows, academicYear])
-  const years = useMemo(() => [...new Set([academicYear, ...allRows.map(r => r.academic_year)])].sort().reverse(), [allRows, academicYear])
 
   const summarise = (rows: SubjectRow[]): Summary[] => {
     const map = new Map<string, SubjectRow[]>()
@@ -200,7 +195,6 @@ export default function SubjectManagement({ schoolId, schoolName = '', academicY
     if (result.status === 'Failed') notify('error', 'Failed to schedule ' + (current.labelKind === 'Group' ? current.label + ' group' : current.label) + '. ' + (errors[0] || ''))
     else {
       setWizard(null); setGroupDialog(null); setDefaultsOpen(false)
-      setLastResult(result)
       notify(result.status === 'Scheduled' ? 'success' : 'warning', result.status === 'Scheduled' ? (current.labelKind === 'Group' ? current.label + ' group assigned successfully.' : 'Subjects scheduled successfully.') : 'Some subjects could not be scheduled. ' + (errors[0] || ''), result)
     }
     await load()
@@ -227,32 +221,27 @@ export default function SubjectManagement({ schoolId, schoolName = '', academicY
     items: summary.rows.filter(r => !r.is_active).map(r => ({ standard: r.standard_name, group: r.group_name || '', subject_name: r.subject_name, subject_code: r.subject_code, subject_type: r.subject_type, action: 'reactivate' as const, id: r.id })),
   })
 
-  /* ---------- export / print ---------- */
-  const toExportRows = (rows: SubjectRow[]): ExportSubjectRow[] => rows
-    .slice().sort((a, b) => (standardOrder.get(a.standard_name) ?? 99) - (standardOrder.get(b.standard_name) ?? 99) || (a.group_name || '').localeCompare(b.group_name || '') || a.subject_name.localeCompare(b.subject_name))
-    .map(r => ({ standard: r.standard_name, group: r.group_name || '', subject: r.subject_name, code: r.subject_code || '', category: r.subject_type, type: kindOf(r), status: r.is_active ? 'Active' : 'Archived' }))
-  const printVisible = () => {
-    const rows = visible.flatMap(s => statusFilter === 'active' ? s.active : s.rows).filter(r => !standardFilter || r.standard_name === standardFilter)
-    if (!rows.length) { notify('warning', 'There is nothing to print. Clear the filters or add subjects first.'); return }
-    setPrintRows({ rows: toExportRows(rows), scope: focusKeys ? 'Scheduled subjects' : describeFilters() })
+  /* ---------- filter, print and download ---------- */
+  const setFilter = (set: (v: string) => void) => (v: string) => { set(v); setFocusKeys(null) }
+  const fields: FilterField[] = [
+    { key: 'search', label: 'Subject, code or group', type: 'search', value: search, onChange: setFilter(setSearch), placeholder: 'Search' },
+    { key: 'category', label: 'Category', value: categoryFilter, onChange: setFilter(setCategoryFilter), options: [{ value: '', label: 'All' }, ...CATEGORIES] },
+    { key: 'standard', label: 'Standard', value: standardFilter, onChange: setFilter(setStandardFilter), options: [{ value: '', label: 'All' }, ...standards.map(s => s.name)] },
+    { key: 'status', label: 'Status', value: statusFilter, onChange: setFilter(v => setStatusFilter(v as typeof statusFilter)), options: [{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }] },
+  ]
+  /** One table for each standard and group. */
+  const subjectDoc = (rows: SubjectRow[], title: string, filters?: string): SchoolDoc | string => {
+    if (!rows.length) return 'There are no subjects for this selection.'
+    const parts = new Map<string, SubjectRow[]>()
+    for (const r of [...rows].sort((a, b) => (standardOrder.get(a.standard_name) ?? 99) - (standardOrder.get(b.standard_name) ?? 99) || (a.group_name || '').localeCompare(b.group_name || '') || a.subject_name.localeCompare(b.subject_name))) { const k = r.standard_name + (r.group_name ? ', ' + r.group_name : ''); parts.set(k, [...(parts.get(k) || []), r]) }
+    return { title, academicYear, filters, fileName: title, sections: [{ name: 'Subjects', blocks: [...parts].flatMap(([name, list]) => [{ kind: 'text' as const, text: name, bold: true }, { kind: 'table' as const, head: ['No.', 'Subject', 'Code', 'Category', 'Type', 'Status'], widths: [6, 34, 14, 20, 18, 12], rows: list.map((r, i) => [i + 1, r.subject_name, r.subject_code || '', r.subject_type, kindOf(r), r.is_active ? 'Active' : 'Archived']) }]) }] }
   }
-  const describeFilters = () => [standardFilter ? standardFilter : 'All standards', categoryFilter || 'All categories', search ? 'Search "' + search + '"' : ''].filter(Boolean).join(' · ')
-  useEffect(() => {
-    if (!printRows) return
-    const after = () => { document.body.classList.remove('sm-printing'); setPrintRows(null) }
-    document.body.classList.add('sm-printing')
-    const timer = window.setTimeout(() => window.print(), 60)
-    window.addEventListener('afterprint', after)
-    return () => { window.clearTimeout(timer); window.removeEventListener('afterprint', after); document.body.classList.remove('sm-printing') }
-  }, [printRows])
-  const printResult = (result: ScheduleResult) => setPrintRows({
-    scope: 'Scheduled: ' + result.label,
-    rows: result.items.map(i => ({ standard: i.standard, group: i.group, subject: i.subject_name, code: i.subject_code || '', category: i.subject_type, type: kindOf({ subject_type: i.subject_type, group_name: i.group }), status: 'Active' })),
-  })
+  const build = (scope: 'filtered' | 'all') => scope === 'all' ? subjectDoc(yearRows, 'Subjects') : subjectDoc(visible.flatMap(s => statusFilter === 'active' ? s.active : s.rows).filter(r => !standardFilter || r.standard_name === standardFilter), 'Subjects', focusKeys ? 'Subjects just scheduled' : describeFilters(fields))
+  const printDoc = async (doc: SchoolDoc | string) => { if (typeof doc === 'string') { notify('warning', doc); return } try { await deliver(doc, 'print', schoolId) } catch (e) { notify('error', (e as Error).message) } }
   const viewSchedule = (result: ScheduleResult) => { setFocusKeys(result.keys); window.scrollTo({ top: 0, behavior: 'smooth' }) }
 
   return <div className="sm-page">
-    <NoticeArea notices={notices} onDismiss={dismiss} onView={viewSchedule} onPrint={printResult} onExport={() => setExportOpen(true)}/>
+    <NoticeArea notices={notices} onDismiss={dismiss} onView={viewSchedule} onPrint={r => void printDoc(subjectDoc(yearRows.filter(x => r.items.some(i => i.standard === x.standard_name && i.group === (x.group_name || '') && i.subject_name === x.subject_name)), r.label))}/>
 
     <section className="sm-header">
       <div className="sm-header-copy">
@@ -261,9 +250,8 @@ export default function SubjectManagement({ schoolId, schoolName = '', academicY
         <p>Create subjects, choose the standards that study them, assign higher-secondary groups and schedule everything in one place.</p>
       </div>
       <div className="sm-header-actions">
-        <button type="button" className="secondary-action" onClick={printVisible}><Printer size={15}/> Print</button>
-        <button type="button" className="secondary-action" onClick={() => setExportOpen(true)}><Download size={15}/> Download</button>
         {canManage && <button type="button" className="primary-action" onClick={() => setWizard({ editing: null })}><Plus size={15}/> Create Subject</button>}
+        <FilterPanel schoolId={schoolId} fields={fields} documents={[{ id: 'subjects', label: 'Subject list', build }]}/>
       </div>
     </section>
 
@@ -278,14 +266,6 @@ export default function SubjectManagement({ schoolId, schoolName = '', academicY
       <div className="sm-card-head">
         <div><b>Subjects</b><span>{loading ? 'Loading subjects…' : visible.length + ' of ' + summaries.length + ' subjects'}</span></div>
         {canManage && <button type="button" className="secondary-action sm-small" onClick={() => setDefaultsOpen(true)}><Sparkles size={14}/> Add default subject set</button>}
-      </div>
-      <div className="sm-toolbar">
-        <label className="sm-search"><Search size={15}/><input value={search} onChange={e => { setSearch(e.target.value); setFocusKeys(null) }} placeholder="Search subject, code or group" aria-label="Search subjects"/></label>
-        <label className="sm-filter"><span>Category</span><select value={categoryFilter} onChange={e => { setCategoryFilter(e.target.value); setFocusKeys(null) }}><option value="">All categories</option>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></label>
-        <label className="sm-filter"><span>Standard</span><select value={standardFilter} onChange={e => { setStandardFilter(e.target.value); setFocusKeys(null) }}><option value="">All standards</option>{standards.map(s => <option key={s.name}>{s.name}</option>)}</select></label>
-        <div className="sm-segment" role="group" aria-label="Status">
-          {(['active', 'archived', 'all'] as const).map(v => <button type="button" key={v} className={statusFilter === v ? 'on' : ''} onClick={() => { setStatusFilter(v); setFocusKeys(null) }}>{v === 'active' ? 'Active' : v === 'archived' ? 'Archived' : 'All'}</button>)}
-        </div>
       </div>
       {focusKeys && <div className="sm-focus-bar"><CalendarCheck size={15}/><span>Showing the subjects you just scheduled.</span><button type="button" onClick={() => setFocusKeys(null)}>Show all subjects</button></div>}
       <div className="sm-table-wrap">
@@ -318,19 +298,14 @@ export default function SubjectManagement({ schoolId, schoolName = '', academicY
     {groupDialog && <GroupDialog group={groupDialog} rows={yearRows} standards={standards} reviewing={!!plan} onClose={() => setGroupDialog(null)} onPlan={openPlan} notify={notify}/>}
     {defaultsOpen && <DefaultsDialog standards={standards} rows={yearRows} reviewing={!!plan} onClose={() => setDefaultsOpen(false)} onPlan={openPlan} notify={notify}/>}
     {plan && <ReviewDialog plan={plan} saving={saving} onBack={() => setPlan(null)} onConfirm={() => void commitPlan(plan)}/>}
-    {viewing && <ViewDialog summary={viewing} canManage={canManage} onClose={() => setViewing(null)} onEdit={() => { setWizard({ editing: viewing }); setViewing(null) }} onPrint={() => { setPrintRows({ rows: toExportRows(viewing.active.length ? viewing.active : viewing.rows), scope: 'Subject: ' + viewing.name }); setViewing(null) }}/>}
+    {viewing && <ViewDialog summary={viewing} canManage={canManage} onClose={() => setViewing(null)} onEdit={() => { setWizard({ editing: viewing }); setViewing(null) }} onPrint={() => void printDoc(subjectDoc(viewing.active.length ? viewing.active : viewing.rows, viewing.name))}/>}
     {deleting && <DeleteDialog summary={deleting} saving={saving} onClose={() => setDeleting(null)} onArchive={() => void archiveSummary(deleting, false)} onDelete={() => void archiveSummary(deleting, true)}/>}
-    {exportOpen && <ExportDialog standards={standards} groups={groups} years={years} academicYear={academicYear} allRows={allRows} lastResult={lastResult} toExportRows={toExportRows}
-      onClose={() => setExportOpen(false)}
-      onExport={(format, rows, scope, year) => { if (!allowFeature('reports.exports')) return; exportSubjects(format, rows, { schoolName: schoolName || 'School', academicYear: year, scope }, 'subjects-' + year + '-' + scope.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)); setExportOpen(false); notify('success', 'Downloaded ' + rows.length + ' subjects as ' + format.toUpperCase() + '.') }}
-      notify={notify}/>}
-    {printRows && createPortal(<div className="sm-print-root"><PrintDocument schoolName={schoolName} academicYear={academicYear} scope={printRows.scope} rows={printRows.rows}/></div>, document.body)}
   </div>
 }
 
 /* ======================================================================= */
 
-function NoticeArea({ notices, onDismiss, onView, onPrint, onExport }: { notices: Notice[]; onDismiss: (id: number) => void; onView: (r: ScheduleResult) => void; onPrint: (r: ScheduleResult) => void; onExport: () => void }) {
+function NoticeArea({ notices, onDismiss, onView, onPrint }: { notices: Notice[]; onDismiss: (id: number) => void; onView: (r: ScheduleResult) => void; onPrint: (r: ScheduleResult) => void }) {
   if (!notices.length) return null
   const icon = (tone: Notice['tone']) => tone === 'success' ? <CheckCircle2 size={17}/> : tone === 'warning' ? <AlertTriangle size={17}/> : tone === 'error' ? <XCircle size={17}/> : <Info size={17}/>
   return <div className="sm-notices" role="region" aria-label="Notifications">
@@ -347,7 +322,6 @@ function NoticeArea({ notices, onDismiss, onView, onPrint, onExport }: { notices
           </dl>
           <div className="sm-notice-actions">
             <button type="button" onClick={() => onView(n.result!)}><CalendarCheck size={13}/> View Schedule</button>
-            <button type="button" onClick={onExport}><Download size={13}/> Download</button>
             <button type="button" onClick={() => onPrint(n.result!)}><Printer size={13}/> Print</button>
           </div>
         </>}
@@ -634,67 +608,4 @@ function DeleteDialog({ summary, saving, onClose, onArchive, onDelete }: { summa
     footer={<><button type="button" className="secondary-action" onClick={onClose} disabled={saving}>Cancel</button><button type="button" className="secondary-action sm-danger" onClick={onDelete} disabled={saving}>Delete permanently</button><button type="button" className="primary-action" onClick={onArchive} disabled={saving}>Archive (recommended)</button></>}>
     <p className="sm-hint">Archiving hides the subject from new timetables and exams but keeps past timetable and marks records intact. You can restore it later. Permanent delete only works if the subject is not used anywhere yet.</p>
   </Modal>
-}
-
-/* ---------- Export ---------- */
-type ExportScope = 'all' | 'standards' | 'groups' | 'scheduled'
-function ExportDialog({ standards, groups, years, academicYear, allRows, lastResult, toExportRows, onClose, onExport, notify }: {
-  standards: Standard[]; groups: string[]; years: string[]; academicYear: string; allRows: SubjectRow[]; lastResult: ScheduleResult | null
-  toExportRows: (rows: SubjectRow[]) => ExportSubjectRow[]; onClose: () => void; onExport: (f: ExportFormat, rows: ExportSubjectRow[], scope: string, year: string) => void; notify: (tone: Notice['tone'], message: string) => void
-}) {
-  const [scope, setScope] = useState<ExportScope>('all')
-  const [year, setYear] = useState(academicYear)
-  const [pickedStandards, setPickedStandards] = useState<string[]>([])
-  const [pickedGroups, setPickedGroups] = useState<string[]>([])
-  const [format, setFormat] = useState<ExportFormat | ''>('')
-  const active = allRows.filter(r => r.academic_year === year && r.is_active)
-  const build = (): { rows: ExportSubjectRow[]; label: string } => {
-    if (scope === 'standards') return { rows: toExportRows(active.filter(r => pickedStandards.includes(r.standard_name))), label: 'Standards: ' + pickedStandards.map(shortLabel).join(', ') }
-    if (scope === 'groups') {
-      const rows = pickedGroups.flatMap(g => toExportRows(active.filter(r => isHigher(r.standard_name) && (r.group_name === g || !r.group_name))).map(r => ({ ...r, group: g, type: r.group ? r.type : 'Common (all groups)' })))
-      return { rows: rows.sort((a, b) => a.standard.localeCompare(b.standard, undefined, { numeric: true }) || a.group.localeCompare(b.group)), label: 'Groups: ' + pickedGroups.join(', ') }
-    }
-    if (scope === 'scheduled' && lastResult) return { rows: lastResult.items.map(i => ({ standard: i.standard, group: i.group, subject: i.subject_name, code: i.subject_code || '', category: i.subject_type, type: kindOf({ subject_type: i.subject_type, group_name: i.group }), status: 'Active' })), label: 'Scheduled: ' + lastResult.label }
-    return { rows: toExportRows(active), label: 'All subjects' }
-  }
-  const go = () => {
-    if (!format) { notify('warning', 'Choose a file format: PDF, DOCX or XLSX.'); return }
-    if (scope === 'standards' && !pickedStandards.length) { notify('warning', 'Please select at least one standard to export.'); return }
-    if (scope === 'groups' && !pickedGroups.length) { notify('warning', 'Select at least one group to export.'); return }
-    const { rows, label } = build()
-    if (!rows.length) { notify('warning', 'No active subjects match this export.'); return }
-    onExport(format, rows, label, scope === 'scheduled' ? academicYear : year)
-  }
-  const formats: { value: ExportFormat; label: string; hint: string; icon: ReactNode }[] = [
-    { value: 'pdf', label: 'PDF', hint: 'Ready to share or print', icon: <FileText size={20}/> },
-    { value: 'docx', label: 'DOCX', hint: 'Edit in Word or Google Docs', icon: <FileText size={20}/> },
-    { value: 'xlsx', label: 'XLSX', hint: 'Open in Excel or Sheets', icon: <FileSpreadsheet size={20}/> },
-  ]
-  return <Modal wide title="Download subjects" subtitle="Choose what to export, then pick a file format." onClose={onClose}
-    footer={<><button type="button" className="secondary-action" onClick={onClose}>Cancel</button><button type="button" className="primary-action" onClick={go}><Download size={15}/> Download{format ? ' ' + format.toUpperCase() : ''}</button></>}>
-    <section className="sm-step">
-      <h3><span>1</span> What to export</h3>
-      <Segmented options={[{ value: 'all' as ExportScope, label: 'All subjects' }, { value: 'standards' as ExportScope, label: 'Selected standards' }, { value: 'groups' as ExportScope, label: 'Selected groups' }, { value: 'scheduled' as ExportScope, label: 'Scheduled list', hint: lastResult ? lastResult.label : 'Schedule something first' }]} value={scope} onChange={setScope} disabled={v => v === 'scheduled' && !lastResult}/>
-      {scope !== 'scheduled' && years.length > 1 && <div className="sm-field"><span>Academic year</span><div className="sm-group-pick">{years.map(y => <button type="button" key={y} className={'sm-group-chip' + (y === year ? ' on' : '')} onClick={() => setYear(y)}>{y}</button>)}</div></div>}
-      {scope === 'standards' && <StandardCards standards={standards.map(s => s.name)} selected={pickedStandards} onChange={setPickedStandards}/>}
-      {scope === 'groups' && <div className="sm-group-pick">{groups.map(g => { const on = pickedGroups.includes(g); return <button type="button" key={g} className={'sm-group-chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setPickedGroups(list => on ? list.filter(x => x !== g) : [...list, g])}><Layers size={13}/> {g}</button> })}</div>}
-    </section>
-    <section className="sm-step">
-      <h3><span>2</span> File format</h3>
-      <div className="sm-format-grid">{formats.map(f => <button type="button" key={f.value} className={'sm-format' + (format === f.value ? ' on' : '')} aria-pressed={format === f.value} onClick={() => setFormat(f.value)}>{f.icon}<b>{f.label}</b><small>{f.hint}</small></button>)}</div>
-      <p className="sm-hint">Each file lists the school name, academic year, standard, group (where it applies), subject names and codes. Only active subjects are exported.</p>
-    </section>
-  </Modal>
-}
-
-/* ---------- Print document ---------- */
-function PrintDocument({ schoolName, academicYear, scope, rows }: { schoolName: string; academicYear: string; scope: string; rows: ExportSubjectRow[] }) {
-  return <div className="sm-document">
-    <header className="sm-doc-head"><h1>{schoolName || 'School'}</h1><p>Subject list · Academic year {academicYear}</p><small>{scope}</small></header>
-    {groupRows(rows).map(section => <section key={section.standard + section.group} className="sm-doc-section">
-      <h2>{section.standard}{section.group ? ' · ' + section.group : ''} <small>{section.rows.length} subjects</small></h2>
-      <table><thead><tr><th>#</th><th>Subject</th><th>Code</th><th>Category</th><th>Type</th></tr></thead>
-        <tbody>{section.rows.map((r, i) => <tr key={i}><td>{i + 1}</td><td>{r.subject}</td><td>{r.code || '—'}</td><td>{r.category}</td><td>{r.type}</td></tr>)}</tbody></table>
-    </section>)}
-  </div>
 }
