@@ -30,3 +30,13 @@ export const loadPapers = async (schoolId: string, examIds?: string[]) => (await
   const q = supabase.from('school_exam_schedules').select('id,exam_id,academic_year,exam_name,standard_name,section_name,subject_name,exam_date,start_time,end_time,max_marks,pass_marks,instructions,is_published,marks_submitted_at').eq('school_id', schoolId)
   return (examIds ? q.in('exam_id', examIds) : q).order('exam_date').order('start_time').order('id').range(a, b)
 })).map(p => ({ ...p, max_marks: Number(p.max_marks), pass_marks: Number(p.pass_marks) }))
+
+export type Mark = { exam_schedule_id: string; student_person_id: string; marks_obtained: number | null; is_absent: boolean; remarks: string | null; updated_at: string }
+const MARK = 'exam_schedule_id,student_person_id,marks_obtained,is_absent,remarks,updated_at'
+const tidy = (rows: Mark[]) => rows.map(m => ({ ...m, marks_obtained: m.marks_obtained === null ? null : Number(m.marks_obtained) }))
+/** Ids travel in the address of the request, so they are sent in groups. */
+export async function loadMarks(schoolId: string, paperIds: string[]): Promise<Mark[]> {
+  const groups: string[][] = []; for (let i = 0; i < paperIds.length; i += 60) groups.push(paperIds.slice(i, i + 60))
+  return tidy((await Promise.all(groups.map(ids => pageAll<Mark>((a, b) => supabase.from('school_exam_marks').select(MARK).eq('school_id', schoolId).in('exam_schedule_id', ids).order('id').range(a, b))))).flat())
+}
+export const loadStudentMarks = async (schoolId: string, studentId: string) => tidy(await pageAll<Mark>((a, b) => supabase.from('school_exam_marks').select(MARK).eq('school_id', schoolId).eq('student_person_id', studentId).order('id').range(a, b)))

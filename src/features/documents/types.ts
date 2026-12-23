@@ -64,5 +64,7 @@ export function columnShares(t: TableBlock): number[] {
   const sum = raw.reduce((a, n) => a + n, 0) || 1
   return raw.map(n => n / sum)
 }
-export const alignFor = (t: TableBlock, c: number): Align => t.align?.[c] || (t.grid ? 'center' : t.rows.length && t.rows.every(r => typeof r[c] === 'number' || cellText(r[c]) === '') && t.rows.some(r => typeof r[c] === 'number') ? 'right' : 'left')
+/** Numbers, percentages, "81 / 100" and AB for absent line up on the right. */
+const isFigure = (v: Cell) => typeof v === 'number' || /^(-?[\d,]+(\.\d+)?( ?%| \/ [\d,]+(\.\d+)?)|AB|\d{1,3}(\.\d{1,2})?)$/.test(cellText(v))
+export const alignFor = (t: TableBlock, c: number): Align => t.align?.[c] || (t.grid ? 'center' : t.rows.length && t.rows.every(r => isFigure(r[c]) || cellText(r[c]) === '') && t.rows.some(r => isFigure(r[c])) ? 'right' : 'left')
 export const safeFileName = (name: string) => name.replace(/[^\p{L}\p{N}._ -]+/gu, ' ').trim().replace(/\s+/g, '-').slice(0, 110) || 'document'
