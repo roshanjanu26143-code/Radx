@@ -4,6 +4,7 @@ import { resolveCaller, type Caller } from "./context.ts";
 import { AiError, SseStream, str } from "./http.ts";
 import { istToday, type Source } from "./data.ts";
 import { chatModels, type ChatModel, estimateCostUsd, type MessageParam, providerFor, routedTurn, toAiError } from "./provider.ts";
+import { loadKnownPeople, PrivacyShield } from "./privacy.ts";
 import { systemPrompt, turnContext } from "./prompt.ts";
 import { type ChartSpec, runTool, toolsFor, toolStatus } from "./tools.ts";
 
@@ -44,6 +45,11 @@ export async function handleChat(req: Request, body: Record<string, unknown>): P
   const models = await chatModels(caller.serviceDb);
   if (!providerFor(models[0].provider).configured()) throw new AiError("provider_not_configured", "The central AI model provider has not been configured by RADX yet, so the assistant cannot answer.", 503);
 
+  // Everything sent to the outside model goes through this shield. No names, no request.
+  const system = systemPrompt(caller);
+  const tools = toolsFor(caller.access.capabilities);
+  const shield = new PrivacyShield(await loadKnownPeople(caller.serviceDb, caller.schoolId), { id: caller.schoolId, name: caller.schoolName }, system + JSON.stringify(tools));
+
   // ----- conversation -----
   let conversationId = conversationIdIn;
   if (conversationId) {
@@ -73,19 +79,19 @@ export async function handleChat(req: Request, body: Record<string, unknown>): P
     userMessageId = data.id as string;
   }
 
-  const history = await buildHistory(caller, conversationId!, models);
+  const history = await buildHistory(caller, conversationId!, models, shield);
 
   const abort = new AbortController();
   const sse = new SseStream(() => abort.abort());
   sse.send("meta", { conversation_id: conversationId, user_message_id: userMessageId });
-  const work = runConversation(caller, conversationId!, history, models, sse, abort, today, now).finally(() => sse.close());
+  const work = runConversation(caller, conversationId!, history, models, sse, abort, today, now, { shield, system, tools }).finally(() => sse.close());
   // Keep the worker alive until the reply is saved, even if the browser disconnects.
   // deno-lint-ignore no-explicit-any
   (globalThis as any).EdgeRuntime?.waitUntil?.(work);
   return sse.response(req);
 }
 
-async function buildHistory(caller: Caller, conversationId: string, models: ChatModel[]): Promise<MessageParam[]> {
+async function buildHistory(caller: Caller, conversationId: string, models: ChatModel[], shield: PrivacyShield): Promise<MessageParam[]> {
   const [{ data: summaryRow }, { data: rowsData, error }] = await Promise.all([
     caller.serviceDb.from("ai_conversation_summaries").select("summary,covers_until").eq("conversation_id", conversationId).eq("school_id", caller.schoolId).maybeSingle(),
     caller.serviceDb.from("ai_messages").select("id,role,content,api_content,status,created_at").eq("conversation_id", conversationId).eq("school_id", caller.schoolId).order("created_at", { ascending: true }).limit(1000),
@@ -101,8 +107,8 @@ async function buildHistory(caller: Caller, conversationId: string, models: Chat
     const transcript = (summary ? `Earlier summary:\n${summary}\n\n` : "") + older.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join("\n\n").slice(-200_000);
     const model = models.at(-1)!;
     try {
-      const out = await providerFor(model.provider).complete(model, "You summarise school-assistant conversations so the assistant can continue them. Keep: the user's goals and open questions, filters/periods used, key figures with their source and date, decisions made, drafts prepared and whether they were confirmed. Do not add facts. English only.", transcript, 2000);
-      summary = out.text;
+      const out = await providerFor(model.provider).complete(model, "You summarise school-assistant conversations so the assistant can continue them. Keep: the user's goals and open questions, filters/periods used, key figures with their source and date, decisions made, drafts prepared and whether they were confirmed. Do not add facts. English only. Copy placeholders such as {{P1}} exactly as written.", shield.hideText(transcript), 2000);
+      summary = shield.restoreText(out.text);
       await caller.serviceDb.from("ai_conversation_summaries").upsert({ conversation_id: conversationId, school_id: caller.schoolId, summary, covers_until: older.at(-1)!.created_at });
       await logUsage(caller, { conversation_id: conversationId, request_kind: "summary", provider: model.provider, model: model.model_id, input_tokens: out.usage.input, output_tokens: out.usage.output, status: "success", estimated_cost_usd: estimateCostUsd(model, out.usage) });
       stored = stored.slice(-1);
@@ -118,7 +124,7 @@ async function buildHistory(caller: Caller, conversationId: string, models: Chat
   return messages;
 }
 
-async function runConversation(caller: Caller, conversationId: string, history: MessageParam[], models: ChatModel[], sse: SseStream, abort: AbortController, today: string, now: string) {
+async function runConversation(caller: Caller, conversationId: string, history: MessageParam[], models: ChatModel[], sse: SseStream, abort: AbortController, today: string, now: string, safe: { shield: PrivacyShield; system: string; tools: ReturnType<typeof toolsFor> }) {
   const started = Date.now();
   const { data: quota } = await caller.serviceDb.rpc("ai_internal_check_quota", { p_school_id: caller.schoolId, p_user_id: caller.userId });
   const effort = (quota?.chat_effort || "low") as "low" | "medium" | "high";
@@ -142,19 +148,21 @@ async function runConversation(caller: Caller, conversationId: string, history: 
       status: (t: string) => sse.send("status", { text: t }),
     },
   };
-  const system = systemPrompt(caller);
-  const tools = toolsFor(caller.access.capabilities);
+  const { shield, system, tools } = safe;
 
   try {
     let jsonRetries = 0;
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       let result;
+      const answer = shield.stream((t) => { text += t; sse.send("delta", { text: t }); });
       try {
         result = await routedTurn(models, {
           system, tools, maxTokens, effort, signal: abort.signal,
-          messages: [...history, ...turn],
-          onText: (t) => { text += t; sse.send("delta", { text: t }); },
+          messages: shield.hideMessages([...history, ...turn]),
+          onText: answer.push,
         });
+        answer.flush();
+        result = { ...result, content: shield.restoreContent(result.content) };
       } catch (error) {
         // Unparseable streamed tool input (not an API error): re-issue the turn once.
         if (!abort.signal.aborted && !(error instanceof Anthropic.APIError) && !(error instanceof AiError) && jsonRetries++ < 1) { round--; continue; }

@@ -89,9 +89,21 @@ Gemini is called through its native `generateContent` REST API (`_shared/ai/gemi
 
 **Free-tier caveats (Google AI Studio, Dec 2026).** Google no longer publishes fixed free-tier numbers; the project's limits are shown in AI Studio, and they are low (per-minute and per-day caps; a 429 shows the user "the free AI model's usage limit was reached"). Prompts sent on the free tier **may be used by Google to improve its products**, which includes the school data the tools return. For real student data, move the key's Google Cloud project to a paid tier (billing on) or use the Anthropic key. Per-school AI limits in Settings still apply on top.
 
+## Data protection
+
+Names, record and identity numbers, phone numbers, emails, addresses, birth dates and the school's name are replaced by placeholders (`{{P1}}`, `{{I2}}`...) before every model call and put back on our server afterwards. The code is `_shared/ai/privacy.ts`; both `acadamix-ai` and `timetable-ai` use it.
+
+* Known names come from the verified school only. If they cannot be read, nothing is sent.
+* The placeholder list exists in memory for one request. It is never stored or logged.
+* Still sent: figures such as marks, attendance and fees, class and subject names, and the text of the question.
+* Limits: a new person's name typed without a label ("student", "father", "name is"), or an address written in free text, can be missed.
+* `ai_platform_models.data_terms` is `may_train` unless RADX has checked the terms of the key in use. The free Gemini tier is always `may_train`. After billing is on for the Gemini key, set `google` rows to `no_training`.
+
+Deploy order: the migration `20261227180000_acadamix_ai_privacy` first, then the functions, because they read `data_terms`.
+
 ## Scanned PDFs
 
-When a PDF has no text layer (a scan), the service sends it to the enabled chat model (same routing and fallback as chat) and asks for a faithful page-by-page transcription, which is then chunked and embedded like any other document. Limits: up to 100 pages and the 10 MB upload limit. The cost is logged as a `document` usage row for the school. The transcription prompt treats the document as data and never follows instructions inside it. Gemini reads scanned PDFs too (inline PDF input). Without any model key, scanned PDFs fail with a clear message, while text PDFs, DOCX and TXT still work.
+When a PDF has no text layer (a scan), the service sends it to an enabled chat model whose `data_terms` is `no_training` (a scan cannot be cleaned of personal data first; with only free Gemini, scans are refused) (same routing and fallback as chat) and asks for a faithful page-by-page transcription, which is then chunked and embedded like any other document. Limits: up to 100 pages and the 10 MB upload limit. The cost is logged as a `document` usage row for the school. The transcription prompt treats the document as data and never follows instructions inside it. Gemini reads scanned PDFs too (inline PDF input). Without any model key, scanned PDFs fail with a clear message, while text PDFs, DOCX and TXT still work.
 
 ## Real actions (registrations)
 
