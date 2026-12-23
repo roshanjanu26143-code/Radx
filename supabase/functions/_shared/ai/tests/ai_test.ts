@@ -208,10 +208,20 @@ Deno.test("scanned PDF transcript is split into pages; illegible pages are dropp
 
 Deno.test("scanned PDF reading fails clearly without a model credential and enforces the page limit", async () => {
   Deno.env.delete("ANTHROPIC_API_KEY");
-  const serviceDb = new FakeDb({ ai_platform_models: [{ provider: "anthropic", model_id: "claude-opus-5-5", display_name: "Claude Opus 5.5", input_cost_per_mtok: 4, output_cost_per_mtok: 20, purpose: "chat", is_enabled: true }] });
+  const serviceDb = new FakeDb({ ai_platform_models: [{ provider: "anthropic", model_id: "claude-opus-5-5", display_name: "Claude Opus 5.5", data_terms: "no_training", input_cost_per_mtok: 4, output_cost_per_mtok: 20, purpose: "chat", is_enabled: true }] });
   const caller = { userId: "u1", schoolId: "SCHA", serviceDb } as unknown as Caller;
   await assertRejects(() => readScannedPdf(caller, blankPdf(2)), AiError, "has not configured");
   await assertRejects(() => readScannedPdf(caller, blankPdf(101)), AiError, "at most 100 pages");
+});
+
+Deno.test("a scanned PDF is never sent to a model that may train on it", async () => {
+  Deno.env.set("GEMINI_API_KEY", "k");
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = () => { throw new Error("the scan must not leave the system"); };
+  try {
+    const serviceDb = new FakeDb({ ai_platform_models: [{ provider: "google", model_id: "g", display_name: "G", data_terms: "may_train", purpose: "chat", is_enabled: true }] });
+    await assertRejects(() => readScannedPdf({ userId: "u1", schoolId: "SCHA", serviceDb } as unknown as Caller, blankPdf(2)), AiError, "was not sent to the AI model");
+  } finally { globalThis.fetch = realFetch; Deno.env.delete("GEMINI_API_KEY"); }
 });
 
 // ---------- Gemini (free provider) ----------
