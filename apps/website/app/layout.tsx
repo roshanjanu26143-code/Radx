@@ -22,7 +22,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <a className="skip" href="#main">Skip to the content</a>
         {s.settings.notice && <p className="site-notice">{s.settings.notice}</p>}
-        <Header />
+        <Header site={s} />
         <main id="main">{children}</main>
         <Footer site={s} />
       </body>

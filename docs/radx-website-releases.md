@@ -23,6 +23,22 @@ Postgres: website_*, release_*, app_releases   +   private bucket radx-releases,
 
 Nothing about a version, price or download address is written in the website or the app. Both ask `radx-site`.
 
+## The company and its products
+
+RADX is the company. RADX Acadamix is its first product. `public.release_products` is the one list of RADX products, shared by Control Center, the releases and the website.
+
+| Address | Shows |
+|---|---|
+| `/`, `/products`, `/about`, `/support` | RADX and every product that is shown on the website |
+| `/download` | the newest Stable version of every product |
+| `/<slug>`, `/<slug>/download`, `/<slug>/versions`, `/<slug>/release-notes` | one product |
+
+- A new row in `release_products` is hidden until `is_public` is on. The database gives it an unpublished page in Website Content with the same key. Until that page is published, the website uses the product's summary and features. No code change or deployment is needed.
+- A product cannot take an address the website already uses (`release_products_slug_reserved`, in `20261226100000_radx_website_products.sql`). Add new website pages to that list.
+- Version numbers, installers, downloads and update checks are kept apart per product. The installer is named after the product.
+- Plans without a `product` are shown on the Acadamix page.
+- A second product needs its own desktop app and build. `apps/desktop` and the "Windows app" action are for Acadamix.
+
 ## Rules the database keeps
 
 - Only the RADX Super Admin (role `super_owner`) can create, upload, publish or withdraw. The right cannot be given to another role.

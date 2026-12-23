@@ -13,6 +13,8 @@ const sql = postgres({ host: Deno.env.get("PGHOST") ?? "/tmp", username: Deno.en
 const ADMIN = { owner: "00000000-0000-0000-0000-0000000000f1", padmin: "00000000-0000-0000-0000-0000000000f2" };
 await sql`insert into auth.users(id, email) values (${ADMIN.owner},'super.admin@radx.test'),(${ADMIN.padmin},'platform.admin@radx.test') on conflict do nothing`;
 await sql`insert into public.platform_admins(user_id, email, full_name, role_code, must_change_password) values (${ADMIN.owner},'super.admin@radx.test','Super Admin','super_owner',false),(${ADMIN.padmin},'platform.admin@radx.test','Platform Admin','platform_admin',false) on conflict do nothing`;
+// A made-up second product, to see that RADX can have more than one. It is only in this test database.
+await sql`insert into public.release_products(slug, name, tagline, summary, features, is_public, sort_order) values ('sample-two','RADX Sample Two','','A made-up product that only exists in this test.',${sql.json([{ key: "one", title: "First area", description: "Text of the first area.", status: "coming_soon", points: [], image: null }])},true,2) on conflict do nothing`;
 
 // deno-lint-ignore no-explicit-any
 async function rpc(fn: string, args: Record<string, unknown> = {}, as?: string): Promise<{ data: any; error: { message: string } | null }> {
