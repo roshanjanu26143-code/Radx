@@ -24,3 +24,5 @@
 .desk-tester summary{cursor:pointer;font-weight:600}
 .desk-tester label{display:grid;gap:4px;margin:10px 0}
 .desk-tester select,.desk-tester input{min-height:38px;padding:6px 10px;border:1px solid var(--ax-border);border-radius:8px;background:var(--ax-field);color:var(--ax-text)}
+.desk-type{display:inline-block;margin-left:6px;padding:2px 10px;border:1px solid currentColor;border-radius:99px;font-size:13px;font-weight:600;vertical-align:2px;color:var(--ax-accent)}
+.desk-type.is-stable{color:var(--ax-success)}

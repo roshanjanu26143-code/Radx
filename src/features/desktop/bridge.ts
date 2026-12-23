@@ -13,6 +13,12 @@ export type UpdateInfo = {
 export type Step = { step: 'downloading'; received: number; total: number | null } | { step: 'checking' } | { step: 'installing' }
 export type Channel = 'stable' | 'beta' | 'alpha'
 
+/** What kind of version this is: 1.0.0 is Stable, 1.0.0-beta.1 is a Beta, 1.0.0-alpha.1 is an Alpha. */
+export function versionType(version: string): { number: string; type: 'Stable' | 'Beta' | 'Alpha'; build: string } {
+  const [number, test = ''] = version.split('-'), [kind, build = ''] = test.split('.')
+  return { number, type: kind === 'beta' ? 'Beta' : kind === 'alpha' ? 'Alpha' : 'Stable', build }
+}
+
 const read = (key: string) => { try { return localStorage.getItem(key) ?? '' } catch { return '' } }
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* storage is optional */ } }
 export const updateSettings = {

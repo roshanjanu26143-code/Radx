@@ -24,6 +24,18 @@ fn desktop_info(app: AppHandle) -> DesktopInfo {
     DesktopInfo { version: app.package_info().version.to_string(), can_update: update::can_update(&app), release_api: update::release_api() }
 }
 
+/// "1.0.0" for a Stable version, "1.0.0 Beta 1" or "1.0.0 Alpha 2" for a test version, so people always see which one is open.
+fn version_label(version: &str) -> String {
+    match version.split_once('-') {
+        Some((number, test)) => match test.split_once('.') {
+            Some(("beta", n)) => format!("{number} Beta {n}"),
+            Some(("alpha", n)) => format!("{number} Alpha {n}"),
+            _ => version.to_string(),
+        },
+        None => version.to_string(),
+    }
+}
+
 fn is_app_page(url: &Url) -> bool {
     matches!(url.host_str(), Some("tauri.localhost")) || matches!(url.scheme(), "tauri" | "about" | "blob" | "data")
 }
@@ -56,7 +68,7 @@ fn main() {
 
             let (nav, popup) = (handle.clone(), handle.clone());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("RADX Acadamix")
+                .title(format!("RADX Acadamix {}", version_label(&handle.package_info().version.to_string())))
                 .inner_size(1360.0, 860.0)
                 .min_inner_size(960.0, 640.0)
                 .maximized(true)
