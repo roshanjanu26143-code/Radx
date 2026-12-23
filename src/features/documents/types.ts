@@ -59,7 +59,7 @@ export function orientationFor(doc: SchoolDoc): 'portrait' | 'landscape' {
 export function columnShares(t: TableBlock): number[] {
   const raw = t.widths?.length === t.head.length ? t.widths : t.head.map((h, c) => {
     const longest = Math.max(h.length, ...t.rows.slice(0, 300).map(r => Math.max(0, ...cellText(r[c]).split('\n').map(l => l.length))))
-    return t.grid ? (c === 0 ? 14 : 16) : Math.min(34, Math.max(5, longest))
+    return t.grid ? (c === 0 ? 14 : 16) : Math.max(Math.min(34, Math.max(5, longest)), Math.max(...h.split(/\s/).map(w => w.length)) + 3)
   })
   const sum = raw.reduce((a, n) => a + n, 0) || 1
   return raw.map(n => n / sum)

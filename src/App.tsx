@@ -5,7 +5,6 @@ import StandardStudentAllocation from './components/StandardStudentAllocation'
 import Standards from './features/academic/Standards'
 import ParentNotifications from './components/ParentNotifications'
 import { AppStepper, TermsDialog, useAppToast, LoadingButton, } from './components/AppUI'
-import BusGpsTracker, { PublicBusTrackingPage, readBusTrackingPayload } from './components/BusGpsTracker'
 import {
   Activity, ArrowRight, BookOpen,
   Bus, 
@@ -39,7 +38,8 @@ const MarkEntry = lazy(() => import('./features/exams/MarkEntry'))
 const Performance = lazy(() => import('./features/exams/Performance'))
 const SeatAllotment = lazy(() => import('./features/exam-seating/SeatAllotment'))
 const AcademicPlanning = lazy(() => import('./components/AcademicPlanning'))
-const TransportManagement = lazy(() => import('./components/TransportManagement'))
+const GpsTrackers = lazy(() => import('./features/transport/GpsTrackers'))
+const Transport = lazy(() => import('./features/transport/Transport'))
 const Announcements = lazy(() => import('./features/academic/Announcements'))
 const WhatsAppBusiness = lazy(() => import('./features/whatsapp/WhatsAppBusiness'))
 const SmsConnector = lazy(() => import('./features/sms/SmsConnector'))
@@ -104,7 +104,7 @@ const pagePermission=(group:string,page:string)=>group==='Transport'&&page==='St
 const rolePageOptions = schoolNavigation.filter(group=>![...ADMIN_ONLY_GROUPS,'Campus Safety','RADX Support'].includes(group.label)).flatMap(group=>group.children
  .map(child=>({parent:group.label,child:pagePermission(group.label,child),label:pageLabel(group.label,child)})))
 /** These pages draw their own title with the filter button beside it. */
-const hasOwnHeading=(group:string,page:string)=>['Campus Safety','Peoples','RADX Support','Finance'].includes(group)||['Connectors','Standards','Timetable','Teacher Allotment','Attendance','Attendance Reports','Announcements','Exam Schedule','Marks Entry','Student Performance','Seat Allotment'].includes(page)
+const hasOwnHeading=(group:string,page:string)=>['Campus Safety','Peoples','RADX Support','Finance','Transport'].includes(group)||['Connectors','Standards','Timetable','Teacher Allotment','Attendance','Attendance Reports','Announcements','Exam Schedule','Marks Entry','Student Performance','Seat Allotment'].includes(page)
 const readNavigationFromUrl=()=>{const params=new URLSearchParams(window.location.search);const tab=params.get('tab')||'Overview',page=params.get('page')||'',moved=MOVED_PAGES[tab+'/'+page];const group=schoolNavigation.find(item=>item.label===(moved?.[0]||tab))||schoolNavigation[0];const child=moved?.[1]||page;const connector=moved?.[2]||params.get('connector');const requestedView=params.get('view')||'Academic';const views=['Academic','Finance','Transportation','Attendance report'];return {parent:group.label,child:group.children.includes(child)?child:group.children[0],view:views.includes(requestedView)?requestedView:'Academic',connector:CONNECTORS.some(c=>c.key===connector)?connector as ConnectorKey:null}}
 export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,teacherPersonId}:{onSignOut:()=>void;schoolName:string;schoolId:string;userRole:string;allowedPages:string[];teacherPersonId:string|null}) {
  const [activeParent,setActiveParent]=useState(()=>readNavigationFromUrl().parent),[activeChild,setActiveChild]=useState(()=>readNavigationFromUrl().child)
@@ -278,7 +278,6 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
  useEffect(()=>{const incident=new URLSearchParams(window.location.search).get('safety');if(!incident)return;const url=new URL(window.location.href);url.searchParams.delete('safety');window.history.replaceState(window.history.state,'',url);useSafety.setState({openIncident:incident});navigateTo('Campus Safety','Incident Centre')},[])
  const navigateTo=(toGroup:string,toPage:string,toConnector?:ConnectorKey)=>{const moved=MOVED_PAGES[toGroup+'/'+toPage],parent=moved?.[0]||toGroup,page=moved?.[1]||toPage,nextConnector=toConnector||(moved?.[2] as ConnectorKey|undefined)||null;const pages=schoolNavigation.find(group=>group.label===parent)?.children||[];const child=pages.includes(page)||!pages.length?page:pages[0];const url=new URL(window.location.href);url.searchParams.set('tab',parent);url.searchParams.set('page',child);if(nextConnector)url.searchParams.set('connector',nextConnector);else url.searchParams.delete('connector');window.history.pushState({acadamixNavigation:true},'',url);setActiveParent(parent);setActiveChild(child);setConnector(nextConnector);setOpenPersonId(null)}
  const openPerson=(person:NavPerson)=>{navigateTo('Peoples',directoryPage(person.type));setOpenPersonId(person.id)}
- useEffect(()=>{const handleTransportNavigate=(event:Event)=>{const page=(event as CustomEvent<string>).detail;if(['Live tracking','Routes','Students','Buses'].includes(page))navigateTo('Transport',page)};window.addEventListener('radx-transport-navigate',handleTransportNavigate);return()=>window.removeEventListener('radx-transport-navigate',handleTransportNavigate)},[])
  const assignStudentSection=async(id:string,section:string,academicGroup?:string)=>{
   if(!workspaceLoaded){notify('School data is still loading. Please wait and retry.');return}
   const person=peopleRecords.find(item=>item.id===id)
@@ -341,7 +340,7 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   if(feature&&isLocked(entitlements,feature))return <LockedFeature feature={feature} planName={entitlements?.plan_name||'current'} isAdmin onPlans={openPlans}/>
   if(key==='whatsapp')return <WhatsAppBusiness schoolId={schoolId} schoolName={schoolName} isAdmin/>
   if(key==='sms')return <SmsConnector schoolId={schoolId} schoolName={schoolName} userRole={userRole} standards={standards}/>
-  if(key==='gps')return <BusGpsTracker schoolId={schoolId} schoolName={schoolName} notify={notify}/>
+  if(key==='gps')return <GpsTrackers schoolId={schoolId} notify={notify}/>
   if(key==='ai')return <AiSettings schoolId={schoolId} schoolName={schoolName} pushNotice={pushNotice} onOpenAssistant={()=>window.dispatchEvent(new Event('radx-open-ai'))}/>
   return safetyAccess?.available?<div><p className="pg-note">Cameras, detection settings and camera errors are managed in Campus Safety.</p><button type="button" className="primary-action" onClick={()=>navigateTo('Campus Safety',safetyMenu.includes('Camera Management')?'Camera Management':safetyMenu[0]||'Safety Overview')}>Open camera management</button></div>:<p className="pg-note is-warn">RADX has not switched on Campus Safety for this school yet. Ask through RADX Support.</p>
  }
@@ -380,8 +379,8 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   if(activeParent==='Peoples'&&activeChild==='Parent Book')return <ParentBook schoolId={schoolId} academicYear={academicYear} records={peopleRecords} notify={notify} onOpenStudent={userRole==='Admin'||allowedPages.includes('Students')?id=>{navigateTo('Peoples','Students');setOpenPersonId(id)}:undefined} onChanged={(ids,changes)=>setPeopleRecords(items=>items.map(item=>ids.includes(item.id)?{...item,details:{...item.details,...changes}}:item))}/>
   if(activeParent==='Peoples'){const kind=activeChild as 'Students'|'Teachers'|'Staff'|'Driver & Cleaner';return <PeopleDirectory key={kind} schoolId={schoolId} academicYear={academicYear} kind={kind} openId={openPersonId} onOpen={setOpenPersonId} notify={notify} canEditPhoto={userRole==='Admin'||allowedPages.includes(kind)}
    onPhoto={(id,path)=>setPeopleRecords(items=>items.map(item=>item.id===id?{...item,photo:path}:item))} records={peopleRecords.filter(record=>record.type===({Students:'Student',Teachers:'Teacher',Staff:'Staff'} as Record<string,string>)[kind]||(kind==='Driver & Cleaner'&&record.type===kind))}/>}
-  if(activeParent==='Transport')return <TransportManagement schoolId={schoolId} peopleRecords={peopleRecords} page={activeChild} notify={notify}/>;
-  if(activeParent==='Campus Safety')return <CampusSafety schoolId={schoolId} schoolName={schoolName} page={activeChild} isAdmin={userRole==='Admin'} planName={entitlements?.plan_name||'current'} onPage={page=>navigateTo('Campus Safety',page)} onDesign={()=>navigateTo('School Plan','School Design')} onPlans={openPlans}/>
+  if(activeParent==='Transport')return <Transport key={activeChild} schoolId={schoolId} academicYear={academicYear} records={peopleRecords} page={activeChild} notify={notify} openSetup={userRole==='Admin'?()=>navigateTo('Settings','Connectors','gps'):undefined}/>;
+  if(activeParent==='Campus Safety')return <CampusSafety schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} page={activeChild} isAdmin={userRole==='Admin'} planName={entitlements?.plan_name||'current'} onPage={page=>navigateTo('Campus Safety',page)} onDesign={()=>navigateTo('School Plan','School Design')} onPlans={openPlans} onSupport={()=>navigateTo('RADX Support','RADX Support')}/>
   if(activeParent==='RADX Support')return <RadxSupport schoolId={schoolId} isAdmin={userRole==='Admin'} notify={notify} pages={visibleNavigation.flatMap(group=>group.children.map(child=>group.label+'/'+child))}/>
   if(activeParent==='Settings')return <AdminSettings schoolId={schoolId} schoolName={schoolName} section={activeChild} userRole={userRole} notify={notify} onNavigate={section=>navigateTo('Settings',section)}
    people={peopleRecords} pageOptions={rolePageOptions} roleDefaults={rolePageDefaults} session={{adminKeepSignedIn,setAdminKeepSignedIn,adminAutoLogout,setAdminAutoLogout,roleAutoLogout,setRoleAutoLogout}}
@@ -1044,8 +1043,6 @@ function App() {
   // Teacher Attendance Portal: separate page, no app login. Printed classroom QRs open /qr-attendance?token=…
   if (window.location.pathname === '/qr-attendance' || window.location.pathname === '/teacher-attendance') return <Suspense fallback={<div className="splash-screen"/>}><TeacherAttendancePortal initialToken={new URLSearchParams(window.location.search).get('token') || ''}/></Suspense>
   if (showWelcome) return <div className="splash-screen"><div className="splash-mark"><GraduationCap size={42}/></div><div className="splash-title">AI <span>ACADAMIX</span></div><div className="splash-powered">POWERED BY RADX</div><div className="splash-loader"><i/></div></div>
-  const sharedTracking = readBusTrackingPayload()
-  if (sharedTracking) return <PublicBusTrackingPage payload={sharedTracking}/>
   return <AuthScreen/>
 }
 

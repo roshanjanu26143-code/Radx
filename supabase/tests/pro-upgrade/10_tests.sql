@@ -179,4 +179,35 @@ select tt.ok('a reply moves the ticket on', (public.list_support_tickets(:'s1')-
 select public.close_support_ticket(:'s1', :'tk') is null as t \gset ig_
 select tt.ok('the school can close it', (public.list_support_tickets(:'s1')->0->>'status') = 'closed');
 reset role;
+-- ---------- bus tracking ----------
+select 'BUS TRACKING';
+insert into public.school_people(school_id, person_id, record_type, full_name, created_by, details) values (:'s1','DR1','Driver & Cleaner','Driver One','00000000-0000-0000-0000-0000000000a1','{"mobile":"+919800000001"}');
+insert into public.school_transport_routes(school_id, route_name, start_point, end_point) values (:'s1','North','Bus stand','School') returning id as rt \gset
+insert into public.school_transport_stops(school_id, route_id, stop_name, stop_order) values (:'s1',:'rt','Market',1) returning id as st \gset
+insert into public.school_transport_buses(school_id, route_id, registration_number, capacity, driver_person_id) values (:'s1',:'rt','TN 01 A 1',40,'DR1') returning id as bus \gset
+insert into public.school_transport_buses(school_id, route_id, registration_number, capacity) values (:'s1',:'rt','TN 01 A 2',40);
+insert into public.school_bus_gps_devices(school_id, bus_id, provider_name, device_imei, status, ingest_token_hash, created_by) values (:'s1',:'bus','Teltonika','123456789012345','active','x','00000000-0000-0000-0000-0000000000a1') returning id as dev \gset
+insert into public.school_bus_gps_positions(school_id, bus_id, device_id, latitude, longitude, speed_kph, recorded_at) select :'s1',:'bus',:'dev', 11 + g/100000.0, 78, 30, now() - interval '3 hours' + g * interval '1 second' from generate_series(1,7000) g;
+select tt.no('half a stop position is refused', format('update public.school_transport_stops set latitude = 11 where id = %L', :'st'), 'position_check');
+select tt.no('an impossible stop position is refused', format('update public.school_transport_stops set latitude = 95, longitude = 10 where id = %L', :'st'), 'position_check');
+set role authenticated;
+select tt.me('a1') is not null as t \gset ig_
+select public.get_fleet_status(:'s1') as f \gset
+select tt.ok('the last position is the newest one', (:'f'::jsonb->'buses'->0->'position'->>'lat')::numeric = 11.07);
+select tt.ok('a bus without a tracker has no position', :'f'::jsonb->'buses'->1->'position' = 'null'::jsonb or :'f'::jsonb->'buses'->1->>'position' is null);
+select tt.ok('the driver comes with an old phone field', :'f'::jsonb->'buses'->0->'driver'->>'phone' = '+919800000001');
+select tt.ok('the token hash never leaves the database', position('hash' in :'f') = 0);
+select public.get_bus_track(:'s1',:'bus', now() - interval '1 day', now()) as tr \gset
+select tt.ok('a long track is thinned and keeps both ends', jsonb_array_length(:'tr'::jsonb) <= 5001 and (:'tr'::jsonb->0->>0)::numeric = 11.00001 and (:'tr'::jsonb->-1->>0)::numeric = 11.07);
+select tt.no('a period over 31 days is refused', format('select public.get_bus_track(%L,%L,now()-interval ''40 days'',now())', :'s1', :'bus'), '31 days');
+select tt.me('b1') is not null as t \gset ig_
+select tt.no('a cashier cannot see the buses', format('select public.get_fleet_status(%L)', :'s1'), 'cannot open bus tracking');
+select tt.ok('nor read positions directly', (select count(*) from public.school_bus_gps_positions) = 0);
+select tt.me('a2') is not null as t \gset ig_
+select tt.no('another school cannot see the buses', format('select public.get_fleet_status(%L)', :'s1'), 'cannot open bus tracking');
+select tt.no('nor a bus track', format('select public.get_bus_track(%L,%L,now()-interval ''1 day'',now())', :'s1', :'bus'), 'cannot open bus tracking');
+reset role;
+set role anon;
+select tt.no('signed out: nothing', format('select public.get_fleet_status(%L)', :'s1'), 'permission denied');
+reset role;
 select 'ALL PASSED';

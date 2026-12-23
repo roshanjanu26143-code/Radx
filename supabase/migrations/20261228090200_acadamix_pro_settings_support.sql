@@ -278,12 +278,57 @@ end; $$;
 alter table public.school_bus_gps_devices add column if not exists last_error text;
 alter table public.school_bus_gps_devices add column if not exists last_error_at timestamptz;
 
+-- ---------------------------------------------------------------------
+-- Bus tracking: stop positions, the last position of every bus, movement history
+-- ---------------------------------------------------------------------
+alter table public.school_transport_stops add column if not exists latitude numeric;
+alter table public.school_transport_stops add column if not exists longitude numeric;
+alter table public.school_transport_stops drop constraint if exists school_transport_stops_position_check;
+alter table public.school_transport_stops add constraint school_transport_stops_position_check
+ check ((latitude is null) = (longitude is null) and (latitude is null or (latitude between -90 and 90 and longitude between -180 and 180)));
+
+drop policy if exists "Live tracking users read GPS positions" on public.school_bus_gps_positions;
+create policy "Live tracking users read GPS positions" on public.school_bus_gps_positions for select to authenticated using (private.has_page(school_id, array['Live tracking']));
+
+/** Every bus with its route, driver, cleaner, tracker state and last received position. A bus without a signal has no position; nothing is estimated. */
+create or replace function public.get_fleet_status(p_school_id text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+ if not private.has_page(p_school_id, array['Live tracking','Buses','GPS - Bus']) then raise exception 'You cannot open bus tracking for this school' using errcode = '42501'; end if;
+ return jsonb_build_object('now', now(),
+  'buses', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'number', b.registration_number, 'status', b.status, 'capacity', b.capacity, 'route_id', b.route_id,
+    'students', (select count(*) from public.school_transport_allotments a where a.school_id = b.school_id and a.bus_id = b.id and a.status = 'active'),
+    'driver', (select jsonb_build_object('name', p.full_name, 'phone', coalesce(nullif(p.details->>'phone',''), p.details->>'mobile', '')) from public.school_people p where p.school_id = b.school_id and p.person_id = b.driver_person_id),
+    'cleaner', (select jsonb_build_object('name', p.full_name, 'phone', coalesce(nullif(p.details->>'phone',''), p.details->>'mobile', '')) from public.school_people p where p.school_id = b.school_id and p.person_id = b.cleaner_person_id),
+    'device', (select jsonb_build_object('provider', d.provider_name, 'model', d.model_name, 'status', d.status, 'last_seen_at', d.last_seen_at, 'last_error', d.last_error, 'last_error_at', d.last_error_at) from public.school_bus_gps_devices d where d.school_id = b.school_id and d.bus_id = b.id),
+    'position', (select jsonb_build_object('lat', x.latitude, 'lng', x.longitude, 'speed', x.speed_kph, 'heading', x.heading, 'at', x.recorded_at, 'received_at', x.received_at)
+      from public.school_bus_gps_positions x where x.school_id = b.school_id and x.bus_id = b.id order by x.recorded_at desc limit 1)) order by b.registration_number)
+    from public.school_transport_buses b where b.school_id = p_school_id), '[]'::jsonb),
+  'routes', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'name', r.route_name, 'start', r.start_point, 'end', r.end_point,
+    'stops', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.stop_name, 'order', s.stop_order, 'pickup', s.pickup_time, 'drop', s.drop_time, 'lat', s.latitude, 'lng', s.longitude) order by s.stop_order)
+      from public.school_transport_stops s where s.school_id = r.school_id and s.route_id = r.id), '[]'::jsonb)) order by r.route_name)
+    from public.school_transport_routes r where r.school_id = p_school_id), '[]'::jsonb));
+end; $$;
+
+/** Received positions of one bus, oldest first, for at most 31 days. */
+create or replace function public.get_bus_track(p_school_id text, p_bus_id uuid, p_from timestamptz, p_to timestamptz)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+ if not private.has_page(p_school_id, array['Live tracking','Buses','GPS - Bus']) then raise exception 'You cannot open bus tracking for this school' using errcode = '42501'; end if;
+ if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > interval '31 days' then raise exception 'Choose a period of up to 31 days'; end if;
+ return coalesce((select jsonb_agg(jsonb_build_array(q.latitude, q.longitude, q.speed_kph, q.recorded_at) order by q.recorded_at) from (
+  select x.*, row_number() over (order by x.recorded_at) n, count(*) over () total from public.school_bus_gps_positions x
+   where x.school_id = p_school_id and x.bus_id = p_bus_id and x.recorded_at >= p_from and x.recorded_at < p_to) q
+  -- Long periods are thinned evenly to about 5,000 points; the first and last always stay.
+  where q.n = 1 or q.n = q.total or q.n % greatest(1, ceil(q.total / 5000.0)::int) = 0), '[]'::jsonb);
+end; $$;
+
 -- RADX records the checked data terms of a model in the Control Center.
 select private.swap_in_function('public.cc_ai_update(text,jsonb,text)', 'update public.ai_platform_models set is_enabled = coalesce(', 'update public.ai_platform_models set data_terms = coalesce(p_params->>''data_terms'', data_terms), is_enabled = coalesce(');
 
 do $$ declare f text; begin
  foreach f in array array['update_school_contact_phone(text,text)','submit_address_change_request(text,jsonb,text,jsonb,jsonb)','withdraw_address_change_request(uuid)','review_address_change_request(uuid,text,text)',
-  'submit_support_ticket(text,text,text,text,jsonb)','list_support_tickets(text)','reply_support_ticket(text,uuid,text,jsonb)','close_support_ticket(text,uuid)'] loop
+  'submit_support_ticket(text,text,text,text,jsonb)','list_support_tickets(text)','reply_support_ticket(text,uuid,text,jsonb)','close_support_ticket(text,uuid)','get_fleet_status(text)','get_bus_track(text,uuid,timestamptz,timestamptz)'] loop
   execute 'revoke all on function public.'||f||' from public, anon'; execute 'grant execute on function public.'||f||' to authenticated';
  end loop;
  foreach f in array array['school_file_ok(text,text,text)','support_files(text,jsonb)','own_ticket(text,uuid)','student_standard(jsonb)','fee_signature_ok(text)'] loop
