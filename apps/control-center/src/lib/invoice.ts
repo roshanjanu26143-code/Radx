@@ -10,6 +10,7 @@ const day = (s: string | null) => (s ? new Date(s).toLocaleDateString('en-IN', {
 export function invoiceHtml(i: Invoice): string {
   const money = (p: number) => `${i.currency === 'INR' ? '₹' : `${esc(i.currency)} `}${(Number(p) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   const credit = i.doc_type === 'credit_note', taxed = i.cgst_paise + i.sgst_paise + i.igst_paise > 0
+  const storage = (i.lines ?? []).some((l) => String(l.type).startsWith('storage')), due = storage && !credit ? i.lines[0]?.due_date : null
   const title = credit ? 'Credit note' : i.seller?.gstin ? 'Tax invoice' : 'Invoice'
   const party = (p: any) => `<b>${esc(p?.name)}</b><br>${esc(p?.address)}${p?.state ? `<br>${esc(p.state)}` : ''}${p?.gstin ? `<br>GSTIN ${esc(p.gstin)}` : ''}`
   const row = (a: string, b: string, strong = false) => `<tr class="${strong ? 'total' : ''}"><td colspan="2" class="r">${a}</td><td class="r">${b}</td></tr>`
@@ -18,11 +19,11 @@ export function invoiceHtml(i: Invoice): string {
   .p{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:18px}small{color:#57534e;display:block}table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid #e7e5e4;text-align:left}.r{text-align:right}.total td{font-weight:700;font-size:15px;border-bottom:0}footer{margin-top:28px;color:#57534e}</style></head><body>
   <header><div><h1>${title}</h1><small>Acadamix, powered by RADX</small></div><div class="r"><b>${esc(i.invoice_no)}</b><br>${day(i.issued_at)}</div></header>
   <div class="p"><div><small>From</small>${party(i.seller)}</div><div><small>Billed to</small>${party(i.buyer)}${i.buyer?.school_id ? `<br>School ID ${esc(i.buyer.school_id)}` : ''}</div></div>
-  ${i.period_start && !credit ? `<p>Service period: ${day(i.period_start)} to ${day(i.period_end)}</p>` : ''}${i.reason ? `<p>Reason: ${esc(i.reason)}</p>` : ''}
+  ${i.period_start && !credit ? `<p>Service period: ${day(i.period_start)} to ${day(i.period_end)}</p>` : ''}${due ? `<p>Payment due by ${day(due)}</p>` : ''}${i.reason ? `<p>Reason: ${esc(i.reason)}</p>` : ''}
   <table><thead><tr><th>Description</th><th class="r">Quantity</th><th class="r">Amount</th></tr></thead><tbody>
-  ${(i.lines ?? []).map((l) => `<tr><td>${esc(l.name)}${l.months ? `<small>${esc(l.months)} month${l.months === 1 ? '' : 's'}${l.prorated ? ', part period' : ''}</small>` : ''}${i.seller?.sac ? `<small>SAC ${esc(i.seller.sac)}</small>` : ''}</td><td class="r">${esc(l.quantity ?? 1)}</td><td class="r">${money(l.amount_paise)}</td></tr>`).join('')}
+  ${(i.lines ?? []).map((l) => `<tr><td>${esc(l.name)}${l.note ? `<small>${esc(l.note)}</small>` : ''}${l.months ? `<small>${esc(l.months)} month${l.months === 1 ? '' : 's'}${l.prorated ? ', part period' : ''}</small>` : ''}${i.seller?.sac ? `<small>SAC ${esc(i.seller.sac)}</small>` : ''}</td><td class="r">${esc(l.quantity ?? 1)}</td><td class="r">${money(l.amount_paise)}</td></tr>`).join('')}
   ${i.discount_paise ? row('Discount and credit', `-${money(i.discount_paise)}`) : ''}${row(taxed ? 'Taxable value' : 'Subtotal', money(i.taxable_paise))}
-  ${i.cgst_paise ? row('CGST', money(i.cgst_paise)) : ''}${i.sgst_paise ? row('SGST', money(i.sgst_paise)) : ''}${i.igst_paise ? row('IGST', money(i.igst_paise)) : ''}${row(credit ? 'Total credited' : 'Total paid', money(i.total_paise), true)}</tbody></table>
+  ${i.cgst_paise ? row('CGST', money(i.cgst_paise)) : ''}${i.sgst_paise ? row('SGST', money(i.sgst_paise)) : ''}${i.igst_paise ? row('IGST', money(i.igst_paise)) : ''}${row(credit ? 'Total credited' : storage ? 'Total due' : 'Total paid', money(i.total_paise), true)}</tbody></table>
   <footer>${esc(i.tax_note)}${i.seller?.footer ? `<br>${esc(i.seller.footer)}` : ''}</footer></body></html>`
 }
 /** Opens the print dialog, where "Save as PDF" downloads the document. Returns false when it could not open. */

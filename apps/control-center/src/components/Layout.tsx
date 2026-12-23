@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Activity, Bell, Boxes, ChevronDown, Database, ExternalLink, FileText, Globe, HardDrive, LayoutDashboard, LogOut, Mail,
+  Activity, Bell, Boxes, ChevronDown, Database, ExternalLink, FileText, Globe, LayoutDashboard, LogOut, Mail,
   Menu, Moon, Search, Settings, ShieldAlert, Sun, Wrench,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
@@ -19,7 +19,6 @@ export const NAV: NavItem[] = [
   { to: '/dependencies', label: 'Dependencies', icon: Wrench, perm: 'health.read', group: 'Operations' },
   { to: '/logs', label: 'System Logs', icon: FileText, perm: 'logs.read', group: 'Operations' },
   { to: '/database', label: 'Database', icon: Database, perm: 'database.read', group: 'Infrastructure' },
-  { to: '/storage', label: 'Storage', icon: HardDrive, perm: 'storage.read', group: 'Infrastructure' },
   { to: '/settings', label: 'Platform Settings', icon: Settings, perm: 'settings.read', group: 'Infrastructure' },
 ]
 

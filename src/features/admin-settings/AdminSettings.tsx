@@ -110,7 +110,7 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
       : isLocked(entitlements, 'academic.qr_attendance') ? <LockedFeature feature="academic.qr_attendance" planName={entitlements?.plan_name || 'current'} isAdmin onPlans={() => onNavigate('Subscription & Billing')} />
       : <Suspense fallback={<div className="ax-card ax-skeleton">Loading…</div>}><TeacherAttendancePasswords schoolId={schoolId} teachers={people.filter(p => p.type === 'Teacher').map(p => ({ id: p.id, name: p.name }))} notify={notify} /></Suspense>}
   </>
-  else if (section === 'Data & Storage') body = <DataStorage {...shared} onNavigate={onNavigate} />
+  else if (section === 'Data & Storage') body = <DataStorage schoolId={schoolId} tenant={shared.tenant} pushNotice={shared.pushNotice} />
   else if (section === 'Subscription & Billing') body = <Suspense fallback={<div className="ax-card ax-skeleton">Loading your subscription…</div>}><Billing schoolId={schoolId} pushNotice={pushNotice} /></Suspense>
   else if (section === 'Audit Log') body = <AuditLog {...shared} />
   else body = <><SchoolInformation {...shared} /><PeopleIdFormat {...shared} /></>
