@@ -3,7 +3,6 @@ import { BadgeCheck, GraduationCap, Bus, Briefcase, Users, X } from 'lucide-reac
 import { supabase } from '../../lib/supabase'
 import { formatPeopleId, readableError, type IdSequence, type PeopleCategory, type Tenant } from './api'
 import type { PushNotice } from './AdminSettings'
-import ConnectorsHub from '../connectors/ConnectorsHub'
 
 type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Promise<Tenant | null>; pushNotice: PushNotice }
 export type SessionSettingsProps = {
@@ -24,7 +23,8 @@ const LOGOUT_OPTIONS = ['15 minutes', '30 minutes', '1 hour', '4 hours', '8 hour
 
 type Draft = Record<PeopleCategory, { prefix: string; next: number }>
 
-export default function CommonSetup({ schoolId, tenant, reloadTenant, pushNotice, session, onOpenConnector }: Shared & { session: SessionSettingsProps; onOpenConnector?: (navChild: string) => void }) {
+/** Prefixes and running numbers for new people. */
+export default function PeopleIdFormat({ schoolId, tenant, reloadTenant, pushNotice }: Shared) {
   const [saved, setSaved] = useState<Draft | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [shortName, setShortName] = useState('')
@@ -105,17 +105,6 @@ export default function CommonSetup({ schoolId, tenant, reloadTenant, pushNotice
       </>}
     </section>
 
-    <section className="ax-card">
-      <h3>Login and logout</h3>
-      <p className="ax-muted">Control how long accounts stay signed in on this device.</p>
-      <div className="ax-setting-row"><div><b>Keep Admin signed in on this device</b><small>Admin stays signed in until signing out or reaching the auto-logout time.</small></div><label className="ax-switch"><input type="checkbox" checked={session.adminKeepSignedIn} onChange={event => session.setAdminKeepSignedIn(event.target.checked)} /><span>{session.adminKeepSignedIn ? 'On' : 'Off'}</span></label></div>
-      <div className="ax-setting-row"><div><b>Admin automatic logout</b><small>Sign the Admin out after this time.</small></div><select value={session.adminAutoLogout} onChange={event => session.setAdminAutoLogout(event.target.value)}>{LOGOUT_OPTIONS.map(o => <option key={o}>{o}</option>)}</select></div>
-      <div className="ax-setting-row"><div><b>Role users automatic logout</b><small>Sign other role accounts out after this time.</small></div><select value={session.roleAutoLogout} onChange={event => session.setRoleAutoLogout(event.target.value)}>{LOGOUT_OPTIONS.map(o => <option key={o}>{o}</option>)}</select></div>
-      <small className="ax-muted">These preferences are saved with the school workspace. Automatic expiry and remote force logout are not enforced yet.</small>
-    </section>
-
-    <ConnectorsHub schoolId={schoolId} onOpen={onOpenConnector} />
-
     {confirming && draft && <div className="ax-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ax-id-confirm">
       <div className="ax-modal">
         <header><h3 id="ax-id-confirm">Confirm ID format</h3><button type="button" className="ax-icon-button" aria-label="Close" onClick={() => setConfirming(false)}><X size={16} /></button></header>
@@ -127,4 +116,15 @@ export default function CommonSetup({ schoolId, tenant, reloadTenant, pushNotice
       </div>
     </div>}
   </div>
+}
+
+export function SessionSettings({ session }: { session: SessionSettingsProps }) {
+  return <section className="ax-card">
+    <h3>Login and logout</h3>
+    <p className="ax-muted">Control how long accounts stay signed in on this device.</p>
+    <div className="ax-setting-row"><div><b>Keep Admin signed in on this device</b><small>Admin stays signed in until signing out or reaching the auto-logout time.</small></div><label className="ax-switch"><input type="checkbox" checked={session.adminKeepSignedIn} onChange={event => session.setAdminKeepSignedIn(event.target.checked)} /><span>{session.adminKeepSignedIn ? 'On' : 'Off'}</span></label></div>
+    <div className="ax-setting-row"><div><b>Admin automatic logout</b><small>Sign the Admin out after this time.</small></div><select value={session.adminAutoLogout} onChange={event => session.setAdminAutoLogout(event.target.value)}>{LOGOUT_OPTIONS.map(o => <option key={o}>{o}</option>)}</select></div>
+    <div className="ax-setting-row"><div><b>Role users automatic logout</b><small>Sign other role accounts out after this time.</small></div><select value={session.roleAutoLogout} onChange={event => session.setRoleAutoLogout(event.target.value)}>{LOGOUT_OPTIONS.map(o => <option key={o}>{o}</option>)}</select></div>
+    <small className="ax-muted">These preferences are saved with the school workspace. Automatic expiry and remote force logout are not enforced yet.</small>
+  </section>
 }

@@ -3,7 +3,8 @@ import { Archive, Database, Download, HardDrive, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { billingLabel, formatBytes, formatDate, formatInr, readableError, type PlanCatalog, type StoragePackage, type StorageUsageRow, type SubscriptionRequest, type Tenant } from './api'
 import { useEntitlements } from '../subscription/entitlements'
-import type { PushNotice, SettingsSection } from './AdminSettings'
+import type { PushNotice } from './AdminSettings'
+import type { SettingsSection } from './sections'
 
 type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Promise<Tenant | null>; pushNotice: PushNotice }
 

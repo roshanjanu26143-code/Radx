@@ -2,58 +2,56 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNo
 import { AlertTriangle, CheckCircle2, Info, X, XCircle, ShieldCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { planState, readableError, type Tenant } from './api'
-import SchoolProfile from './SchoolProfile'
-import CommonSetup, { type SessionSettingsProps } from './CommonSetup'
+import SchoolInformation from './SchoolInformation'
+import PeopleIdFormat, { SessionSettings, type SessionSettingsProps } from './PeopleIdFormat'
 import UsersPasswords, { type PageOption, type PersonOption } from './UsersPasswords'
 import RolesPermissions from './RolesPermissions'
 import DataStorage from './DataStorage'
 import AuditLog from './AuditLog'
-import RadxSupport from './RadxSupport'
+import type { SettingsSection } from './sections'
+import { LockedFeature } from '../subscription/FeatureGate'
+import { isLocked, useEntitlements } from '../subscription/entitlements'
+import '../common/common.css'
 import './AdminSettings.css'
 
 const Billing = lazy(() => import('../subscription/Billing'))
-const AiSettings = lazy(() => import('../ai-assistant/AiSettings'))
+const TeacherAttendancePasswords = lazy(() => import('../../components/TeacherAttendancePasswords'))
 
-export const SETTINGS_SECTIONS = ['School Profile', 'Common Setup', 'Users & Passwords', 'Roles & Permissions', 'Data & Storage', 'Subscription & Billing', 'Audit Log', 'Notifications', 'QR Attendance Passwords', 'AI Assistant Settings', 'RADX Support'] as const
-export type SettingsSection = typeof SETTINGS_SECTIONS[number]
 
 export type NoticeTone = 'success' | 'warning' | 'error' | 'info'
 export type Notice = { id: string; tone: NoticeTone; title: string; body?: string; action?: { label: string; section: SettingsSection }; sticky?: boolean }
 export type PushNotice = (notice: Omit<Notice, 'id'>) => void
 
 const SECTION_INTRO: Record<string, { eyebrow: string; text: string }> = {
-  'School Profile': { eyebrow: 'SCHOOL IDENTITY', text: 'Official school details, logo and protected identifiers.' },
-  'Common Setup': { eyebrow: 'COMMON SETUP', text: 'People ID format, sign-in preferences and connectors (WhatsApp Business, SMS).' },
-  'Users & Passwords': { eyebrow: 'USER ACCESS', text: 'Teacher and staff logins, app access and secure password resets.' },
-  'Roles & Permissions': { eyebrow: 'ROLES & PERMISSIONS', text: 'Choose which app pages each role can open.' },
+  'School Information': { eyebrow: 'SCHOOL IDENTITY', text: 'Registered school details, logo, contact number and ID format.' },
+  'Users & Passwords': { eyebrow: 'USER ACCESS', text: 'Logins, roles, permissions, password resets and teacher QR attendance passwords.' },
+  'Connectors': { eyebrow: 'CONNECTORS', text: 'WhatsApp, SMS, bus GPS, Safety Camera and the AI Assistant.' },
   'Data & Storage': { eyebrow: 'DATA & STORAGE', text: 'Actual file storage used by this school and available upgrades.' },
   'Subscription & Billing': { eyebrow: 'SUBSCRIPTION', text: 'Your plan, usage, payments and invoices.' },
   'Audit Log': { eyebrow: 'SECURITY & COMPLIANCE', text: 'Append-only record of administrative activity.' },
-  'Notifications': { eyebrow: 'NOTIFICATIONS', text: 'Notification preferences for this school.' },
-  'QR Attendance Passwords': { eyebrow: 'ATTENDANCE SECURITY', text: 'Teacher QR attendance passwords.' },
-  'RADX Support': { eyebrow: 'RADX SUPPORT', text: 'Send requests to the RADX platform team and follow their replies.' },
-  'AI Assistant Settings': { eyebrow: 'AI ASSISTANT', text: 'Set up Acadamix AI for this school: access, capabilities, documents, usage and health.' },
 }
+const ACCESS_TABS = ['Accounts', 'Roles & permissions', 'QR attendance passwords', 'Sign-in time'] as const
 
 const ICONS = { success: CheckCircle2, warning: AlertTriangle, error: XCircle, info: Info }
 
-export default function AdminSettings({ schoolId, schoolName, section, userRole, onNavigate, onOpenConnector, onOpenAssistant, people, session, pageOptions, roleDefaults, children }: {
+export default function AdminSettings({ schoolId, schoolName, section, userRole, onNavigate, people, session, pageOptions, roleDefaults, notify, connectors }: {
   schoolId: string
   schoolName: string
   section: string
   userRole: string
   onNavigate: (section: SettingsSection) => void
-  onOpenConnector?: (navChild: string) => void
-  onOpenAssistant?: () => void
   people: PersonOption[]
   session: SessionSettingsProps
   pageOptions: PageOption[]
   roleDefaults: Record<string, string[]>
-  children?: ReactNode
+  notify: (message: string) => void
+  /** the Connectors page; it needs the workspace, so the app builds it */
+  connectors: (pushNotice: PushNotice) => ReactNode
 }) {
   const [tenant, setTenant] = useState<Tenant | null>(null)
   const [tenantError, setTenantError] = useState('')
   const [notices, setNotices] = useState<Notice[]>([])
+  const [accessTab, setAccessTab] = useState<typeof ACCESS_TABS[number]>('Accounts')
 
   const pushNotice = useCallback<PushNotice>(notice => {
     const id = crypto.randomUUID()
@@ -81,6 +79,7 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
   }, [schoolId, section])
   const effectiveDefaults = useMemo(() => ({ ...roleDefaults, ...roleTemplates }), [roleDefaults, roleTemplates])
 
+  const entitlements = useEntitlements(schoolId)
   // Standing account alerts, computed from real data only.
   const standing = useMemo<Notice[]>(() => {
     if (!tenant) return []
@@ -96,28 +95,31 @@ export default function AdminSettings({ schoolId, schoolName, section, userRole,
     return <section className="workspace-panel ax-settings-restricted"><ShieldCheck size={28} /><h2>Settings are restricted</h2><p>Only the school Admin can open Settings.</p></section>
   }
 
-  const intro = SECTION_INTRO[section] || SECTION_INTRO['School Profile']
+  const intro = SECTION_INTRO[section] || SECTION_INTRO['School Information']
   const allNotices = [...notices, ...standing.filter(item => !notices.some(n => n.title === item.title))]
   const shared = { schoolId, tenant, reloadTenant: loadTenant, pushNotice }
 
   let body: ReactNode
-  if (tenantError && section !== 'Notifications' && section !== 'QR Attendance Passwords') body = <div className="ax-empty-state ax-error-state"><XCircle size={20} /><div><b>Settings could not load</b><p>{tenantError}</p></div></div>
-  else if (section === 'School Profile') body = <SchoolProfile {...shared} />
-  else if (section === 'Common Setup') body = <CommonSetup {...shared} session={session} onOpenConnector={onOpenConnector} />
-  else if (section === 'Users & Passwords') body = <UsersPasswords {...shared} people={people} pageOptions={pageOptions} roleDefaults={effectiveDefaults} />
-  else if (section === 'Roles & Permissions') body = <RolesPermissions {...shared} pageOptions={pageOptions} roleDefaults={roleDefaults} />
+  if (section === 'Connectors') body = connectors(pushNotice)
+  else if (tenantError) body = <div className="ax-empty-state ax-error-state"><XCircle size={20} /><div><b>Settings could not load</b><p>{tenantError}</p></div></div>
+  else if (section === 'Users & Passwords') body = <>
+    <div className="pg-tabs" role="tablist">{ACCESS_TABS.map(t => <button key={t} type="button" role="tab" aria-selected={accessTab === t} onClick={() => setAccessTab(t)}>{t}</button>)}</div>
+    {accessTab === 'Accounts' ? <UsersPasswords {...shared} people={people} pageOptions={pageOptions} roleDefaults={effectiveDefaults} />
+      : accessTab === 'Roles & permissions' ? <RolesPermissions {...shared} pageOptions={pageOptions} roleDefaults={roleDefaults} />
+      : accessTab === 'Sign-in time' ? <SessionSettings session={session} />
+      : isLocked(entitlements, 'academic.qr_attendance') ? <LockedFeature feature="academic.qr_attendance" planName={entitlements?.plan_name || 'current'} isAdmin onPlans={() => onNavigate('Subscription & Billing')} />
+      : <Suspense fallback={<div className="ax-card ax-skeleton">Loading…</div>}><TeacherAttendancePasswords schoolId={schoolId} teachers={people.filter(p => p.type === 'Teacher').map(p => ({ id: p.id, name: p.name }))} notify={notify} /></Suspense>}
+  </>
   else if (section === 'Data & Storage') body = <DataStorage {...shared} onNavigate={onNavigate} />
   else if (section === 'Subscription & Billing') body = <Suspense fallback={<div className="ax-card ax-skeleton">Loading your subscription…</div>}><Billing schoolId={schoolId} pushNotice={pushNotice} /></Suspense>
   else if (section === 'Audit Log') body = <AuditLog {...shared} />
-  else if (section === 'RADX Support') body = <RadxSupport {...shared} />
-  else if (section === 'AI Assistant Settings') body = <Suspense fallback={<div className="ax-card ax-skeleton">Loading AI settings…</div>}><AiSettings schoolId={schoolId} schoolName={tenant?.school_name || schoolName} pushNotice={pushNotice} onOpenAssistant={() => onOpenAssistant?.()} /></Suspense>
-  else body = children
+  else body = <><SchoolInformation {...shared} /><PeopleIdFormat {...shared} /></>
 
   return <div className="ax-settings">
-    <header className="ax-settings-header">
+    {section !== 'Connectors' && <header className="ax-settings-header">
       <div><span className="section-eyebrow">{intro.eyebrow}</span><p>{intro.text}</p></div>
       <span className="ax-admin-chip"><ShieldCheck size={14} /> Admin only · {tenant?.school_name || schoolName}</span>
-    </header>
+    </header>}
     {allNotices.length > 0 && <div className="ax-notices" role="status" aria-live="polite">
       {allNotices.map(notice => {
         const Icon = ICONS[notice.tone]

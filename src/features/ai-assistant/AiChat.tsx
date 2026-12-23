@@ -187,7 +187,7 @@ export default function AiChat({ schoolId, schoolName, mode, onClose, onMinimize
     setUploadNote(`Uploading “${file.name}” to the school knowledge base…`)
     try {
       await uploadKnowledgeDocument(schoolId, file, file.name.replace(/\.[^.]+$/, ''), 'other')
-      setUploadNote(`“${file.name}” was added. It is being indexed and can be asked about in a minute. Manage documents in Settings → AI Assistant.`)
+      setUploadNote(`“${file.name}” was added. It is being indexed and can be asked about in a minute. Manage documents in Settings → Connectors → AI Assistant.`)
     } catch (e) {
       setUploadNote(null); setError({ err: friendlyError(e) })
     }
@@ -228,7 +228,7 @@ export default function AiChat({ schoolId, schoolName, mode, onClose, onMinimize
       <ShieldCheck size={26} /><b>AI Assistant not available</b>
       <p>{REASON_TEXT[status.access.reason || ''] || 'You do not have AI access for this school.'}</p>
       {status.access.is_admin && onOpenSettings && status.access.reason !== 'school_suspended' && status.access.reason !== 'service_disabled' && <button type="button" className="ai-btn ai-btn-primary" onClick={onOpenSettings}><Settings2 size={14} /> AI settings</button>}
-      {!status.access.is_admin && status.access.reason === 'school_not_activated' && <p className="ai-muted">Ask your school Admin to turn it on in Settings → AI Assistant.</p>}
+      {!status.access.is_admin && status.access.reason === 'school_not_activated' && <p className="ai-muted">Ask your school Admin to turn it on in Settings → Connectors → AI Assistant.</p>}
     </div></section>
   }
 

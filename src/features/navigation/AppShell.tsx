@@ -57,7 +57,8 @@ export default function AppShell({ groups, activeGroup, activePage, onNavigate, 
 
   const current = groups.find(group => group.label === activeGroup)
   const openGroup = expanded ?? activeGroup
-  const mainGroups = groups.filter(group => group.label !== 'Settings')
+  const mainGroups = groups.filter(group => group.label !== 'Settings' && group.label !== 'RADX Support')
+  const support = groups.find(group => group.label === 'RADX Support')
   const settings = groups.find(group => group.label === 'Settings')
   const phoneGroups = mainGroups.length <= PHONE_SLOTS ? mainGroups : mainGroups.filter(group => PHONE_GROUPS.includes(group.label))
   const initials = (schoolName || 'School').split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase()
@@ -99,7 +100,7 @@ export default function AppShell({ groups, activeGroup, activePage, onNavigate, 
     <aside className="nx-sidebar">
       <div className="nx-brand"><div className="brand-mark"><GraduationCap size={22}/></div><div className="nx-brand-text"><b>AI <span>Acadamix</span></b><small>Powered by RADX</small></div></div>
       <nav className="nx-menu" aria-label="Main" ref={menuRef}>{mainGroups.map(menuItem)}{settings && <><hr/>{menuItem(settings)}</>}</nav>
-      <div className="nx-foot"><button type="button" className="nx-item" title="Sign out" onClick={askSignOut}><LogOut size={20}/><span>Sign out</span></button></div>
+      <div className="nx-foot"><button type="button" className="nx-item" title="Sign out" onClick={askSignOut}><LogOut size={20}/><span>Sign out</span></button>{support && menuItem(support)}</div>
       <div className="nx-resize" role="separator" aria-label="Resize menu" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN} aria-valuemax={SIDEBAR_MAX} aria-valuenow={width} tabIndex={0} title="Drag to resize the menu"
         onPointerDown={startResize} onPointerMove={event => { if (resizing) setWidth(clampWidth(event.clientX)) }} onPointerUp={() => setResizing(false)} onPointerCancel={() => setResizing(false)} onKeyDown={resizeWithKeys}/>
     </aside>

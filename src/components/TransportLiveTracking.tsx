@@ -129,7 +129,7 @@ export default function TransportLiveTracking({ schoolId, peopleRecords, notify 
         <div className="transport-live-metric"><Activity size={16}/><span><small>SPEED</small><b>{selectedPosition?.speed_kph == null ? '—' : Math.round(Number(selectedPosition.speed_kph)) + ' km/h'}</b></span></div>
         {driverPhone ? <a className="transport-live-contact" href={'tel:' + driverPhone}><Phone size={14}/> Contact driver</a> : <span className="transport-live-no-contact"><Phone size={14}/> Driver phone unavailable</span>}
       </footer>
-      {!buses.length && <div className="transport-live-onboarding">Start by registering a bus under <b>Transport → Buses</b>, then add its GPS tracker under <b>Connectors → GPS - Bus</b>.</div>}
+      {!buses.length && <div className="transport-live-onboarding">Start by registering a bus under <b>Transport → Buses</b>, then add its GPS tracker under <b>Settings → Connectors → GPS - Bus</b>.</div>}
     </div>
   </section>
 }

@@ -13,6 +13,7 @@ export type Tenant = {
   city_town: string | null
   state: string | null
   school_started_year: number | null
+  contact_phone?: string | null
   plan_code: string | null
   plan_status: string
   plan_selected_at: string | null

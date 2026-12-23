@@ -3,6 +3,8 @@ import { FileText, ImagePlus, Lock, Printer, Download, Send, Trash2, Upload, X }
 import { supabase } from '../../lib/supabase'
 import { formatDate, logoPublicUrl, readableError, type RegistrationRequest, type Tenant } from './api'
 import type { PushNotice } from './AdminSettings'
+import { forgetSchoolIdentity } from '../documents/school'
+import AddressChange from './AddressChange'
 
 type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Promise<Tenant | null>; pushNotice: PushNotice }
 
@@ -43,6 +45,7 @@ table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}th,td{bor
 export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNotice }: Shared) {
   const [form, setForm] = useState({ school_name: '', address_line_1: '', address_line_2: '', pincode: '', city_town: '', state: '', school_started_year: '', registration_number: '' })
   const [saving, setSaving] = useState(false)
+  const [phone, setPhone] = useState(''), [phoneBusy, setPhoneBusy] = useState(false)
   const [requests, setRequests] = useState<RegistrationRequest[]>([])
   const [requestOpen, setRequestOpen] = useState(false)
   const [logoFile, setLogoFile] = useState<File | null>(null)
@@ -53,6 +56,7 @@ export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNoti
 
   useEffect(() => {
     if (!tenant) return
+    setPhone(tenant.contact_phone || '')
     setForm({
       school_name: tenant.school_name || '', address_line_1: tenant.address_line_1 || '', address_line_2: tenant.address_line_2 || '',
       pincode: tenant.pincode || '', city_town: tenant.city_town || '', state: tenant.state || '',
@@ -70,6 +74,16 @@ export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNoti
   if (!tenant) return <div className="ax-card ax-skeleton">Loading school profile…</div>
 
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm(current => ({ ...current, [key]: event.target.value }))
+  /** Name, address and starting year are fixed once the school has registered its address. */
+  const locked = !!tenant.address_line_1?.trim()
+  const savePhone = async (event: FormEvent) => {
+    event.preventDefault(); setPhoneBusy(true)
+    const { error } = await supabase.rpc('update_school_contact_phone', { p_school_id: schoolId, p_phone: phone })
+    setPhoneBusy(false)
+    if (error) { pushNotice({ tone: 'error', title: 'Contact number not saved', body: readableError(error) }); return }
+    forgetSchoolIdentity(schoolId); await reloadTenant()
+    pushNotice({ tone: 'success', title: 'Contact number saved', body: 'It is printed on every document of the school.' })
+  }
   const openRequest = requests.find(item => item.status === 'submitted' || item.status === 'under_review')
   const currentLogo = logoPublicUrl(tenant.school_logo_path)
 
@@ -84,9 +98,10 @@ export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNoti
       p_registration_number: !tenant.registration_number && form.registration_number.trim() ? form.registration_number.trim() : null,
     })
     setSaving(false)
-    if (error) { pushNotice({ tone: 'error', title: 'School profile not saved', body: readableError(error) }); return }
+    if (error) { pushNotice({ tone: 'error', title: 'School details not saved', body: readableError(error) }); return }
+    forgetSchoolIdentity(schoolId)
     await reloadTenant()
-    pushNotice({ tone: 'success', title: 'School profile updated successfully', action: { label: 'View details', section: 'Audit Log' } })
+    pushNotice({ tone: 'success', title: 'School details saved', action: { label: 'View details', section: 'Audit Log' } })
   }
 
   const chooseLogo = (file: File | undefined) => {
@@ -117,6 +132,7 @@ export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNoti
     if (error) { await supabase.storage.from('school-branding').remove([path]); setLogoBusy(false); pushNotice({ tone: 'error', title: 'Logo not saved', body: readableError(error) }); return }
     if (previous) await supabase.storage.from('school-branding').remove([previous])
     setLogoBusy(false); setLogoFile(null); setLogoPreview(null)
+    forgetSchoolIdentity(schoolId)
     await reloadTenant()
     pushNotice({ tone: 'success', title: 'Logo uploaded successfully' })
   }
@@ -129,6 +145,7 @@ export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNoti
     if (!error) await supabase.storage.from('school-branding').remove([previous])
     setLogoBusy(false)
     if (error) { pushNotice({ tone: 'error', title: 'Logo not removed', body: readableError(error) }); return }
+    forgetSchoolIdentity(schoolId)
     await reloadTenant()
     pushNotice({ tone: 'success', title: 'Logo removed' })
   }
@@ -148,8 +165,12 @@ export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNoti
         <div className="ax-readonly-row">
           <span>School Registration Number</span>
           <b className="ax-mono">{tenant.registration_number || 'Not recorded'}</b>
-          <small><Lock size={12} /> {tenant.registration_number ? 'Changes need a verified request' : 'Record it once below; later changes need a verified request'}</small>
+          <small><Lock size={12} /> {tenant.registration_number ? 'Changes need a verified request' : 'Record it once; later changes need a verified request'}</small>
         </div>
+        {locked && !tenant.registration_number && <form className="ax-row-actions" onSubmit={saveProfile}>
+          <input value={form.registration_number} onChange={set('registration_number')} required minLength={3} maxLength={40} aria-label="School Registration Number" placeholder="As printed on the certificate" />
+          <button className="secondary-action" disabled={saving}>{saving ? 'Saving…' : 'Record number'}</button>
+        </form>}
         {tenant.registration_number && <div className="ax-row-actions">
           <button type="button" className="secondary-action" disabled={!!openRequest} onClick={() => setRequestOpen(true)}><Send size={15} /> Raise Request</button>
           {openRequest && <span className="ax-muted">Request {openRequest.request_token} is {STATUS_LABEL[openRequest.status].toLowerCase()}.</span>}
@@ -174,20 +195,29 @@ export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNoti
       </section>
     </div>
 
-    <form className="ax-card" onSubmit={saveProfile}>
+    {locked && <section className="ax-card">
       <h3>School details</h3>
+      <div className="ax-readonly-row"><span>School Name</span><b>{tenant.school_name}</b><small><Lock size={12} /> Locked after registration</small></div>
+      <div className="ax-readonly-row"><span>School Starting Year</span><b>{tenant.school_started_year || 'Not recorded'}</b><small><Lock size={12} /> Locked after registration</small></div>
+      <div className="ax-readonly-row"><span>Admin email</span><b>{tenant.admin_email}</b><small>Printed on documents</small></div>
+      <form className="ax-form-grid" onSubmit={savePhone}><label>School contact number<input value={phone} onChange={event => setPhone(event.target.value)} inputMode="tel" maxLength={20} placeholder="Mobile or landline with STD code" /></label><div className="ax-row-actions" style={{ alignSelf: 'end' }}><button className="secondary-action" disabled={phoneBusy || phone.trim() === (tenant.contact_phone || '')}>{phoneBusy ? 'Saving…' : 'Save number'}</button></div></form>
+    </section>}
+    {locked && <AddressChange schoolId={schoolId} tenant={tenant} reloadTenant={reloadTenant} pushNotice={pushNotice} />}
+    {!locked && <form className="ax-card" onSubmit={saveProfile}>
+      <h3>School details</h3>
+      <p className="pg-note is-warn">Check these details carefully. After you save the address, the name and address are locked and can only be changed through RADX.</p>
       <div className="ax-form-grid">
         <label className="ax-span-2">School Name<input value={form.school_name} onChange={set('school_name')} required maxLength={160} /></label>
         {!tenant.registration_number && <label className="ax-span-2">School Registration Number (one-time entry)<input value={form.registration_number} onChange={set('registration_number')} maxLength={40} placeholder="As printed on the registration certificate" /></label>}
-        <label className="ax-span-2">Address line 1<input value={form.address_line_1} onChange={set('address_line_1')} maxLength={200} /></label>
+        <label className="ax-span-2">Address line 1<input value={form.address_line_1} onChange={set('address_line_1')} required maxLength={200} /></label>
         <label className="ax-span-2">Address line 2<input value={form.address_line_2} onChange={set('address_line_2')} maxLength={200} /></label>
         <label>City / Town<input value={form.city_town} onChange={set('city_town')} maxLength={80} /></label>
         <label>State<input value={form.state} onChange={set('state')} maxLength={80} /></label>
         <label>Pincode<input value={form.pincode} onChange={set('pincode')} inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" /></label>
         <label>School Starting Year<input type="number" value={form.school_started_year} onChange={set('school_started_year')} min={1800} max={new Date().getFullYear()} /></label>
       </div>
-      <div className="ax-form-footer"><button className="primary-action" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save school profile'}</button></div>
-    </form>
+      <div className="ax-form-footer"><button className="primary-action" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save school details'}</button></div>
+    </form>}
 
     <section className="ax-card">
       <h3>Registration number requests</h3>
