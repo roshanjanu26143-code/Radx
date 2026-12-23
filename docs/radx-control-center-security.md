@@ -40,7 +40,7 @@ Postgres cc_* RPCs (called with the admin's own JWT + gateway secret)
 | IDOR / cross-tenant | Platform admins operate across tenants by design. Membership means an active row in `platform_admins`, taken from the verified JWT, never from the request. A `school_id` in a request only selects the target **after** the permission check. Viewing school personal data needs a permission and a written reason, and is audited. Schools' own isolation stays with Acadamix RLS. | There is no `workspace_id` to trust: the Control Center has a single platform "workspace". |
 | RLS | Every `platform_*` table has RLS enabled with no browser grants. Access is only through RPCs that re-check the gateway secret. School tables keep their RLS, plus a restrictive policy that blocks suspended schools. | – |
 | Mass assignment | Unknown top-level fields, `params` keys and nested object keys (`p_params`, `changes`) are rejected with 400. Field types are checked. SQL maps fields to columns explicitly. | – |
-| SQL injection | All database access goes through parameterised RPC calls. The database explorer accepts only existing tables in the public schema, checked against the catalog before any dynamic query, and needs a written reason. | – |
+| SQL injection | All database access goes through parameterised RPC calls. Database rows cannot be opened from the Control Center. | – |
 | CORS | The Edge Function sends no CORS headers and refuses any caller without proxy proof, so browsers can't use it directly. `/api/rpc` is same-origin only, checked with `Origin`, `Sec-Fetch-Site` and a custom header. | – |
 | Security headers | CSP with `connect-src 'self'` and `frame-ancestors 'none'`, HSTS (2 years, preload), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP same-origin, and a Permissions-Policy. | – |
 | Audit log | `platform_audit_logs` is append-only (triggers block UPDATE and DELETE) and SHA-256 hash-chained (Logs › Verify chain). Each row records admin, email, action, target, school, before/after, reason, outcome, IP, user agent and time. Logged events: sign-in success and failure, MFA success and failure, lockouts, password changes and resets, every 403, role and permission changes, admin changes, data views with a reason, and CSV exports. Only admins with `audit.read` can read it. | Failed sign-ins for unknown emails go to `platform_login_attempts` and security events rather than the append-only log, so an attacker can't flood it permanently. |
@@ -68,8 +68,8 @@ Postgres cc_* RPCs (called with the admin's own JWT + gateway secret)
 
 * Password-reset emails use Supabase's link format, so the one-time recovery tokens appear once in the URL fragment. The page
   immediately hands them to the server and wipes them from the address bar. Without the authenticator code they can't change the password.
-* CSV export logging is started by the browser. The data behind sensitive exports (school people, database preview, AI
-  conversations) is already audited on the server when it is read.
+* CSV export logging is started by the browser. School people, database rows and AI
+  conversations cannot be read here at all, so they cannot be exported.
 * Any Supabase project member with dashboard access can still read the data. Limit project membership and use SSO/MFA on
   Supabase and Vercel accounts.
 

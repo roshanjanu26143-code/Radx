@@ -21,6 +21,7 @@ const hashOtp = async (schoolId: string, phone: string, otp: string) => {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
 };
+const smsReady = () => ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_SMS_FROM"].every(name => Deno.env.get(name));
 const sendOtp = async (phone: string, otp: string) => {
   const sid = Deno.env.get("TWILIO_ACCOUNT_SID");
   const token = Deno.env.get("TWILIO_AUTH_TOKEN");
@@ -77,6 +78,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (input.action === "request_otp") {
+      if (!smsReady()) return json({ error: "SMS provider is not configured. Ask the school administrator to finish messaging setup." }, 503);
       const { count } = await db.from("school_parent_push_otps").select("id", { count: "exact", head: true })
         .eq("school_id", schoolId).eq("recipient_phone", phone)
         .gte("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
@@ -94,18 +96,21 @@ Deno.serve(async (req: Request) => {
         return ["father_phone", "mother_phone", "guardian_phone", "primary_contact"]
           .some(field => normalizePhone(String(d[field] || "")) === phone);
       });
-      if (!matched) return json({ error: "This mobile number is not registered in the selected school’s student records." }, 404);
+      // The answer is the same whether or not the number is on file, so nobody can use this to find out who has a child at the school.
+      const sent = json({ success: true, message: "If this number is registered with the school, a verification code is on its way." });
+      if (!matched) return sent;
 
       const random = new Uint32Array(1); crypto.getRandomValues(random);
       const otp = String(random[0] % 1000000).padStart(6, "0");
-      await sendOtp(phone, otp);
       await db.from("school_parent_push_otps").delete().eq("school_id", schoolId).eq("recipient_phone", phone);
       const { error } = await db.from("school_parent_push_otps").insert({
         school_id: schoolId, recipient_phone: phone, request_ip: requestIp, otp_hash: await hashOtp(schoolId, phone, otp),
         expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
       });
       if (error) throw error;
-      return json({ success: true, message: "Verification code sent." });
+      // Sent after the reply, so neither the wait nor an SMS error gives the answer away.
+      EdgeRuntime.waitUntil(sendOtp(phone, otp).catch((e) => console.error("parent OTP SMS failed:", (e as Error).message)));
+      return sent;
     }
 
     if (input.action === "verify_and_subscribe") {

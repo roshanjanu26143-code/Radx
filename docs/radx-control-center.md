@@ -24,7 +24,7 @@ Browser (no tokens, no Supabase client; session in HttpOnly cookies)
 * MFA (TOTP authenticator) is mandatory. Password change is forced at first sign-in. Login lockout after repeated failures, idle timeout, maximum session length, sign-out everywhere, optional IP allowlist.
 * The service-role key is used only inside Edge Functions. The browser bundle contains no Supabase URL, key or token.
 * Every write records a reason in the hash-chained, append-only `platform_audit_logs` (update/delete blocked by triggers). "Verify audit integrity" re-computes the chain.
-* Reading school personal data (people lists, database explorer rows, AI conversations) needs its own permission and a reason, is masked/redacted where possible, and is audited.
+* School records are private to the school. Company users see the school's name and contact details, plan and billing, and the number and size of images, files and data. People lists and accounts, AI conversations, database rows, file names, kinds of documents, school table names and school activity rows are not available to any role, enforced in the database, Super Owner included (`20261228090000_school_data_privacy.sql`).
 
 ### Roles
 
