@@ -29,7 +29,7 @@ export default function ParentNotifications() {
     const {data,error:invokeError} = await supabase.functions.invoke('parent-push-registration',{body:{action:'request_otp',school_id:schoolId,phone}})
     setBusy(false)
     if(invokeError || data?.error){setError(data?.error || invokeError?.message || 'Could not send verification code.');return}
-    setStep('otp');setMessage('A verification code was sent to the registered parent mobile number.')
+    setStep('otp');setMessage('If this number is registered with the school, a verification code is on its way.')
   }
   const verify = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(''); setMessage('')
