@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import './exams.css'
 
 export type Point = { label: string; value: number; detail?: string }
 const pct = (v: number) => Math.round(v * 10) / 10 + '%'

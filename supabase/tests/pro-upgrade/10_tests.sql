@@ -115,11 +115,13 @@ select tt.ok('receipt number and totals are made by the server', :'r1'::jsonb->>
 select tt.ok('both signatures are kept', (select count(*) from public.school_fee_signatures) = 2);
 select tt.ok('pressing save twice makes one receipt', (public.collect_school_fee(:'s1', pg_temp.pay('20000000-0000-0000-0000-000000000002','{}'))->>'repeated')::boolean and (select count(*) from public.school_fee_receipts) = 1);
 select tt.no('the discount lowers what can be paid', format('select public.collect_school_fee(%L,%L)', :'s1', pg_temp.pay('20000000-0000-0000-0000-000000000003','{"lines":[{"fee_structure_id":"10000000-0000-0000-0000-000000000001","amount":5001}]}')), 'Only Rs.5000.00');
+select tt.ok('the fee counter gets names and parent contacts only', (select jsonb_array_length(x->'students') > 0 and jsonb_array_length(x->'staff') > 0 and not x::text ~ 'salary|address|password' from public.get_fee_people(:'s1') x));
 select tt.no('receipts cannot be edited', $$update public.school_fee_receipts set paid_total = 1$$, 'permission denied');
 select id as disc from public.school_fee_discounts \gset
 select tt.no('a cashier cannot cancel a discount', format('select public.revoke_fee_discount(%L,%L,%L)', :'s1', :'disc', 'mistake'), 'Only the school Admin');
 select tt.me('b2') is not null as t \gset ig_
 select tt.ok('a user without Finance sees no receipts or signatures', not exists(select 1 from public.school_fee_receipts) and not exists(select 1 from public.school_fee_signatures));
+select tt.no('nor the people of the fee counter', format('select public.get_fee_people(%L)', :'s1'), 'cannot open');
 select tt.no('and cannot collect', format('select public.collect_school_fee(%L,%L)', :'s1', '{}'), 'cannot collect');
 select tt.me('a2') is not null as t \gset ig_
 select tt.ok('another school sees no receipts', not exists(select 1 from public.school_fee_receipts) and not exists(select 1 from public.school_fee_discounts));

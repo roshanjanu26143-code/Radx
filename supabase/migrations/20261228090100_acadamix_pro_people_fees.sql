@@ -90,9 +90,10 @@ begin
  end loop;
  for r in select * from public.school_people where school_id = p_school_id and record_type = 'Student' and person_id = any(p_student_ids) for update loop
   d := r.details || v_clean;
-  if coalesce(d->>'father_phone','') = '' and coalesce(d->>'mother_phone','') = '' and coalesce(d->>'guardian_phone','') = '' then
+  -- Records imported earlier keep the numbers under *_mobile.
+  if coalesce(d->>'father_phone', d->>'father_mobile','') = '' and coalesce(d->>'mother_phone', d->>'mother_mobile','') = '' and coalesce(d->>'guardian_phone', d->>'guardian_mobile','') = '' then
    raise exception '% must keep at least one parent mobile number', r.full_name; end if;
-  if coalesce(d->>'primary_contact','') <> '' and coalesce(d->>(lower(d->>'primary_contact')||'_phone'),'') = '' then
+  if coalesce(d->>'primary_contact','') <> '' and coalesce(d->>(lower(d->>'primary_contact')||'_phone'), d->>(lower(d->>'primary_contact')||'_mobile'),'') = '' then
    raise exception 'The primary contact of % has no mobile number', r.full_name; end if;
   update public.school_people set details = d, updated_at = now() where id = r.id;
   n := n + 1;
@@ -238,7 +239,7 @@ begin
   if f.id is null then raise exception 'This fee is no longer available'; end if;
   if f.id = any(v_seen) then raise exception '% is listed twice', f.fee_name; end if;
   v_seen := array_append(v_seen, f.id);
-  if f.standard_name <> private.student_standard(st.details) then raise exception '% is not a fee of this student''s standard', f.fee_name; end if;
+  if f.standard_name not in ('All Standards', private.student_standard(st.details)) then raise exception '% is not a fee of this student''s standard', f.fee_name; end if;
   if v_year is not null and v_year <> f.academic_year then raise exception 'Collect fees of one academic year at a time'; end if;
   v_year := f.academic_year;
   if v_amount < 0 or v_disc < 0 or v_amount + v_disc = 0 or v_amount = 'NaN' or v_disc = 'NaN' then raise exception 'Enter an amount for %', f.fee_name; end if;
@@ -262,7 +263,7 @@ begin
  select coalesce(sum(greatest(x.amount
    - coalesce((select sum(d.discount_amount) from public.school_fee_discounts d where d.school_id = p_school_id and d.fee_structure_id = x.id and d.student_person_id = st.person_id and d.status = 'approved'),0)
    - coalesce((select sum(y.paid_amount) from public.school_fee_payments y where y.school_id = p_school_id and y.fee_structure_id = x.id and y.student_person_id = st.person_id),0),0)),0) - v_dtot - v_ptot
-  into v_bal from public.school_fee_structures x where x.school_id = p_school_id and x.is_active and x.academic_year = v_year and x.standard_name = private.student_standard(st.details);
+  into v_bal from public.school_fee_structures x where x.school_id = p_school_id and x.is_active and x.academic_year = v_year and x.standard_name in ('All Standards', private.student_standard(st.details));
 
  loop
   insert into private.school_fee_counters(school_id, academic_year, last_number) values (p_school_id, v_year, 1)
@@ -309,6 +310,20 @@ begin
  return to_jsonb(r);
 end; $$;
 
+/** What a fee counter needs to find a family and the recommending staff member: names, class and parent contacts, nothing else of the record. */
+create or replace function public.get_fee_people(p_school_id text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+ if not private.has_page(p_school_id, array['Finance','Fees','Pending Fees']) then raise exception 'You cannot open the fee records of this school' using errcode = '42501'; end if;
+ return jsonb_build_object(
+  'students', coalesce((select jsonb_agg(jsonb_build_object('id', p.person_id, 'name', p.full_name, 'details', (
+     select coalesce(jsonb_object_agg(k, v), '{}'::jsonb) from jsonb_each_text(p.details) e(k, v)
+      where k in ('admission_number','roll_number','joining_standard','standard','section','academic_group','father_name','father_phone','father_mobile','mother_name','mother_phone','mother_mobile','guardian_name','guardian_phone','guardian_mobile','guardian_relationship','primary_contact'))) order by p.full_name, p.person_id)
+    from public.school_people p where p.school_id = p_school_id and p.record_type = 'Student'), '[]'::jsonb),
+  'staff', coalesce((select jsonb_agg(jsonb_build_object('id', p.person_id, 'name', p.full_name, 'type', p.record_type) order by p.full_name, p.person_id)
+    from public.school_people p where p.school_id = p_school_id and p.record_type in ('Teacher','Staff')), '[]'::jsonb));
+end; $$;
+
 create or replace function public.revoke_fee_discount(p_school_id text, p_discount_id uuid, p_reason text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare d public.school_fee_discounts;
@@ -334,7 +349,7 @@ select private.swap_in_function('public.sms_run_scheduled_automations()',
        + coalesce((select sum(fd.discount_amount) from public.school_fee_discounts fd where fd.school_id = a.school_id and fd.fee_structure_id = f.id and fd.student_person_id = sp.person_id and fd.status = ''approved''),0) < f.amount loop');
 
 do $$ declare f text; begin
- foreach f in array array['set_person_photo(text,text,text)','update_school_parent(text,text[],jsonb)','collect_school_fee(text,jsonb)','revoke_fee_discount(text,uuid,text)'] loop
+ foreach f in array array['set_person_photo(text,text,text)','update_school_parent(text,text[],jsonb)','collect_school_fee(text,jsonb)','get_fee_people(text)','revoke_fee_discount(text,uuid,text)'] loop
   execute 'revoke all on function public.'||f||' from public, anon'; execute 'grant execute on function public.'||f||' to authenticated';
  end loop;
 end $$;

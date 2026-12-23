@@ -1,4 +1,7 @@
 export type Person = { id: string; type: string; name: string; details: Record<string, string>; photo?: string | null }
+const OLD_NAMES: [string, string][] = [['father_phone', 'father_mobile'], ['mother_phone', 'mother_mobile'], ['guardian_phone', 'guardian_mobile'], ['phone', 'mobile'], ['town_city', 'town'], ['dob', 'date_of_birth'], ['work_role', 'role_of_work'], ['joining_standard', 'standard']]
+/** Records imported earlier use other field names. They are read under today's names; what is saved stays as it is. */
+export const readDetails = (details: Record<string, string> | null): Record<string, string> => { const d = { ...(details || {}) }; for (const [now, old] of OLD_NAMES) if (d[now] === undefined && d[old]) d[now] = d[old]; return d }
 export const phoneDigits = (value?: string | null) => { const d = (value || '').replace(/\D/g, ''); return d.length > 10 ? d.slice(-10) : d }
 export const addressOf = (d: Record<string, string>) => [d.address || [d.address_line_1, d.address_line_2].filter(Boolean).join(', '), d.town_city, d.sub_town].filter(Boolean).join(', ')
 export const classOf = (d: Record<string, string>) => [d.joining_standard, d.academic_group, d.section].filter(Boolean).join(' ')

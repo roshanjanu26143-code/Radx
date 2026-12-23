@@ -26,14 +26,14 @@ import { SETTINGS_SECTIONS } from './features/admin-settings/sections'
 import type { PushNotice } from './features/admin-settings/AdminSettings'
 import { CONNECTORS, type ConnectorKey } from './features/connectors/registry'
 import { PhotoPicker, savePhoto } from './features/peoples/photos'
-import type { Person } from './features/peoples/types'
+import { readDetails, type Person } from './features/peoples/types'
 
 const QrAttendance = lazy(() => import('./features/academic/QrAttendance'))
 const TeacherAttendancePortal = lazy(() => import('./features/teacher-attendance/TeacherAttendancePortal'))
 const TeacherAllotment = lazy(() => import('./features/academic/TeacherAllotment'))
 const SchoolDesign = lazy(() => import('./features/school-design/SchoolDesign'))
 const AttendanceReports = lazy(() => import('./features/academic/AttendanceReports'))
-const FeesFinance = lazy(() => import('./components/FeesFinance'))
+const Fees = lazy(() => import('./features/fees/Fees'))
 const ExamSchedule = lazy(() => import('./features/exams/ExamSchedule'))
 const MarkEntry = lazy(() => import('./features/exams/MarkEntry'))
 const Performance = lazy(() => import('./features/exams/Performance'))
@@ -81,7 +81,7 @@ async function loadPeople(schoolId:string):Promise<Person[]>{
  for(let from=0;;from+=1000){
   const {data,error}=await supabase.from('school_people').select('person_id,record_type,full_name,details,photo_path').eq('school_id',schoolId).order('created_at',{ascending:false}).order('person_id').range(from,from+999)
   if(error)throw error
-  people.push(...(data||[]).map(row=>({id:row.person_id,type:row.record_type,name:row.full_name,details:(row.details||{}) as Record<string,string>,photo:row.photo_path as string|null})))
+  people.push(...(data||[]).map(row=>({id:row.person_id,type:row.record_type,name:row.full_name,details:readDetails(row.details as Record<string,string>|null),photo:row.photo_path as string|null})))
   if((data||[]).length<1000)return people
  }
 }
@@ -104,7 +104,7 @@ const pagePermission=(group:string,page:string)=>group==='Transport'&&page==='St
 const rolePageOptions = schoolNavigation.filter(group=>![...ADMIN_ONLY_GROUPS,'Campus Safety','RADX Support'].includes(group.label)).flatMap(group=>group.children
  .map(child=>({parent:group.label,child:pagePermission(group.label,child),label:pageLabel(group.label,child)})))
 /** These pages draw their own title with the filter button beside it. */
-const hasOwnHeading=(group:string,page:string)=>['Campus Safety','Peoples','RADX Support'].includes(group)||['Connectors','Standards','Timetable','Teacher Allotment','Attendance','Attendance Reports','Announcements','Exam Schedule','Marks Entry','Student Performance','Seat Allotment'].includes(page)
+const hasOwnHeading=(group:string,page:string)=>['Campus Safety','Peoples','RADX Support','Finance'].includes(group)||['Connectors','Standards','Timetable','Teacher Allotment','Attendance','Attendance Reports','Announcements','Exam Schedule','Marks Entry','Student Performance','Seat Allotment'].includes(page)
 const readNavigationFromUrl=()=>{const params=new URLSearchParams(window.location.search);const tab=params.get('tab')||'Overview',page=params.get('page')||'',moved=MOVED_PAGES[tab+'/'+page];const group=schoolNavigation.find(item=>item.label===(moved?.[0]||tab))||schoolNavigation[0];const child=moved?.[1]||page;const connector=moved?.[2]||params.get('connector');const requestedView=params.get('view')||'Academic';const views=['Academic','Finance','Transportation','Attendance report'];return {parent:group.label,child:group.children.includes(child)?child:group.children[0],view:views.includes(requestedView)?requestedView:'Academic',connector:CONNECTORS.some(c=>c.key===connector)?connector as ConnectorKey:null}}
 export function Dashboard({onSignOut,schoolName,schoolId,userRole,allowedPages,teacherPersonId}:{onSignOut:()=>void;schoolName:string;schoolId:string;userRole:string;allowedPages:string[];teacherPersonId:string|null}) {
  const [activeParent,setActiveParent]=useState(()=>readNavigationFromUrl().parent),[activeChild,setActiveChild]=useState(()=>readNavigationFromUrl().child)
@@ -375,7 +375,7 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   if(activeParent==='Admission'&&activeChild==='Create Driver & Cleaner')return <section className="workspace-panel admission-workspace"><div className="workspace-heading"><div><span className="section-eyebrow">TRANSPORT PEOPLE REGISTRATION</span><h2>Create Driver & Cleaner</h2><p>Register a driver or cleaner with their contact details.</p></div></div><form className="people-form" onSubmit={event=>addPerson(event,'Driver & Cleaner')}>{photoField}<div className="people-form-grid"><label>Person ID<input value={nextPersonId('Driver & Cleaner',driverCleanerRole)} readOnly/></label><label>Name<input name="name" placeholder="Full name" required/></label><label>Phone number<IndianPhoneInput name="phone" required/></label><label>Role of work<select name="work_role" value={driverCleanerRole} onChange={e=>setDriverCleanerRole(e.target.value)} required><option value="Driver">Driver</option><option value="Cleaner">Cleaner</option></select></label><label>Address<input name="address" placeholder="Door no., street and area" required/></label><label>Town / City<input name="town_city" placeholder="Town or city" required/></label><label>Salary per month<input name="salary_per_month" type="number" min="0" step="0.01" placeholder="Monthly salary" required/></label></div><p className="people-form-note">After saving, upload the license and other proofs in Admission → Documentation.</p><button className="primary-action" type="submit">+ Create driver / cleaner</button></form></section>
   if(activeParent==='Admission'&&activeChild==='Documentation')return <AdmissionDocuments schoolId={schoolId} notify={notify}/>
   if(activeParent==='Admission')return <ModulePlaceholder title={activeChild} subtitle="School admission and people registration." icon={<Users/>} details={['Select a creation tab to register a person']}/>
-  if(activeParent==='Finance')return <FeesFinance schoolId={schoolId} schoolName={schoolName} page={activeChild} userRole={userRole} notify={notify}/>
+  if(activeParent==='Finance')return <Fees key={activeChild} schoolId={schoolId} academicYear={academicYear} page={activeChild} canRevoke={userRole==='Admin'} notify={notify} openCollect={visibleNavigation.some(g=>g.label==='Finance'&&g.children.includes('Fees'))?()=>navigateTo('Finance','Fees'):undefined}/>
   if(activeParent==='Academic'&&activeChild==='Announcements')return <Announcements schoolId={schoolId} academicYear={academicYear} standards={standards} notify={notify}/>
   if(activeParent==='Peoples'&&activeChild==='Parent Book')return <ParentBook schoolId={schoolId} academicYear={academicYear} records={peopleRecords} notify={notify} onOpenStudent={userRole==='Admin'||allowedPages.includes('Students')?id=>{navigateTo('Peoples','Students');setOpenPersonId(id)}:undefined} onChanged={(ids,changes)=>setPeopleRecords(items=>items.map(item=>ids.includes(item.id)?{...item,details:{...item.details,...changes}}:item))}/>
   if(activeParent==='Peoples'){const kind=activeChild as 'Students'|'Teachers'|'Staff'|'Driver & Cleaner';return <PeopleDirectory key={kind} schoolId={schoolId} academicYear={academicYear} kind={kind} openId={openPersonId} onOpen={setOpenPersonId} notify={notify} canEditPhoto={userRole==='Admin'||allowedPages.includes(kind)}
