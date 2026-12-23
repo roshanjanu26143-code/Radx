@@ -8,6 +8,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
+import { serviceClient } from "../_shared/ai/context.ts";
+import { loadKnownPeople, PLACEHOLDER_RULES, PrivacyShield } from "../_shared/ai/privacy.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -117,11 +119,22 @@ Deno.serve(async (req: Request) => {
   const allowed = !!tenant || (!!role && role.role !== "Teacher" && Array.isArray(role.allowed_pages) && role.allowed_pages.includes("Timetable"));
   if (!allowed) return json({ error: "You do not have timetable management access for this school." }, 403);
 
+  // Teacher names and IDs stay here: the model plans with placeholders and the answer is put back below.
+  let shield: PrivacyShield;
+  try {
+    const db = serviceClient();
+    const { data: school } = await db.from("school_tenants").select("school_name").eq("school_id", schoolId).maybeSingle();
+    shield = new PrivacyShield(await loadKnownPeople(db, schoolId), { id: schoolId, name: school?.school_name || "" }, SYSTEM);
+  } catch {
+    return json({ error: "Data protection could not be switched on, so nothing was sent to the AI model. Try again." }, 503);
+  }
+  const safeBrief = shield.hideText(briefText);
+
   const client = new Anthropic({ apiKey });
   const model = Deno.env.get("TIMETABLE_AI_MODEL") || "claude-opus-5-5";
   const prompt = action === "propose"
-    ? `Propose a weekly timetable for every section in this brief. Return one cell per lesson with the day, period and subject_id only.\n\n<brief>\n${briefText}\n</brief>`
-    : `Explain this validated timetable result to a school administrator in plain language: the key scheduling decisions, and for each conflict or unplaced lesson, the cause and a concrete fix using data they can change in the app (subject quotas, teacher allotments, workload limits, rooms, period grid). Keep it short.\n\n<result>\n${briefText}\n</result>`;
+    ? `Propose a weekly timetable for every section in this brief. Return one cell per lesson with the day, period and subject_id only.\n\n<brief>\n${safeBrief}\n</brief>`
+    : `Explain this validated timetable result to a school administrator in plain language: the key scheduling decisions, and for each conflict or unplaced lesson, the cause and a concrete fix using data they can change in the app (subject quotas, teacher allotments, workload limits, rooms, period grid). Keep it short.\n\n<result>\n${safeBrief}\n</result>`;
 
   try {
     const stream = client.beta.messages.stream({
@@ -129,7 +142,7 @@ Deno.serve(async (req: Request) => {
       max_tokens: action === "propose" ? 64000 : 8000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      system: SYSTEM,
+      system: `${SYSTEM}\n\n${PLACEHOLDER_RULES}`,
       output_config: { effort: action === "propose" ? "medium" : "low", format: { type: "json_schema", schema: action === "propose" ? proposalSchema : explainSchema } },
       messages: [{ role: "user", content: prompt }],
     } as never);
@@ -137,7 +150,7 @@ Deno.serve(async (req: Request) => {
     if (message.stop_reason === "refusal") return json({ error: "The AI assistant declined this request." }, 422);
     if (message.stop_reason === "max_tokens") return json({ error: "The AI response was cut off. Select fewer sections and try again." }, 422);
     const text = message.content.map((block: { type: string; text?: string }) => (block.type === "text" ? block.text || "" : "")).join("");
-    const parsed = JSON.parse(text);
+    const parsed = shield.restoreValue(JSON.parse(text));
     return json({ success: true, model: message.model, result: parsed });
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) return json({ error: "The AI assistant is busy. Try again in a minute." }, 429);

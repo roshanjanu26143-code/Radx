@@ -21,6 +21,8 @@ export type ChatModel = {
   provider: "anthropic" | "google";
   model_id: string;
   display_name: string;
+  /** "no_training": RADX has confirmed the provider's terms do not allow training on or reviewing our data. */
+  data_terms?: "may_train" | "no_training";
   input_cost_per_mtok: number;
   output_cost_per_mtok: number;
 };
@@ -211,7 +213,7 @@ export function providerFor(name: string): LlmProvider {
  */
 export async function chatModels(db: SupabaseClient, opts: { includeUnconfigured?: boolean } = {}): Promise<ChatModel[]> {
   const { data, error } = await db.from("ai_platform_models")
-    .select("provider,model_id,display_name,input_cost_per_mtok,output_cost_per_mtok")
+    .select("provider,model_id,display_name,data_terms,input_cost_per_mtok,output_cost_per_mtok")
     .eq("purpose", "chat").eq("is_enabled", true).order("priority", { ascending: true });
   if (error) throw new AiError("service_unavailable", "Could not load the AI model configuration.", 503, true);
   const models = (data || []).map((m) => ({ ...m, input_cost_per_mtok: Number(m.input_cost_per_mtok), output_cost_per_mtok: Number(m.output_cost_per_mtok) })) as ChatModel[];

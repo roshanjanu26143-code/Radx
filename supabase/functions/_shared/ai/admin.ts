@@ -261,6 +261,9 @@ export async function readScannedPdf(caller: Caller, bytes: Uint8Array): Promise
   try { models = await chatModels(caller.serviceDb); } catch (error) {
     throw error instanceof AiError && error.code === "provider_not_configured" ? notConfigured() : error;
   }
+  // A scan is a picture, so personal details inside it cannot be hidden first.
+  models = models.filter((m) => m.data_terms === "no_training");
+  if (!models.length) throw new AiError("document_invalid", "This is a scanned PDF. To protect your school's data it was not sent to the AI model. Upload a PDF, Word or text file that has selectable text.");
   const started = Date.now();
   const data = toBase64(bytes);
   let lastError: unknown;
