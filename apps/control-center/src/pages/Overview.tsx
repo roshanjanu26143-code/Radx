@@ -11,7 +11,7 @@ export default function Overview() {
   const { data: d, error, loading, reload } = useApi<any>('overview', { p_from: range.from, p_to: range.to })
   return (
     <>
-      <PageHeader title="Overview" description="Live state of the Acadamix platform, computed from recorded data."
+      <PageHeader title="Acadamix Overview" description="Live state of Acadamix, the RADX school product, computed from recorded data."
         actions={<><DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} /><button className="icon-btn" onClick={reload} aria-label="Refresh"><RefreshCw size={16} /></button></>} />
       <ErrorState error={error} retry={reload} />
       {loading && !d ? <Loading /> : d && <>
@@ -29,7 +29,7 @@ export default function Overview() {
           <Kpi label="AI requests" value={fmtNum(d.ai.requests)} hint={`${d.ai.failed} failed · ${fmtNum(d.ai.tokens)} tokens`} tone={d.ai.failed ? 'warn' : undefined} />
           <Kpi label="Control Center API" value={fmtNum(d.api.requests)} hint={`${d.api.errors} errors`} />
           <Kpi label="Emails" value={fmtNum(d.email.sent)} hint={`${d.email.failed} failed · ${d.email.pending} pending`} />
-          <Kpi label="Open requests" value={<Link to="/requests">{fmtNum(d.requests_open)}</Link>} />
+          <Kpi label="Open requests" value={<Link to="/p/acadamix/requests">{fmtNum(d.requests_open)}</Link>} />
           <Kpi label="Open security events" value={<Link to="/security">{fmtNum(d.security_open)}</Link>} tone={d.security_open ? 'bad' : 'good'} />
         </div>
         <div className="grid-2">
@@ -42,7 +42,7 @@ export default function Overview() {
           </Card>
         </div>
         <Card title="Recent platform activity">
-          {d.recent_events.length ? <ul className="list">{d.recent_events.map((e: any) => <li key={e.id}><span><Badge value="normal" label={title(e.type)} /> {e.payload?.school_name ?? e.payload?.title ?? ''} {e.school_id && <Link to={`/schools/${e.school_id}`} className="muted small">{e.school_id}</Link>}</span><small className="muted">{fmtDate(e.at, true)}</small></li>)}</ul>
+          {d.recent_events.length ? <ul className="list">{d.recent_events.map((e: any) => <li key={e.id}><span><Badge value="normal" label={title(e.type)} /> {e.payload?.school_name ?? e.payload?.title ?? ''} {e.school_id && <Link to={`/p/acadamix/schools/${e.school_id}`} className="muted small">{e.school_id}</Link>}</span><small className="muted">{fmtDate(e.at, true)}</small></li>)}</ul>
             : <Note>No events recorded yet.</Note>}
         </Card>
       </>}

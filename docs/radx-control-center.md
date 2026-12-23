@@ -87,3 +87,14 @@ npx vercel dev                             # serves the UI and /api/rpc together
 
 The platform-admin Edge Function only answers the production deployment of the `radx-control` Vercel project (OIDC) or a
 proxy holding `RADX_BFF_SECRET`, so a local proxy needs that secret to reach it. UI work without a backend: mock `/api/rpc`.
+
+## Products (RADX is the parent company)
+
+RADX Control Center covers every RADX product, not only Acadamix.
+
+- **One product list**: `public.release_products` is the registry. Releases, downloads, the update check and the public website use it too. Migration `20261226110000_radx_products.sql` adds `status` (live, in development, planned, retired), `app_url`, `customer_label`, `accent_color` and `launched_at`.
+- **Who can change it**: only admins holding `products.manage` (the Super Owner by default) can add or edit a product, through `cc_product_action`, with a reason that is written to the audit log. A new product starts hidden from the public website. Products are never deleted, only retired, because releases point at them. Acadamix cannot be retired while it has schools.
+- **Menu**: the *RADX* group holds company-wide screens (Company Overview, Products, Website & Application Releases, Emails, Operations, Infrastructure). The *Product* switcher shows the chosen product's own screens at `/p/<slug>/…`. Acadamix screens are at `/p/acadamix/…`. Old addresses such as `/schools/X` redirect there, so links in older notifications still work.
+- **Adding screens for a new product**: once its app exists, list its screens in `PRODUCT_CONSOLES` (`apps/control-center/src/lib/products.tsx`) and add the routes in `App.tsx`. Until then the product has a home page that says it has no console yet, rather than showing invented numbers.
+- **Still Acadamix-only**: subscription plans, billing, schools, Campus Safety and AI. Release analytics and tester codes still add up all products.
+- **Tests**: `supabase/tests/products/run.sh` (24 checks).

@@ -89,7 +89,7 @@ export function StoragePage() {
         </div>
         <Card title="Usage by school">
           <DataTable rows={d.schools} searchKeys={['school_name', 'school_id']} exportName="storage-by-school" columns={[
-            { key: 'school_name', label: 'School', render: (r) => <Link to={`/schools/${r.school_id}`}>{r.school_name}</Link> }, { key: 'plan_code', label: 'Plan' },
+            { key: 'school_name', label: 'School', render: (r) => <Link to={`/p/acadamix/schools/${r.school_id}`}>{r.school_name}</Link> }, { key: 'plan_code', label: 'Plan' },
             { key: 'bytes', label: 'Used', align: 'right', render: (r) => fmtBytes(r.bytes) }, { key: 'files', label: 'Files', align: 'right', render: (r) => fmtNum(r.files) },
             { key: 'limit_bytes', label: 'Limit', render: (r) => r.limit_bytes ? `${fmtBytes(r.limit_bytes)} (${r.limit_source})` : <span className="muted">Not configured</span> },
             { key: 'meter', label: 'Used %', render: (r) => <Meter value={r.bytes} max={r.limit_bytes} /> },
@@ -184,7 +184,7 @@ export function AiPage() {
             { key: 'x', label: '', render: (r) => can('ai.manage') && <button className="btn btn-sm" onClick={() => { setForm({ ...r }); setDlg({ kind: 'model', target: r }) }}>Edit</button> }]} />
             <Note>A model is used only when its provider key is set as an Edge Function secret (GEMINI_API_KEY, ANTHROPIC_API_KEY). Keys are never shown here.</Note></Card>
         </div>}
-        {tab === 'schools' && <Card title="Per-school AI status and limits"><DataTable rows={d.schools} columns={[{ key: 'school_name', label: 'School', render: (r) => <Link to={`/schools/${r.school_id}`}>{r.school_name}</Link> }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'daily_request_limit', label: 'Daily requests', align: 'right', render: (r) => fmtNum(r.daily_request_limit) }, { key: 'monthly_token_limit', label: 'Monthly tokens', align: 'right', render: (r) => fmtNum(r.monthly_token_limit) }, { key: 'suspended_reason', label: 'Note' },
+        {tab === 'schools' && <Card title="Per-school AI status and limits"><DataTable rows={d.schools} columns={[{ key: 'school_name', label: 'School', render: (r) => <Link to={`/p/acadamix/schools/${r.school_id}`}>{r.school_name}</Link> }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'daily_request_limit', label: 'Daily requests', align: 'right', render: (r) => fmtNum(r.daily_request_limit) }, { key: 'monthly_token_limit', label: 'Monthly tokens', align: 'right', render: (r) => fmtNum(r.monthly_token_limit) }, { key: 'suspended_reason', label: 'Note' },
           { key: 'x', label: '', render: (r) => can('ai.manage') && <button className="btn btn-sm" onClick={() => { setForm({ ...r }); setDlg({ kind: 'school', target: r }) }}>Edit</button> }]} empty="No school has AI settings yet." /></Card>}
         {d.notes.map((n: string) => <Note key={n}>{n}</Note>)}
       </>}

@@ -1,11 +1,15 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { ChangePasswordScreen, LoginScreen, MfaEnrollScreen, MfaVerifyScreen, ResetPasswordScreen, SetupScreen } from './auth/AuthScreens'
 import { Layout, NAV } from './components/Layout'
 import { Empty, Loading } from './components/ui'
+import { LEGACY_ACADAMIX, ProductsProvider, useProducts } from './lib/products'
 
 const pages = {
+  Company: lazy(() => import('./pages/Products').then((m) => ({ default: m.CompanyOverview }))),
+  Products: lazy(() => import('./pages/Products').then((m) => ({ default: m.ProductsPage }))),
+  ProductHome: lazy(() => import('./pages/Products').then((m) => ({ default: m.ProductHome }))),
   Overview: lazy(() => import('./pages/Overview')),
   Schools: lazy(() => import('./pages/Schools').then((m) => ({ default: m.SchoolsPage }))),
   SchoolDetail: lazy(() => import('./pages/Schools').then((m) => ({ default: m.SchoolDetailPage }))),
@@ -39,9 +43,25 @@ function Guard({ perm, children }: { perm: string; children: ReactNode }) {
 
 function FirstAllowed() {
   const { can } = useAuth()
-  const first = NAV.find((n) => can(n.perm))
-  if (can('overview.read')) return <Guard perm="overview.read"><pages.Overview /></Guard>
+  if (can('overview.read')) return <pages.Company />
+  const first = NAV.find((n) => n.to !== '/' && (!n.perm || can(n.perm)))
   return first ? <Navigate to={first.to} replace /> : <Navigate to="/settings?tab=account" replace />
+}
+
+/** Old single-product addresses (for example /schools/X in a notification) now live under /p/acadamix. */
+function Legacy() {
+  const loc = useLocation()
+  return <Navigate to={`/p/acadamix${loc.pathname}${loc.search}${loc.hash}`} replace />
+}
+
+/** A product that exists in the registry but has no Control Center screens yet. */
+function ProductRoute() {
+  const { slug = '' } = useParams()
+  const { products } = useProducts()
+  if (!products) return <Loading />
+  const p = products.find((x) => x.slug === slug)
+  if (!p) return <Empty title="Product not found">There is no RADX product with this address. See Products for the full list.</Empty>
+  return <pages.ProductHome product={p} />
 }
 
 function Shell() {
@@ -56,36 +76,42 @@ function Shell() {
   if (stage === 'change_password') return <ChangePasswordScreen />
   const r = (perm: string, el: ReactNode) => <Guard perm={perm}>{el}</Guard>
   return (
-    <Layout>
+    <ProductsProvider><Layout>
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<FirstAllowed />} />
-          <Route path="/schools" element={r('schools.read', <pages.Schools />)} />
-          <Route path="/schools/:id" element={r('schools.read', <pages.SchoolDetail />)} />
-          <Route path="/users" element={r('users.read', <pages.Users />)} />
-          <Route path="/analytics" element={r('analytics.read', <pages.Analytics />)} />
-          <Route path="/database" element={r('database.read', <pages.Database />)} />
-          <Route path="/storage" element={r('storage.read', <pages.Storage />)} />
-          <Route path="/ai" element={r('ai.read', <pages.Ai />)} />
-          <Route path="/billing" element={r('billing.read', <pages.Billing />)} />
-          <Route path="/subscriptions/*" element={r('billing.read', <pages.Subscriptions />)} />
-          <Route path="/campus-safety" element={r('safety.read', <pages.Safety />)} />
+          <Route path="/products" element={<pages.Products />} />
+          {/* Acadamix: the first RADX product. Its screens are listed in lib/products.tsx. */}
+          <Route path="/p/acadamix" element={r('overview.read', <pages.Overview />)} />
+          <Route path="/p/acadamix/schools" element={r('schools.read', <pages.Schools />)} />
+          <Route path="/p/acadamix/schools/:id" element={r('schools.read', <pages.SchoolDetail />)} />
+          <Route path="/p/acadamix/users" element={r('users.read', <pages.Users />)} />
+          <Route path="/p/acadamix/analytics" element={r('analytics.read', <pages.Analytics />)} />
+          <Route path="/p/acadamix/ai" element={r('ai.read', <pages.Ai />)} />
+          <Route path="/p/acadamix/billing" element={r('billing.read', <pages.Billing />)} />
+          <Route path="/p/acadamix/subscriptions/*" element={r('billing.read', <pages.Subscriptions />)} />
+          <Route path="/p/acadamix/campus-safety" element={r('safety.read', <pages.Safety />)} />
+          <Route path="/p/acadamix/connectors" element={r('connectors.read', <pages.Connectors />)} />
+          <Route path="/p/acadamix/requests" element={r('requests.read', <pages.Requests />)} />
+          <Route path="/p/acadamix/requests/:id" element={r('requests.read', <pages.RequestDetail />)} />
+          <Route path="/p/acadamix/maps" element={r('maps.read', <pages.Maps />)} />
+          <Route path="/p/acadamix/usage" element={r('usage.read', <pages.Usage />)} />
+          {/* Any other product: its home page until it gets its own screens. */}
+          <Route path="/p/:slug" element={<ProductRoute />} />
+          {LEGACY_ACADAMIX.map((l) => <Route key={l} path={`/${l}/*`} element={<Legacy />} />)}
           <Route path="/website/*" element={r('website.read', <pages.Website />)} />
           <Route path="/emails" element={r('emails.read', <pages.Emails />)} />
-          <Route path="/connectors" element={r('connectors.read', <pages.Connectors />)} />
-          <Route path="/requests" element={r('requests.read', <pages.Requests />)} />
-          <Route path="/requests/:id" element={r('requests.read', <pages.RequestDetail />)} />
           <Route path="/notifications" element={r('notifications.read', <pages.Notifications />)} />
           <Route path="/security" element={r('security.read', <pages.Security />)} />
           <Route path="/dependencies" element={r('health.read', <pages.Dependencies />)} />
-          <Route path="/maps" element={r('maps.read', <pages.Maps />)} />
-          <Route path="/usage" element={r('usage.read', <pages.Usage />)} />
+          <Route path="/database" element={r('database.read', <pages.Database />)} />
+          <Route path="/storage" element={r('storage.read', <pages.Storage />)} />
           <Route path="/logs" element={r('logs.read', <pages.Logs />)} />
           <Route path="/settings" element={<pages.Settings />} />
           <Route path="*" element={<Empty title="Page not found">This address does not exist in RADX Control Center.</Empty>} />
         </Routes>
       </Suspense>
-    </Layout>
+    </Layout></ProductsProvider>
   )
 }
 

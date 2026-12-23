@@ -17,10 +17,10 @@ const rate = (a: number, b: number) => (b ? `${pct(a, b)}%` : '—')
 
 export function SubOverview() {
   const { data: d, error, loading, reload } = useApi<any>('subscriptions.overview')
-  return <><PageHeader title="Subscription overview" description="Packages, school subscriptions and money at a glance." actions={<Link className="btn btn-primary" to="/subscriptions/packages">Manage packages</Link>} />
+  return <><PageHeader title="Subscription overview" description="Packages, school subscriptions and money at a glance." actions={<Link className="btn btn-primary" to="/p/acadamix/subscriptions/packages">Manage packages</Link>} />
     <ErrorState error={error} retry={reload} />{loading && !d ? <Loading /> : d && <>
       <ProviderNote p={d.provider} />
-      {d.schools.not_enforced > 0 && <Note>{d.schools.not_enforced} school(s) are in monitor mode: limits are recorded but nothing is blocked. <Link to="/subscriptions/schools">Review schools</Link></Note>}
+      {d.schools.not_enforced > 0 && <Note>{d.schools.not_enforced} school(s) are in monitor mode: limits are recorded but nothing is blocked. <Link to="/p/acadamix/subscriptions/schools">Review schools</Link></Note>}
       <h4>Schools</h4><div className="kpis"><Kpi label="Total schools" value={fmtNum(d.schools.total)} /><Kpi label="Active" value={fmtNum(d.schools.active)} hint={`${d.schools.paying} paying`} /><Kpi label="On trial" value={fmtNum(d.schools.trial)} /><Kpi label="Grace period" value={fmtNum(d.schools.grace)} tone={d.schools.grace ? 'warn' : undefined} /><Kpi label="Awaiting payment" value={fmtNum(d.schools.payment_pending)} /><Kpi label="Expired" value={fmtNum(d.schools.expired)} tone={d.schools.expired ? 'bad' : undefined} /><Kpi label="Cancelled" value={fmtNum(d.schools.cancelled)} /><Kpi label="Trial conversion" value={rate(d.trial_conversion.converted, d.trial_conversion.started)} hint={`${d.trial_conversion.converted} of ${d.trial_conversion.started} trials, last 12 months`} /></div>
       <div className="grid-2">
         <Card title="Money collected" subtitle="Payments confirmed by Razorpay or recorded by RADX, last 12 months."><div className="kpis two"><Kpi label="Collected" value={money(d.collected.gross_paise - d.collected.refunded_paise)} hint="After refunds" /><Kpi label="Failed payments" value={fmtNum(d.collected.failed)} tone={d.collected.failed ? 'bad' : undefined} /></div></Card>
@@ -30,7 +30,7 @@ export function SubOverview() {
         <Card title="Schools by package"><BarList items={d.distribution.map((x: any) => ({ label: x.name, value: x.schools, hint: x.paying ? `${x.paying} paying` : undefined }))} /></Card>
         <Card title="Packages"><ul className="list">{[['Published', d.packages.published], ['Scheduled', d.packages.scheduled], ['Draft', d.packages.draft], ['Archived', d.packages.archived], ['Total', d.packages.total]].map(([k, v]) => <li key={k}><span>{k}</span><strong>{fmtNum(v)}</strong></li>)}</ul></Card>
       </div>
-      <Card title="Renewals in the next 30 days">{d.renewals_30d.length ? <DataTable rows={d.renewals_30d} columns={[{ key: 'school_name', label: 'School', render: (r) => <Link to={`/subscriptions/schools/${r.school_id}`}>{r.school_name}</Link> }, { key: 'plan', label: 'Package' }, { key: 'ends_at', label: 'Renews', render: (r) => fmtDate(r.ends_at) }, { key: 'amount_paise', label: 'Before tax', align: 'right', render: (r) => money(r.amount_paise) }, { key: 'cancelling', label: '', render: (r) => r.cancelling && <SubBadge value="cancellation_scheduled" /> }]} /> : <Empty title="No renewals due" />}</Card></>}
+      <Card title="Renewals in the next 30 days">{d.renewals_30d.length ? <DataTable rows={d.renewals_30d} columns={[{ key: 'school_name', label: 'School', render: (r) => <Link to={`/p/acadamix/subscriptions/schools/${r.school_id}`}>{r.school_name}</Link> }, { key: 'plan', label: 'Package' }, { key: 'ends_at', label: 'Renews', render: (r) => fmtDate(r.ends_at) }, { key: 'amount_paise', label: 'Before tax', align: 'right', render: (r) => money(r.amount_paise) }, { key: 'cancelling', label: '', render: (r) => r.cancelling && <SubBadge value="cancellation_scheduled" /> }]} /> : <Empty title="No renewals due" />}</Card></>}
   </>
 }
 
@@ -49,7 +49,7 @@ export function RevenueAnalytics() {
   </>
 }
 
-const schoolCol = { key: 'school_name', label: 'School', render: (r: any) => (r.school_id ? <Link to={`/subscriptions/schools/${r.school_id}`}>{r.school_name ?? r.buyer?.name ?? r.school_id}</Link> : <span className="muted">Not linked</span>) }
+const schoolCol = { key: 'school_name', label: 'School', render: (r: any) => (r.school_id ? <Link to={`/p/acadamix/subscriptions/schools/${r.school_id}`}>{r.school_name ?? r.buyer?.name ?? r.school_id}</Link> : <span className="muted">Not linked</span>) }
 export function Payments() {
   const { can } = useAuth(); const { data: d, error, loading, reload } = useApi<any>('subscriptions.billing')
   const [tab, setTab] = useState('payments'); const [status, setStatus] = useState(''); const [refund, setRefund] = useState<any>(null); const [ask, dialog] = useAsk()
