@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {allocateSession, neighbours, reassign, validatePlan, type CohortIn, type PlacedSeat} from '../src/features/exam-seating/engine'
 import {diffLayouts, parseRoom, roomSeatCapacity, seatCode, seatsInFillOrder, toView, type ExamRoomRow} from '../src/features/exam-seating/model'
-import {planChartPages} from '../src/features/exam-seating/printLayout'
+import {benchGrid, invigilatorSheets, seatsAcross} from '../src/features/exam-seating/documents'
 import {benchLayout, benchNumbersFor, roomCapacity, roomFront, roomMeta} from '../src/features/school-design/examSync'
 import {furnishClassroom, makeBuilding, makeObject, makeRoom, newDesign} from '../src/features/school-design/defaults'
 import {autoBenches, autoSeat, seatsNeeded, benchGridFacing, cleanPlan, planFromSaved, placeStudent, seatRows, seatSpots, sessionCohorts, sessionKey, usableSeats} from '../src/features/school-design/seating'
@@ -144,17 +144,15 @@ test('manual reassignment moves to an empty seat and swaps with an occupied one,
   assert.equal(typeof reassign(base, 'x', 's', {roomId: 'r2', benchNumber: 9, seat: 1}, [irregular], id), 'string')
   assert.equal(typeof reassign(base, 'x', 's', {roomId: 'r2', benchNumber: 3, seat: 1}, [irregular], id), 'string')
 })
-test('print plan: one uniform scale; orientation follows the room shape; big halls paginate', () => {
-  const wide = parseRoom(room('w', 'HALL', Array.from({length: 10}, (_, i) => bench(i + 1, -6 + i * 1.4, 0, 2)), {widthM: 15, depthM: 4}))
-  const tall = parseRoom(room('t', 'TALL', Array.from({length: 8}, (_, i) => bench(i + 1, 0, -4 + i * 1.1, 2)), {widthM: 4, depthM: 10}))
-  assert.equal(planChartPages(wide).orientation, 'landscape')
-  assert.equal(planChartPages(tall).orientation, 'portrait')
-  assert.equal(planChartPages(regular).tiles.length, 1)
+test('invigilator sheet: a hall is printed in readable parts and every bench is there once', () => {
   const hall = parseRoom(room('h', 'AUD', Array.from({length: 200}, (_, i) => bench(i + 1, -14 + (i % 20) * 1.45, -14 + Math.floor(i / 20) * 2.9, 2)), {widthM: 30, depthM: 30}))
-  const p = planChartPages(hall)
-  assert.ok(p.tiles.length > 1, 'auditorium splits into pages')
-  assert.ok(p.mmPerMetre >= 16)
-  assert.ok(p.tiles.every(t => t.parts === p.tiles.length))
+  assert.deepEqual([benchGrid(hall).rows, benchGrid(hall).cols], [10, 20])
+  const doc = invigilatorSheets([hall], [{studentId: 's', name: 'S', roll: '1', standard: 'Standard 5', section: 'A', subject: 'Maths', roomId: 'h', benchNumber: 200, seat: 2, seatRef: '', date: '2026-12-01', start: '09:00', end: '10:00'}], {examName: 'E', academicYear: '', status: '', filters: '', duty: () => ({invigilator: '', supervisor: ''})})
+  assert.ok(typeof doc !== 'string')
+  const parts = doc.sections[0].blocks.flatMap(b => b.kind === 'benches' ? [b] : [])
+  assert.deepEqual(parts.map(p => p.cols), [8, 8, 4])
+  assert.equal(new Set(parts.flatMap(p => p.benches.map(b => b.label))).size, 200)
+  assert.deepEqual(parts[2].benches.find(b => b.label === 'Bench 200')?.lines, ['Empty', '1 S (5 A)'])
 })
 
 
@@ -375,5 +373,24 @@ test('front of the room follows the board position', () => {
     assert.ok(buildWorkbook([{name: 'x', rows: [['a', 1]], header: 0}]).size > 500)
   })
 }
+
+test('printed matrix has the rows, columns and seat order of the real room', () => {
+  const meta = (front: string) => ({widthM: 12, depthM: 12, front})
+  // 3 rows of 4 benches with one gap, as the front of the room sees them
+  const spots = [0, 1, 2].flatMap(r => [0, 1, 2, 3].map(c => ({r, c}))).filter(x => !(x.r === 1 && x.c === 2))
+  const turn: Record<string, [(u: number, v: number) => [number, number], number]> = {north: [(u, v) => [u, v], 0], south: [(u, v) => [-u, -v], 180], east: [(u, v) => [-v, u], 270], west: [(u, v) => [v, -u], 90]}
+  for (const [front, [at, rotation]] of Object.entries(turn)) {
+    const room = parseRoom({id: 'r', room_name: 'R', capacity: 0, design_meta: meta(front), bench_layout: spots.map((x, i) => { const [xm, zm] = at(x.c * 2 - 3, x.r * 1.4 - 1); return bench(i + 1, xm, zm, 3, {rotation}) })})
+    const grid = benchGrid(room)
+    assert.deepEqual([grid.rows, grid.cols], [3, 4], front)
+    spots.forEach((x, i) => assert.deepEqual(grid.at.get(i + 1), {row: x.r, col: x.c}, front + ' bench ' + (i + 1)))
+    const across = seatsAcross(room, room.benches[0]).map(s => toView(room.meta.front, s.xm, s.zm).u)
+    assert.deepEqual(across, [...across].sort((a, b) => a - b), front + ' seats run left to right')
+  }
+  // staggered benches still get a cell each
+  const loose = parseRoom({id: 'r', room_name: 'R', capacity: 0, design_meta: meta('north'), bench_layout: [bench(1, -3, -2, 2), bench(2, 0.4, -2.1, 2), bench(3, -2.2, 0, 1), bench(4, 1.5, 0.2, 1), bench(5, 3, 2, 2, {rotation: 60})]})
+  const cells = [...benchGrid(loose).at.values()].map(p => p.row + '|' + p.col)
+  assert.equal(new Set(cells).size, 5)
+})
 
 console.log('\n' + passed + ' tests passed (with School Design round-trip)')

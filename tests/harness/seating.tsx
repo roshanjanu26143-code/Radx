@@ -35,8 +35,9 @@ const std = (s: string, n: number, sec = 'A') => Array.from({length: n}, (_, i) 
 const students = [...std('Std 6', 14), ...std('Std 7', 12), ...std('Std 8', 10), ...std('Std 9', 18)]
 const teachers = Array.from({length: 4}, (_, i) => ({person_id: 'T' + (i + 1), full_name: 'Teacher ' + (i + 1), record_type: 'Teacher', details: {}}))
 const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10)
-const sched = (id: string, standard: string, subject: string) => ({id, academic_year: '2026-2027', exam_name: 'Term 1', standard_name: standard, section_name: 'A', subject_name: subject, exam_date: day, start_time: '09:30:00', end_time: '12:30:00'})
+const sched = (id: string, standard: string, subject: string) => ({id, exam_id: 'E1', academic_year: '2026-2027', exam_name: 'Term 1', standard_name: standard, section_name: 'A', subject_name: subject, exam_date: day, start_time: '09:30:00', end_time: '12:30:00'})
 const db: Record<string, any[]> = {
+  school_exams: [{id: 'E1', academic_year: '2026-2027', exam_name: 'Term 1', status: 'published', start_date: day, end_date: day}],
   school_exam_schedules: [sched('10000000-0000-0000-0000-000000000006', 'Std 6', 'Mathematics'), sched('10000000-0000-0000-0000-000000000007', 'Std 7', 'Science'), sched('10000000-0000-0000-0000-000000000008', 'Std 8', 'English'), sched('10000000-0000-0000-0000-000000000009', 'Std 9', 'Social Science')],
   school_exam_rooms: roomRows, school_people: [...students, ...teachers], school_exam_seat_assignments: [], school_exam_room_duties: [], school_exam_plan_allocations: [],
   school_teacher_class_assignments: [], school_exam_seat_publications: [], school_tenants: [{school_id: SCHOOL, school_name: 'Harness Public School'}],
@@ -84,5 +85,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 }
 
 const {default: SeatAllotment} = await import('../../src/features/exam-seating/SeatAllotment')
+const records = [...students, ...teachers].map((p: any) => ({id: p.person_id, name: p.full_name, type: p.record_type, details: {...p.details, joining_standard: p.details.joining_standard ?? p.details.standard}})) as any
 const toast = document.createElement('div'); toast.id = 'toast'; document.body.appendChild(toast)
-createRoot(document.getElementById('root')!).render(<div style={{padding: 20, maxWidth: 1280, margin: '0 auto'}}><SeatAllotment schoolId={SCHOOL} academicYear="2026-2027" notify={m => { toast.textContent = m; console.log('NOTIFY', m) }}/></div>)
+createRoot(document.getElementById('root')!).render(<div style={{padding: 20, maxWidth: 1280, margin: '0 auto'}}><SeatAllotment schoolId={SCHOOL} academicYear="2026-2027" records={records} notify={m => { toast.textContent = m; console.log('NOTIFY', m) }}/></div>)
