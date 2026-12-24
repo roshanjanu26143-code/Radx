@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import logging
+import os
 import queue
 import threading
 import time
@@ -19,7 +20,23 @@ from .state import State
 log = logging.getLogger("radx-safety")
 HEARTBEAT = 5
 AI_FPS = 4          # per camera; fewer when the computer is slow
-SCENE_EVERY = 1.0
+QUIET_EVERY = 1.0   # while nobody is there and nothing moves, a full check once a second is enough
+SCENE_EVERY = 2.0   # smoke and fire
+SCENE_AGAIN = 0.5   # after a first sign, to be sure sooner
+WORKERS = int(os.environ.get("RADX_WORKERS", "0")) or max(1, min(8, os.cpu_count() or 1))
+
+
+class View:
+    """What the program remembers about one camera between two checks."""
+
+    def __init__(self):
+        self.people, self.scene, self.scene_at, self._small = False, {}, 0.0, None
+
+    def lively(self, frame) -> bool:
+        """Somebody is there, or something changed since the last picture that was looked at."""
+        small = cv2.GaussianBlur(cv2.cvtColor(cv2.resize(frame, (160, 90), interpolation=cv2.INTER_LINEAR), cv2.COLOR_BGR2GRAY), (5, 5), 0)
+        before, self._small = self._small, small
+        return self.people or max(self.scene.values(), default=0) >= 0.4 or before is None or int((cv2.absdiff(small, before) > 12).sum()) > 20
 
 
 class Gateway:
@@ -35,6 +52,12 @@ class Gateway:
         self.scenes = self._load_scenes()
         self.stop = threading.Event()
         self._changed = threading.Lock()
+        self._pick = threading.Lock()
+        self.busy: set[str] = set()               # cameras a thread is looking at now
+        self.due: dict[str, float] = {}
+        self.number: dict[str, int] = {}
+        self.views: dict[str, View] = {}
+        self.lag = 0.0                            # seconds that checks start late: above 1 the computer is too slow
         self._work: queue.Queue = queue.Queue(maxsize=50)
 
     def _load_scenes(self) -> dict[str, SceneModel]:
@@ -69,7 +92,8 @@ class Gateway:
                 old, new = self.setups[cid], wanted.get(cid)
                 if new is None or (old["connection"], old["channel"]) != (new["connection"], new["channel"]):
                     self.cameras.pop(cid).stop()
-                    self.rules.pop(cid, None)
+                    for kept in (self.rules, self.due, self.number, self.views):
+                        kept.pop(cid, None)
             for cid, c in wanted.items():
                 self.setups[cid] = c
                 self.rules.setdefault(cid, rules.CameraRules(scene=self.scene)).configure(c["rules"], c["zones"], config["timezone"])
@@ -86,7 +110,7 @@ class Gateway:
             seconds = self.processed.get(cid, 0.0)
             self.processed[cid] = seconds - int(seconds)
             cams.append({"id": cid, "status": cam.status, "code": cam.code, "ai": "running" if running else "stopped", "recording": "unknown", "processed_seconds": int(seconds)})
-        return {"version": __version__, "capabilities": self.capabilities, "engine": {"detector": self.detector.name, "models": sorted(self.scenes) + (["openclip-vit-b-32"] if self.scene else []), "waiting": self.state.waiting()}, "cameras": cams}
+        return {"version": __version__, "capabilities": self.capabilities, "engine": {"detector": self.detector.name, "models": sorted(self.scenes) + (["openclip-vit-b-32"] if self.scene else []), "waiting": self.state.waiting(), "seconds_behind": round(self.lag, 2)}, "cameras": cams}
 
     def beat(self) -> None:
         report = self.report()
@@ -122,34 +146,61 @@ class Gateway:
             self.stop.wait(self.heartbeat)
 
     # ---- pictures
+    def _next(self) -> str | None:
+        """The camera that waits longest. A camera is never checked by two threads at once, so its order in time stays right."""
+        now = time.time()
+        with self._pick:
+            due = [(self.due.get(cid, 0.0), cid) for cid, cam in list(self.cameras.items())
+                   if cid not in self.busy and self.setups[cid]["ai"] and cam.frame is not None and cam.number != self.number.get(cid) and self.due.get(cid, 0.0) <= now]
+            if not due:
+                return None
+            cid = min(due)[1]
+            self.busy.add(cid)
+            return cid
+
     def _look(self) -> None:
-        scene_at: dict[str, float] = {}
-        scene_last: dict[str, dict] = {}
-        number: dict[str, int] = {}
         while not self.stop.is_set():
-            started, busy = time.time(), False
-            for cid, cam in list(self.cameras.items()):
-                setup, frame, at = self.setups[cid], cam.frame, cam.frame_at
-                if not setup["ai"] or not self.capabilities or frame is None or cam.number == number.get(cid):
-                    continue
-                number[cid], busy = cam.number, True
-                try:
-                    boxes = self.detector.find(frame)
-                    if time.time() - scene_at.get(cid, 0) >= SCENE_EVERY:
-                        scene_at[cid] = time.time()
-                        wanted = self.rules[cid].rules
-                        scene_last[cid] = self.scene.smoke_fire(frame) if self.scene and self.scene.finds & wanted.keys() else {}
-                        scene_last[cid] |= {k: m.score(frame) for k, m in self.scenes.items() if k in wanted}    # a school's own model goes first
-                    events = self.rules[cid].process(frame, boxes, at, scene_last.get(cid))
-                except Exception as e:
-                    log.error("picture check failed: %s", type(e).__name__)
-                    continue
-                now, last = time.time(), self.checked.get(cid, 0)
-                self.processed[cid] = self.processed.get(cid, 0) + min(now - last, 2) if last else 0
-                self.checked[cid] = now
-                for e in events:
-                    self._found(cid, cam, frame, e)
-            self.stop.wait(max(0.0 if busy else 0.05, 1 / AI_FPS - (time.time() - started)))
+            cid = self._next() if self.capabilities else None
+            if cid is None:
+                self.stop.wait(0.02 if self.cameras else 0.5)
+                continue
+            try:
+                self._check(cid)
+            except KeyError:
+                pass                      # the camera was removed in this moment
+            except Exception as e:
+                log.error("picture check failed: %s", type(e).__name__)
+            finally:
+                with self._pick:
+                    self.busy.discard(cid)
+
+    def _check(self, cid: str) -> None:
+        cam, engine, now = self.cameras[cid], self.rules[cid], time.time()
+        frame, at, self.number[cid] = cam.frame, cam.frame_at, cam.number
+        if self.due.get(cid):
+            self.lag = 0.98 * self.lag + 0.02 * min(5.0, now - self.due[cid])      # how late this check starts
+        self.due[cid] = now + 1 / AI_FPS
+        if frame is None:
+            return
+        view = self.views.setdefault(cid, View())
+        last = self.checked.get(cid, 0)
+        if not view.lively(frame) and now - last < QUIET_EVERY:
+            return
+        if self.scene and self.scene.finds & engine.rules.keys() or self.scenes:
+            if now - view.scene_at >= (SCENE_EVERY if max(view.scene.values(), default=0) < 0.4 else SCENE_AGAIN):
+                view.scene_at = now
+                view.scene = self.scene.smoke_fire(frame) if self.scene and self.scene.finds & engine.rules.keys() else {}
+                view.scene |= {k: m.score(frame) for k, m in self.scenes.items() if k in engine.rules}    # a school's own model goes first
+        else:
+            view.scene = {}
+        boxes = self.detector.find(frame)
+        view.people = any(b.kind == PERSON for b in boxes)
+        events = engine.process(frame, boxes, at, view.scene)
+        done = time.time()
+        self.processed[cid] = self.processed.get(cid, 0) + min(done - last, 2) if last else 0
+        self.checked[cid] = done
+        for e in events:
+            self._found(cid, cam, frame, e)
 
     def _found(self, cid: str, cam: video.Camera, frame, e: dict) -> None:
         where, still = e.pop("box"), None
@@ -253,7 +304,7 @@ class Gateway:
             self.stop.wait(0.8)
 
     def run(self) -> None:
-        jobs = [threading.Thread(target=f, daemon=True, name=f.__name__) for f in (self._heart, self._look, self._send_new, self._flusher, self._live)]
+        jobs = [threading.Thread(target=f, daemon=True, name=f.__name__) for f in (self._heart, *[self._look] * WORKERS, self._send_new, self._flusher, self._live)]
         for j in jobs:
             j.start()
         self.stop.wait()

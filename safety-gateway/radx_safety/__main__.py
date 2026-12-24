@@ -7,6 +7,8 @@ import os
 import signal
 import sys
 import time
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from . import __version__
 from .cloud import Cloud, CloudError
@@ -15,9 +17,16 @@ from .state import State
 CLOUD = "https://rofbsjdsxqwbccnoyvyp.supabase.co/functions/v1/safety-gateway"
 
 
+def home() -> str:
+    """Where the key and the sign-in are kept, unless RADX_STATE says otherwise."""
+    if os.name == "nt":
+        return str(Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "RADX Safety")
+    return "/var/lib/radx-safety"
+
+
 def main() -> int:
     p = argparse.ArgumentParser(prog="radx-safety", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--state", default=os.environ.get("RADX_STATE", "/var/lib/radx-safety"))
+    p.add_argument("--state", default=os.environ.get("RADX_STATE") or home())
     p.add_argument("--cloud", default=os.environ.get("RADX_CLOUD", CLOUD))
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("pair").add_argument("code")
@@ -26,6 +35,10 @@ def main() -> int:
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     state = State(a.state)
+    if a.command == "run" and os.name == "nt":       # no window and no journal there: the newest messages are kept in the state folder
+        file = RotatingFileHandler(state.dir / "gateway.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+        file.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        logging.getLogger().addHandler(file)
 
     if a.command == "pair":
         try:
@@ -63,8 +76,16 @@ def main() -> int:
             t = time.time()
             for _ in range(10):
                 detector.find(picture)
-            fps = 10 / (time.time() - t)
-            print(f"Detector: {detector.name}, {fps:.0f} pictures a second, about {max(1, int(fps / 4))} cameras at 4 pictures a second")
+            person, look = (time.time() - t) / 10, 0.0
+            if scene:
+                t = time.time()
+                for _ in range(3):
+                    scene.smoke_fire(picture)
+                look = (time.time() - t) / 3
+            # one busy camera: 4 person checks, a look for smoke and fire every 2 seconds, and reading the video. A fifth stays free.
+            cameras = int((os.cpu_count() or 1) * 0.8 / (4 * person + look / 2 + 0.1))
+            print(f"Detector: {detector.name}, {person * 1000:.0f} ms a picture on one of {os.cpu_count()} cores")
+            print(f"This computer can handle about {cameras} camera{'' if cameras == 1 else 's'} with people in view all the time" if cameras else "This computer is too slow for the AI, even with one camera")
         print("Detections this computer can run:", ", ".join(g.capabilities) or "none")
         print("Paired:", "yes" if account else "no")
         return 0

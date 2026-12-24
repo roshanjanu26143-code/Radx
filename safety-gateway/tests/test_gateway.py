@@ -320,6 +320,48 @@ def test_events_wait_for_the_internet(tmp_path):
     assert [c[0] for c in cloud.calls] == ["event", "evidence", "evidence_done"] and cloud.uploads == [("image/jpeg", b"picture")] and g.state.waiting() == 0
 
 
+class Feed:
+    """A camera that always has a new picture."""
+    status, code, buffer = "online", None, ()
+
+    def __init__(self, moving):
+        self.moving, self.t0 = moving, time.time()
+
+    @property
+    def number(self):
+        return int((time.time() - self.t0) * 15)
+
+    @property
+    def frame(self):
+        f = FRAME.copy()
+        if self.moving:
+            x = self.number * 40 % 1000
+            f[200:500, x:x + 150] = 200
+        return f
+
+    frame_at = property(lambda self: time.time())
+
+
+def test_busy_cameras_share_the_time_and_quiet_ones_wait(tmp_path):
+    looked = {"a": 0, "b": 0, "quiet": 0}
+    g = Gateway(State(tmp_path), None, Detector())
+    g.detector.finds = frozenset({PERSON})
+    for cid in looked:
+        g.setups[cid], g.cameras[cid] = {"ai": True, "code": cid}, Feed(cid != "quiet")
+        g.rules[cid] = rules.CameraRules()
+        g.rules[cid].process = lambda *a, cid=cid: looked.__setitem__(cid, looked[cid] + 1) or []
+    threads = [threading.Thread(target=g._look, daemon=True) for _ in range(2)]
+    for t in threads:
+        t.start()
+    time.sleep(3)
+    g.stop.set()
+    for t in threads:
+        t.join(2)
+    assert 8 <= looked["a"] <= 13 and 8 <= looked["b"] <= 13      # about 4 a second each
+    assert 2 <= looked["quiet"] <= 4                               # about once a second
+    assert g.lag < 0.5 and not g.busy
+
+
 def test_no_detector_claims_nothing(tmp_path):
     assert Gateway(State(tmp_path), FlakyCloud(), Detector()).capabilities == []
 

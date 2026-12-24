@@ -6,10 +6,30 @@ on-request live pictures to Acadamix. It opens no port: every connection goes ou
 
 ## What you need
 
-- A computer that stays on: 64-bit Linux, or any system with Docker. Four CPU cores handle a few cameras; run
-  `radx-safety check` on it to see how many. More cameras need a stronger CPU or an NVIDIA card with `onnxruntime-gpu`.
+- A computer that stays on: 64-bit Windows 10 or newer, Ubuntu or Debian, or any system with Docker. The installer says how many
+  cameras it can handle. On a 4-core test machine, with people in view all the time, 8 cameras (720p, 15 pictures a second) were checked
+  3.8 times a second each and 12 cameras 3.3 times; the target is 4. More need a stronger CPU or an NVIDIA card with `onnxruntime-gpu`.
 - Wired network to the cameras or the recorder, and internet access to Acadamix.
 - Cameras or a recorder with ONVIF Profile S or RTSP, H.264 or H.265 video, and a **viewing-only** account on them.
+
+## Install on Windows 10, 11 or Server (64-bit)
+
+Open PowerShell **as administrator** and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/roshanjanu26143-code/Radx/main/safety-gateway/install/windows.ps1 | iex"
+```
+
+## Install on Ubuntu or Debian (64-bit)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/roshanjanu26143-code/Radx/main/safety-gateway/install/linux.sh | sudo bash
+```
+
+Both ask for the pairing code, test the computer, and set up a service that starts with the computer and has few rights.
+Run the same command again to update; the pairing stays. To remove it, set `RADX_REMOVE=1` first
+(`$env:RADX_REMOVE=1` in the same PowerShell window, `sudo env RADX_REMOVE=1 bash` on Linux).
+Messages: `C:\ProgramData\RADX Safety\gateway.log`, or `journalctl -u radx-safety`.
 
 ## Install with Docker
 
@@ -19,17 +39,6 @@ docker run --rm -v radx-safety:/var/lib/radx-safety radx-safety pair ABCDE-ABCDE
 docker run -d --name radx-safety --restart unless-stopped --network host -v radx-safety:/var/lib/radx-safety radx-safety
 ```
 
-## Install without Docker
-
-Needs Python 3.10 or newer and `ffmpeg`.
-
-```bash
-sudo apt install ffmpeg python3-venv
-python3 -m venv /opt/radx-safety && /opt/radx-safety/bin/pip install ./safety-gateway
-/opt/radx-safety/bin/radx-safety pair ABCDE-ABCDE-ABCDE-ABCDE
-/opt/radx-safety/bin/radx-safety run
-```
-
 The pairing code comes from Acadamix, **Campus Safety > Camera Management > Add gateway**. It works once, for 30 minutes.
 Then add the cameras in Acadamix with the wizard. Nothing is typed on this computer.
 
@@ -37,12 +46,13 @@ Then add the cameras in Acadamix with the wizard. Nothing is typed on this compu
 
 | Variable | Meaning |
 |---|---|
-| `RADX_STATE` | Folder for the key and the sign-in of this gateway. Default `/var/lib/radx-safety`. Back it up like a password. |
+| `RADX_STATE` | Folder for the key and the sign-in of this gateway. Default `/var/lib/radx-safety`, on Windows `C:\ProgramData\RADX Safety`. Back it up like a password. |
 | `RADX_CLOUD` | Address of the Acadamix gateway service. Only for test systems. |
 | `RADX_MODEL` | Path of the person detection model. Without it the gateway downloads YOLOX-tiny (Apache-2.0) and checks its SHA-256. |
 | `RADX_SCENE` | `off` leaves out the picture model (smoke, fire, altercation) on a small computer. |
 | `RADX_SCENE_WEIGHTS` | Path of the picture model's weights file, for a computer that cannot reach github.com. |
-| `RADX_AI_THREADS` | CPU threads for the AI. |
+| `RADX_WORKERS` | How many cameras are checked at the same moment. Default: the number of cores, at most 8. |
+| `RADX_AI_THREADS` | CPU threads for one check. Default 1. |
 
 ## Security
 

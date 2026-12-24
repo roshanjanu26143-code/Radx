@@ -1,0 +1,94 @@
+name: Safety gateway
+
+# Tests the camera program and really installs it as a service on clean Windows and Ubuntu computers.
+on:
+  pull_request:
+    branches: [main]
+    paths: ['safety-gateway/**', '.github/workflows/safety-gateway.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safety-gateway-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python -m pip install -q ./safety-gateway pytest imageio-ffmpeg
+      - run: python -m pytest -q
+        working-directory: safety-gateway
+
+  install-windows:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2022, windows-2025] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env: { RADX_CLOUD: 'http://127.0.0.1:8799', RADX_CODE: TEST-CODE, REPORT: 'C:\report.json' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start a stand-in for Acadamix
+        shell: pwsh
+        run: Start-Process python -ArgumentList 'safety-gateway/tests/fake_cloud.py', $env:REPORT
+      - name: Install with Windows PowerShell, as a school would
+        shell: cmd
+        run: |
+          set RADX_SOURCE=%CD%\safety-gateway
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw safety-gateway\install\windows.ps1 | iex"
+      - name: The service runs, reports and keeps its key private
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $env:REPORT); $i++) { Start-Sleep 2 }
+          $state = "$env:ProgramData\RADX Safety"; Get-Content "$state\gateway.log" -Tail 5
+          $r = Get-Content $env:REPORT -Raw | ConvertFrom-Json; $r | ConvertTo-Json -Depth 5
+          foreach ($c in 'restricted_entry', 'fall_detected', 'smoke_indicator', 'fire_indicator') { if ($r.capabilities -notcontains $c) { throw "missing $c" } }
+          if ($r.version -ne '1.2.0') { throw 'wrong version' }
+          $who = (Get-Acl "$state\gateway.key").Access.IdentityReference.Value; $who
+          if ($who -match 'Users|Everyone|Authenticated') { throw 'others can read the key' }
+          $p = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match 'radx_safety run' }
+          $owner = (Invoke-CimMethod -InputObject $p -MethodName GetOwner).User; $owner; if ($owner -ne 'LOCAL SERVICE') { throw 'runs with too many rights' }
+          & "$env:ProgramFiles\RADX Safety\python\tools\python.exe" -c "from radx_safety import video, connect; import numpy as np; f=np.random.randint(0,255,(360,640,3),np.uint8); d=video.clip([video.jpeg(f,640)]*20); print('clip', len(d))"
+          if ($LASTEXITCODE) { throw 'no clip' }
+      - name: Installing again keeps the pairing, removing takes the program away
+        shell: cmd
+        run: |
+          set RADX_SOURCE=%CD%\safety-gateway
+          set RADX_CODE=WRONG
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw safety-gateway\install\windows.ps1 | iex" || exit /b 1
+          set RADX_REMOVE=1
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw safety-gateway\install\windows.ps1 | iex" || exit /b 1
+          if exist "%ProgramFiles%\RADX Safety" exit /b 1
+          if not exist "%ProgramData%\RADX Safety\account.json" exit /b 1
+
+  install-linux:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-22.04, ubuntu-24.04] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, check, install again, remove
+        run: |
+          python3 safety-gateway/tests/fake_cloud.py /tmp/report.json &
+          go() { sudo env RADX_CLOUD=http://127.0.0.1:8799 RADX_SOURCE="$PWD/safety-gateway" "$@" bash safety-gateway/install/linux.sh; }
+          go RADX_CODE=TEST-CODE
+          for i in $(seq 60); do [ -s /tmp/report.json ] && break; sleep 2; done
+          cat /tmp/report.json; sudo journalctl -u radx-safety -n 5 --no-pager
+          python3 -c "import json;r=json.load(open('/tmp/report.json'));assert {'restricted_entry','fall_detected','smoke_indicator','fire_indicator'}<=set(r['capabilities']) and r['version']=='1.2.0'"
+          [ "$(ps -o user= -p "$(systemctl show -p MainPID --value radx-safety)")" = radx-sa+ ] || [ "$(ps -o user:20= -p "$(systemctl show -p MainPID --value radx-safety)" | tr -d ' ')" = radx-safety ]
+          ! cat /var/lib/radx-safety/gateway.key 2>/dev/null
+          go RADX_CODE=WRONG
+          go RADX_REMOVE=1
+          [ ! -e /opt/radx-safety ] && sudo test -f /var/lib/radx-safety/account.json
