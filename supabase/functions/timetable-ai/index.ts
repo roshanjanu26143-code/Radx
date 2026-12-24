@@ -10,6 +10,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { serviceClient } from "../_shared/ai/context.ts";
 import { loadKnownPeople, PLACEHOLDER_RULES, PrivacyShield } from "../_shared/ai/privacy.ts";
+import { owesSignInCode, SIGN_IN_CODE_NEEDED } from "../_shared/sign-in-code.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -103,6 +104,7 @@ Deno.serve(async (req: Request) => {
   });
   const { data: { user }, error: userError } = await caller.auth.getUser();
   if (userError || !user) return json({ error: "Your session is invalid or expired." }, 401);
+  if (await owesSignInCode(caller)) return json({ error: SIGN_IN_CODE_NEEDED }, 403);
 
   const body = await req.json().catch(() => null);
   const schoolId = typeof body?.school_id === "string" ? body.school_id.trim() : "";

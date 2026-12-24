@@ -2,6 +2,7 @@
 // AI capabilities are re-derived on the server from the verified JWT (private.ai_access).
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { AiError } from "./http.ts";
+import { owesSignInCode, SIGN_IN_CODE_NEEDED } from "../sign-in-code.ts";
 
 export type Capability =
   | "school_info" | "student_analytics" | "attendance" | "academic_performance" | "examination" | "timetable"
@@ -57,6 +58,7 @@ export async function resolveCaller(req: Request, requestedSchoolId: unknown, op
   });
   const { data: { user }, error } = await userDb.auth.getUser();
   if (error || !user) throw new AiError("not_signed_in", "Your session has expired. Sign in again.", 401);
+  if (await owesSignInCode(userDb)) throw new AiError("not_signed_in", SIGN_IN_CODE_NEEDED, 403);
 
   const serviceDb = serviceClient();
   const [{ data: access, error: accessError }, { data: tenant }] = await Promise.all([

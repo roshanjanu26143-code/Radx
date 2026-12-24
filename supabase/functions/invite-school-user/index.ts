@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { owesSignInCode, SIGN_IN_CODE_NEEDED } from "../_shared/sign-in-code.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -37,6 +38,7 @@ Deno.serve(async (req: Request) => {
   const callerClient = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: { user: caller }, error: callerError } = await callerClient.auth.getUser();
   if (callerError || !caller) return json({ error: "Your Admin session is invalid or expired." }, 401);
+  if (await owesSignInCode(callerClient)) return json({ error: SIGN_IN_CODE_NEEDED }, 403);
 
   const body = await req.json().catch(() => null);
   const schoolId = typeof body?.school_id === "string" ? body.school_id.trim().toUpperCase() : "";

@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { openTeacherSafety, teacherSafety } from "../_shared/safety/teacher.ts";
+import { owesSignInCode, SIGN_IN_CODE_NEEDED } from "../_shared/sign-in-code.ts";
 
 // Teacher QR attendance portal backend. No app login: the teacher scans the
 // classroom QR (one per standard) and signs in with Teacher ID + the attendance
@@ -117,6 +118,7 @@ Deno.serve(async (req: Request) => {
       const callerClient = createClient(url, anon, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } });
       const { data: { user }, error: authError } = await callerClient.auth.getUser();
       if (authError || !user) return json({ error: "Admin session is invalid or expired." }, 401);
+      if (await owesSignInCode(callerClient)) return json({ error: SIGN_IN_CODE_NEEDED }, 403);
       const schoolId = String(body.school_id || "").trim();
       const teacherId = String(body.teacher_person_id || "").trim();
       const password = String(body.password || "");

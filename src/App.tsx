@@ -1,9 +1,11 @@
-import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'react'
 import { supabase } from './lib/supabase'
 import OverviewDashboard from './components/OverviewDashboard'
 import StandardStudentAllocation from './components/StandardStudentAllocation'
 import Standards from './features/academic/Standards'
 import ParentNotifications from './components/ParentNotifications'
+import OtpVerification from './features/sign-in-code/OtpVerification'
+import { checkCode, codeNeeded, codesReady, sendCode, type Purpose, type Sent } from './features/sign-in-code/api'
 import { AppStepper, TermsDialog, useAppToast, LoadingButton, } from './components/AppUI'
 import {
   Activity, ArrowRight, BookOpen,
@@ -486,6 +488,10 @@ function AuthScreen() {
   const [setupComplete, setSetupComplete] = useState<{ plan: string; trialEndsAt: string | null; status: string } | null>(null)
   const [setupSaving, setSetupSaving] = useState(false)
   const [trialDays, setTrialDays] = useState<number | null>(null)
+  // A code screen in progress: who it is for, what the server sent, and what to do once the server accepts the code.
+  const [codeStep, setCodeStep] = useState<{ who: Purpose; sent: Sent; next: () => void; cancel: () => void; cancelLabel?: string; note?: string } | null>(null)
+  const emailProof = useRef('')
+  const restoreRef = useRef<() => Promise<void>>(async () => undefined)
   const [schoolDetails, setSchoolDetails] = useState({ address_line_1: '', address_line_2: '', pincode: '', city_town: '', state: '', school_started_year: '', student_strength: '', bus_count: '', staff_count: '', teacher_count: '' })
 
   useEffect(() => {
@@ -507,6 +513,25 @@ function AuthScreen() {
     })
     return () => subscription.unsubscribe()
   }, [])
+
+  const leaveCodeStep = async () => {
+    setCodeStep(null)
+    setPassword('')
+    await supabase.auth.signOut().catch(() => undefined)
+  }
+
+  /** The password was right; now the code. `next` runs only after the server has accepted the code. */
+  const askSignInCode = async (next: () => void) => {
+    const who: Purpose = { purpose: 'sign_in', ...(emailProof.current ? { proof: emailProof.current } : {}) }
+    emailProof.current = ''
+    const sent = await sendCode(who)
+    if (!sent.ok) {
+      await supabase.auth.signOut().catch(() => undefined)
+      throw new Error(sent.message)
+    }
+    if ('alreadyVerified' in sent) { next(); return }
+    setCodeStep({ who: { purpose: 'sign_in' }, sent, next: () => { setCodeStep(null); next() }, cancel: () => void leaveCodeStep() })
+  }
 
   useEffect(() => {
     let mounted = true
@@ -569,6 +594,10 @@ function AuthScreen() {
         const { data: { user }, error: userError } = await supabase.auth.getUser()
         if (userError) throw userError
         if (!user) return
+        if (await codeNeeded()) {
+          await askSignInCode(() => { setAuthLoading(true); void restoreRef.current() })
+          return
+        }
 
         const savedSchoolId = window.localStorage.getItem(ACTIVE_SCHOOL_STORAGE_KEY)
         if (savedSchoolId) {
@@ -613,6 +642,7 @@ function AuthScreen() {
       }
     }
 
+    restoreRef.current = restoreSession
     void restoreSession()
     return () => { mounted = false }
   }, [])
@@ -644,25 +674,12 @@ function AuthScreen() {
     }
   }
 
-  const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setIsLoggingIn(true)
-    setNotice('')
+  /** Opens the school workspace for a session that has passed every sign-in step. */
+  const openSchool = async (userId: string) => {
     const cleanEmail = email.trim().toLowerCase()
     const cleanSchoolId = schoolId.trim().toUpperCase()
-    let sessionEstablished = false
+    setIsLoggingIn(true)
     try {
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email: cleanEmail,
-        password,
-      })
-      if (authError || !authData.user) {
-        if (authError?.message.toLowerCase().includes('email not confirmed')) setShowResendConfirmation(true)
-        throw new Error(authError?.message || 'Login failed. Check your email and password.')
-      }
-      sessionEstablished = true
-      setShowResendConfirmation(false)
-
       const { data: school, error: schoolError } = await supabase
         .from('school_tenants')
         .select('admin_user_id,admin_email,school_id,school_name')
@@ -672,7 +689,7 @@ function AuthScreen() {
       if (!school) throw new Error('The verified school could not be found.')
 
       if (role === 'Admin') {
-        if (school.admin_user_id !== authData.user.id || school.admin_email?.toLowerCase() !== cleanEmail) {
+        if (school.admin_user_id !== userId || school.admin_email?.toLowerCase() !== cleanEmail) {
           throw new Error('This email is not the Admin account registered for the verified School ID.')
         }
         setSessionRole('Admin')
@@ -683,7 +700,7 @@ function AuthScreen() {
           .from('school_user_roles')
           .select('role,allowed_pages,status,person_id')
           .eq('school_id', cleanSchoolId)
-          .eq('user_id', authData.user.id)
+          .eq('user_id', userId)
           .maybeSingle()
         if (membershipError) throw membershipError
         if (!membership || membership.status !== 'active' || membership.role !== role) {
@@ -699,14 +716,59 @@ function AuthScreen() {
       setSchoolId(school.school_id)
       setAuthenticated(true)
     } catch (error) {
-      if (sessionEstablished) {
-        try { await supabase.auth.signOut() } catch { /* Keep the original login error visible. */ }
-      }
+      try { await supabase.auth.signOut() } catch { /* Keep the original login error visible. */ }
       setAuthenticated(false)
       setNotice(error instanceof Error ? error.message : 'Login failed. Please try again.')
     } finally {
       setIsLoggingIn(false)
     }
+  }
+
+  const signIn = async () => {
+    setIsLoggingIn(true)
+    setNotice('')
+    const cleanEmail = email.trim().toLowerCase()
+    try {
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      })
+      if (authError || !authData.user) {
+        if (authError?.message.toLowerCase().includes('email not confirmed')) {
+          if (await askEmailCode({ purpose: 'confirm_email', email: cleanEmail, password }, () => void signIn())) return
+          setShowResendConfirmation(true)
+        }
+        throw new Error(authError?.message || 'Login failed. Check your email and password.')
+      }
+      setShowResendConfirmation(false)
+      const userId = authData.user.id
+      let needed: boolean
+      try { needed = await codeNeeded() } catch (error) { await supabase.auth.signOut().catch(() => undefined); throw error }
+      if (needed) await askSignInCode(() => void openSchool(userId))
+      else await openSchool(userId)
+    } catch (error) {
+      setAuthenticated(false)
+      setNotice(error instanceof Error ? error.message : 'Login failed. Please try again.')
+    } finally {
+      setIsLoggingIn(false)
+    }
+  }
+
+  const submitLogin = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    void signIn()
+  }
+
+  /** Confirms a new account's email with a code. False when the server cannot send codes, so the emailed link is used instead. */
+  const askEmailCode = async (who: Purpose, next: () => void, note?: string, cancelLabel?: string) => {
+    if (!(await codesReady())) return false
+    const sent = await sendCode(who)
+    if (!sent.ok || 'alreadyVerified' in sent) return false
+    setCodeStep({
+      who, sent, note, cancelLabel, cancel: () => setCodeStep(null),
+      next: () => { setCodeStep(null); next() },
+    })
+    return true
   }
 
   const resendConfirmationEmail = async () => {
@@ -720,7 +782,7 @@ function AuthScreen() {
     try {
       const { error } = await supabase.auth.resend({ type: 'signup', email: cleanEmail })
       if (error) throw error
-      setNotice('A new confirmation email has been sent. Open the latest email and click Confirm your email before logging in.')
+      setNotice('If this account is waiting for confirmation, a new email is on its way. Open the latest one and click Confirm your email.')
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Could not resend the confirmation email. Please try again.')
     } finally {
@@ -742,6 +804,10 @@ function AuthScreen() {
       })
       if (error) throw error
       if (!data?.school?.school_id) throw new Error('The School ID was not returned. Please retry.')
+      if (pending.needsEmailConfirmation) {
+        await askEmailCode({ purpose: 'confirm_email', email: pending.email, user_id: pending.userId, registration_token: pending.token },
+          () => setRegistrationResult(v => v && { ...v, needsEmailConfirmation: false }), 'Your email is confirmed. Next, your school details.', 'Confirm later')
+      }
       setRegistrationResult({
         schoolId: data.school.school_id,
         schoolName: data.school.school_name,
@@ -845,7 +911,7 @@ function AuthScreen() {
           password: adminPassword,
         })
         if (signInError || !signInData.user) {
-          setNotice('This Admin email already has an account. Enter the password previously used for this account to finish school registration.')
+          setNotice('Registration could not be completed with these details. If you have used this email with Acadamix before, enter the password you used then, or log in.')
           return
         }
         adminUser = signInData.user
@@ -877,6 +943,24 @@ function AuthScreen() {
     } finally {
       setIsRegistering(false)
     }
+  }
+
+  // The current request id lives in a ref: a resend must not remount the code screen.
+  const challenge = useRef('')
+  useEffect(() => { challenge.current = codeStep?.sent.challengeId || '' }, [codeStep])
+  const verifyCode = async (code: string) => {
+    if (!codeStep) return { ok: false as const, reason: 'expired' as const, message: '' }
+    const result = await checkCode(codeStep.who.purpose, challenge.current, code)
+    if (result.ok && codeStep.who.purpose === 'confirm_email') emailProof.current = challenge.current
+    return result
+  }
+  const resendCode = async () => {
+    if (!codeStep) return { ok: false as const, message: '' }
+    const sent = await sendCode(codeStep.who, true)
+    if (!sent.ok) return sent
+    if ('alreadyVerified' in sent) return { ok: false as const, message: 'This sign-in is already verified. Reload the page.' }
+    challenge.current = sent.challengeId
+    return sent
   }
 
   if(authLoading)return <div className="splash-screen"><div className="splash-mark"><GraduationCap size={42}/></div><div className="splash-title">AI <span>ACADAMIX</span></div><div className="splash-powered">RESTORING SECURE SESSION</div><div className="splash-loader"><i/></div></div>
@@ -918,6 +1002,8 @@ function AuthScreen() {
 
       <section className="auth-card-wrap">
         <div className="auth-card">
+          {codeStep ? <OtpVerification key={codeStep.sent.challengeId} destination={codeStep.sent.destination} resendIn={codeStep.sent.resendIn} expiresIn={codeStep.sent.expiresIn}
+            successNote={codeStep.note} cancelLabel={codeStep.cancelLabel} onVerify={verifyCode} onResend={resendCode} onDone={codeStep.next} onCancel={codeStep.cancel}/> : <>
           <div className="auth-card-heading">
             <div className="auth-card-icon">{mode === 'login' ? <LockKeyhole size={20}/> : <Building2 size={20}/>}</div>
             <div className="auth-mode-switch"><button className={mode === 'login' ? 'selected' : ''} onClick={() => {setMode('login');setNotice('')}} type="button">Log in</button><button className={mode === 'register' ? 'selected' : ''} onClick={() => {setMode('register');setNotice('')}} type="button">Register</button></div>
@@ -1023,6 +1109,7 @@ function AuthScreen() {
               </form>
               <div className="auth-register-prompt">Already registered? <button type="button" onClick={() => {setMode('login');setNotice('')}}>Back to log in <ArrowRight size={14}/></button></div>
             </>}
+          </>}
           </>}
         </div>
         <div className="auth-card-footer"><span><ShieldCheck size={14}/> Secure school access</span><span>© 2026 RADX</span></div>
