@@ -91,10 +91,10 @@ export function PackageEditor() {
     for (const p of doc.prices) { if (p.is_enabled && p.amount_paise === null) return `Enter the ${intervalLabel(p.billing_interval).toLowerCase()} price or turn that period off.`
       if (p.promo_amount_paise !== null && (!p.promo_starts_at || !p.promo_ends_at || p.promo_ends_at <= p.promo_starts_at)) return `Set the start and end of the ${intervalLabel(p.billing_interval).toLowerCase()} promotion.` } return '' }
   const save = async () => { const e = problem(); setErr(e); if (e) return false; setBusy(true)
-    try { await planAction('save_draft', { code, doc: payload() }, 'Edited the package draft'); setSaved(JSON.stringify(doc)); await reload(); toast('Draft saved. Schools see it after you publish.'); return true } catch (x) { setErr((x as Error).message); return false } finally { setBusy(false) } }
+    try { await planAction('save_draft', { code, doc: payload() }, 'Edited the package draft'); setSaved(JSON.stringify(doc)); await reload(); toast('Draft saved. Nothing changes for schools until you publish it.'); return true } catch (x) { setErr((x as Error).message); return false } finally { setBusy(false) } }
   const changes = plan.current ? diff(docOf(plan.current), doc, d) : []
   const publish = async () => { if (dirty && !(await save())) return
-    ask({ title: `Publish ${doc.name}`, confirmLabel: 'Publish', description: plan.current ? `${plan.schools} school(s) stay on the version they agreed to. New purchases use this version.` : 'Schools will see this package and can buy it.',
+    ask({ title: `Publish ${doc.name}`, confirmLabel: 'Publish', description: plan.current ? `${plan.schools} school(s) stay on the version they agreed to until you move them on this page. New purchases use this version.` : 'Schools will see this package and can buy it.',
       body: changes.length > 0 && <ul className="diff">{changes.slice(0, 14).map((c) => <li key={c}>{c}</li>)}{changes.length > 14 && <li>and {changes.length - 14} more</li>}</ul>,
       run: async (r) => { await planAction('publish', { code }, r); reload() } }) }
   const old = plan.versions.filter((v: any) => v.id !== plan.current_version_id && v.status !== 'draft').reduce((n: number, v: any) => n + v.schools, 0)
@@ -106,17 +106,17 @@ export function PackageEditor() {
         <button className="btn" disabled={!dirty || busy} onClick={save}>{busy ? 'Saving…' : dirty ? 'Save draft' : 'Saved'}</button>
         <button className="btn btn-primary" disabled={busy || (!dirty && !plan.draft && plan.status === 'published')} onClick={publish}>Publish</button></>}</>} />
     {err && <div className="alert alert-error" role="alert">{err}</div>}
+    {manage && old > 0 && plan.status === 'published' && <Note tone="warn">{old} school(s) are still on an older version and do not have the changes you published. <span className="row mt">
+          <button className="btn btn-sm" onClick={() => ask({ title: 'Move schools at their next renewal', description: `${old} school(s) are told now, with at least ${d.settings.price_change_notice_days} days notice. The new price and features start at their next renewal.`, confirmLabel: 'Tell schools and schedule', run: async (r) => { await planAction('migrate', { code, mode: 'at_renewal' }, r); reload() } })}>Move at renewal</button>
+          <button className="btn btn-sm" onClick={() => ask({ title: 'Apply new features and limits now', description: 'Features and limits change immediately for these schools. What they already paid does not change. Check first that no school loses something it was promised.', confirmLabel: 'Apply now', danger: true, confirmText: code, run: async (r) => { await planAction('migrate', { code, mode: 'now' }, r); reload() } })}>Apply features now</button></span></Note>}
     <Tabs value={tab} onChange={setTab} tabs={[{ id: 'details', label: 'Details' }, { id: 'pricing', label: 'Pricing' }, { id: 'features', label: 'Features' }, { id: 'limits', label: 'Limits' }, { id: 'versions', label: 'Versions' }]} />
     <fieldset className="plain" disabled={!manage || plan.status === 'archived'}>
       {tab === 'details' && <Details doc={doc} set={set} plan={plan} ask={ask} reload={reload} />}
       {tab === 'pricing' && <Pricing doc={doc} set={set} history={d.price_history.filter((h: any) => h.item_type === 'plan' && h.item_code === code)} />}
       {tab === 'features' && <Features doc={doc} set={set} modules={d.modules} />}
       {tab === 'limits' && <Limits doc={doc} set={set} limits={d.limits} />}
-      {tab === 'versions' && <Card title="Versions" subtitle="Published versions never change. Schools move to a newer version only when you start it here.">
-        <DataTable rows={plan.versions} columns={[{ key: 'version_no', label: 'Version' }, { key: 'status', label: 'State', render: (v: any) => <SubBadge value={v.status === 'published' ? 'published' : v.status === 'draft' ? 'draft' : 'superseded'} /> }, { key: 'name', label: 'Name' }, { key: 'published_at', label: 'Published', render: (v: any) => fmtDate(v.published_at, true) }, { key: 'schools', label: 'Schools', align: 'right' }]} />
-        {old > 0 && plan.status === 'published' && <Note tone="warn">{old} school(s) are on an older version. <span className="row mt">
-          <button className="btn btn-sm" onClick={() => ask({ title: 'Move schools at their next renewal', description: `${old} school(s) are told now, with at least ${d.settings.price_change_notice_days} days notice. The new price and features start at their next renewal.`, confirmLabel: 'Tell schools and schedule', run: async (r) => { await planAction('migrate', { code, mode: 'at_renewal' }, r); reload() } })}>Move at renewal</button>
-          <button className="btn btn-sm" onClick={() => ask({ title: 'Apply new features and limits now', description: 'Features and limits change immediately for these schools. What they already paid does not change. Check first that no school loses something it was promised.', confirmLabel: 'Apply now', danger: true, confirmText: code, run: async (r) => { await planAction('migrate', { code, mode: 'now' }, r); reload() } })}>Apply features now</button></span></Note>}</Card>}
+      {tab === 'versions' && <Card title="Versions" subtitle="Published versions never change. Schools move to a newer version only when you start it on this page.">
+        <DataTable rows={plan.versions} columns={[{ key: 'version_no', label: 'Version' }, { key: 'status', label: 'State', render: (v: any) => <SubBadge value={v.status === 'published' ? 'published' : v.status === 'draft' ? 'draft' : 'superseded'} /> }, { key: 'name', label: 'Name' }, { key: 'published_at', label: 'Published', render: (v: any) => fmtDate(v.published_at, true) }, { key: 'schools', label: 'Schools', align: 'right' }]} /></Card>}
     </fieldset>
     {dialog}
   </>
@@ -180,5 +180,6 @@ function Limits({ doc, set, limits }: { doc: Doc; set: (p: Partial<Doc>) => void
       <div className="row"><input type="number" min={0} aria-label={`${l.name}${bytes ? ' in GB' : ''}`} disabled={v === null} value={!has || v === null ? '' : bytes ? Number((v / GB).toFixed(3)) : v} placeholder={v === null ? 'Unlimited' : 'Not set'}
         onChange={(e) => upd(l.limit_key, e.target.value === '' ? undefined : Math.max(0, Math.round(Number(e.target.value) * (bytes ? GB : 1))))} />{bytes && <span className="muted">GB</span>}
         <label className="check"><input type="checkbox" checked={has && v === null} onChange={(e) => upd(l.limit_key, e.target.checked ? null : 0)} />Unlimited</label></div></div> })}</div>
-    <Note>AI usage has a cost for every request, so set a number for AI instead of Unlimited.</Note></Card>
+    <Note>AI usage has a cost for every request, so set a number for AI instead of Unlimited.</Note>
+    {doc.features['campus_safety.monitoring'] && <Note>AI video hours are counted for all cameras together. One camera watched day and night uses about 730 hours a month; when the hours are used up, AI detection stops until the next month.</Note>}</Card>
 }
