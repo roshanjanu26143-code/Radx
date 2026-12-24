@@ -1,6 +1,6 @@
 import { allowFeature } from '../subscription/entitlements'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
-import {Armchair, Box, Camera, Cctv, ChevronDown, Download, Expand, FileJson, History, LayoutDashboard, Loader2, Minimize, Move3d, PencilRuler, Redo2, RotateCw, Save, School, Settings2, Undo2, Upload} from 'lucide-react'
+import {Armchair, Box, Camera, Cctv, ChevronDown, Download, Expand, FileJson, Footprints, History, LayoutDashboard, Loader2, Minimize, Move3d, PencilRuler, Redo2, RotateCw, Save, School, Settings2, Undo2, Upload} from 'lucide-react'
 import {duplicateObjects, moveEntity, placeAsset} from './actions'
 import {exportJson, exportPlanPng, exportPlanSvg, download} from './exportPlan'
 import {loadStudents, strengthsOf, syncExamRooms, type StudentInfo} from './examSync'
@@ -15,7 +15,8 @@ import {ConfirmDialog, InspectBar, NavControls, SeatLegend, StatusBar, resetCame
 import {deleteSelection, duplicateSelection, selectAll} from './ui/commands'
 import {groundFromScreen} from './scene/Interaction'
 import {LabelOverlay} from './scene/Labels'
-import {useDesign, type AppMode} from './store'
+import {isInside, useDesign, type AppMode} from './store'
+import {startWalk, stopWalk} from './walkStore'
 import type {ViewPreset} from './types'
 import AssetLibrary from './ui/AssetLibrary'
 import BottomPanel from './ui/BottomPanel'
@@ -24,6 +25,7 @@ import Inspector, {type StandardOption} from './ui/Inspector'
 import {ContextMenu, Onboarding, VersionsDialog} from './ui/Overlays'
 import {ClassDetails, ClassSidebar, useClassOverlay} from './ui/ClassPanels'
 import ReportsDialog from './ui/Reports'
+import InsideHud from './ui/InsideHud'
 import RoomsDashboard from './ui/RoomsDashboard'
 import {SeatingDetails, SeatingSidebar, reloadSeatingData, useSeatingOverlay} from './ui/SeatingPanel'
 import ToolRail, {FloorTabs, pickTool, ToolOptions} from './ui/ToolRail'
@@ -33,7 +35,7 @@ import {can, useCameras, useSafety} from '../campus-safety/store'
 import {Camera3DLayer, CameraPlanLayer} from '../campus-safety/CameraLayer'
 import CctvPanel from '../campus-safety/CctvPanel'
 import {useIncidentFocus} from '../campus-safety/CampusMap'
-import {useCctv} from '../campus-safety/cctv'
+import {previewNext, useCctv} from '../campus-safety/cctv'
 import '../campus-safety/campus-safety.css'
 import './SchoolDesign.css'
 
@@ -83,11 +85,11 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
 
   const openTab = useCallback((mode: AppMode) => {
     const st = useDesign.getState()
-    if (mode !== st.mode) st.set({mode, tool: 'select', placing: null, selection: [], benchEdit: false, inspect: null, menu: null, level: mode === 'design' ? st.level : Math.max(0, st.level), ...(st.view === '2d' ? {presetNonce: Date.now()} : {})})
+    if (mode !== st.mode) st.set({mode, tool: 'select', placing: null, selection: [], benchEdit: false, inspect: null, walk: null, viewFrom: null, menu: null, level: mode === 'design' ? st.level : Math.max(0, st.level), ...(st.view === '2d' ? {presetNonce: Date.now()} : {})})
     if ((mode === 'seating') !== seatingPageRef.current) { seatingPageRef.current = mode === 'seating'; onSeatingPage?.(mode === 'seating') }
   }, [onSeatingPage])
   // ---- security cameras (Campus Safety): placed on this same design, saved with their own function ----
-  const safety = useSafety(st => st.access), wantCamera = useSafety(st => st.openCamera), cctv = !!safety?.available && !!safety.entitled
+  const safety = useSafety(st => st.access), wantCamera = useSafety(st => st.openCamera), cctv = !!safety?.available && !!safety.entitled, inside = isInside(s)
   useEffect(() => { if (!loading && cctv && wantCamera) openTab('cctv') }, [loading, cctv, wantCamera, openTab])
   // the menu entry was used while the workspace is open
   useEffect(() => {
@@ -206,6 +208,7 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
       if (typing(e)) return
       const mod = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
+      if (isInside(st)) { if (mod && ['z', 'y', 's', 'd'].includes(k)) e.preventDefault(); return }   // walking has its own keys
       if (st.inspect) { if (e.key === 'Escape') st.set({inspect: null}); return }
       if (st.confirm) return
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return }
@@ -294,17 +297,20 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
   }
 
   const seatingOverlay = useSeatingOverlay(s.mode === 'seating'), classOverlay = useClassOverlay({standards, students}, s.mode === 'class')
+  // the camera tool: cameras belong to Campus Safety, so the tool opens that tab with a new camera
+  const canPlan = cctv && can(safety, 'edit_locations') && can(safety, 'register_cameras')
+  const addCamera = () => { setLibraryOpen(false); openTab('cctv'); useCctv.setState({adding: true, picked: null, placing: null, draft: null}) }
   const overlay: SeatOverlay | undefined = seatingOverlay ?? classOverlay
   const editing = s.mode === 'design'
   const setView = (view: '2d' | '3d') => {
     if (view === '3d' && !allowFeature('school_design.view_3d')) return
-    if (view === s.view) return
-    s.set({view, inspect: null, tool: s.tool === 'pan' || s.tool === 'measure' ? 'select' : s.tool, ...(view === '3d' ? {preset: 'perspective' as const, presetNonce: Date.now()} : {gizmo: 'select' as const})})
+    if (view === s.view && !inside) return
+    s.set({view, inspect: null, walk: null, viewFrom: null, tool: s.tool === 'pan' || s.tool === 'measure' ? 'select' : s.tool, ...(view === '3d' ? {preset: 'perspective' as const, presetNonce: Date.now()} : {gizmo: 'select' as const})})
   }
   const saveText = s.saveState === 'saving' ? 'Saving…' : s.saveState === 'error' ? 'Save failed' : s.lastSavedAt ? (s.saveState === 'local' ? 'Saved on device ' : 'Saved ') + timeLabel(s.lastSavedAt) : 'Not saved yet'
-  const setPreset = (p: ViewPreset) => allowFeature('school_design.view_3d') && s.set({preset: p, presetNonce: Date.now(), view: '3d', inspect: null})
+  const setPreset = (p: ViewPreset) => allowFeature('school_design.view_3d') && s.set({preset: p, presetNonce: Date.now(), view: '3d', inspect: null, walk: null, viewFrom: null})
 
-  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + ' is-' + s.mode + '-mode'} ref={rootRef}>
+  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + ' is-' + s.mode + '-mode' + (s.walk ? ' is-walking' : '')} ref={rootRef}>
     <header className="sd-toolbar" role="toolbar" aria-label="School Design toolbar">
       <div className="sd-tb-group sd-project">
         <span className="sd-logo"><Box size={16}/></span>
@@ -317,16 +323,17 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
         <IconButton icon={<Undo2 size={15}/>} label="Undo" shortcut="Ctrl+Z" onClick={s.undo} disabled={!s.past.length}/>
         <IconButton icon={<Redo2 size={15}/>} label="Redo" shortcut="Ctrl+Shift+Z" onClick={s.redo} disabled={!s.future.length}/>
       </div>
-      <div className="sd-modes" role="tablist" aria-label="Workspace">{TABS.filter(t => t.mode !== 'cctv' || cctv).map(t => <button key={t.mode} type="button" role="tab" aria-selected={s.mode === t.mode} className={s.mode === t.mode ? 'is-active' : ''} onClick={() => openTab(t.mode)}><t.icon size={14}/><span>{t.label}</span></button>)}</div>
+      <div className="sd-modes" role="tablist" aria-label="Workspace">{TABS.filter(t => t.mode !== 'cctv' || cctv).map(t => <button key={t.mode} type="button" role="tab" aria-label={t.label} title={t.label} aria-selected={s.mode === t.mode} className={s.mode === t.mode ? 'is-active' : ''} onClick={() => openTab(t.mode)}><t.icon size={14}/><span>{t.label}</span></button>)}</div>
       {s.mode !== 'rooms' && <div className="sd-tb-group">
         <div className="sd-segment" role="group" aria-label="2D or 3D">
           <button type="button" className={s.view === '2d' ? 'is-active' : ''} aria-pressed={s.view === '2d'} onClick={() => setView('2d')}>2D</button>
           <button type="button" className={s.view === '3d' ? 'is-active' : ''} aria-pressed={s.view === '3d'} onClick={() => setView('3d')}>3D</button>
         </div>
+        <button type="button" className={'sd-tb-btn' + (s.walk ? ' is-active' : '')} aria-pressed={!!s.walk} disabled={loading} onClick={() => s.walk ? stopWalk() : startWalk()} title="Walk through the school in 3D, as if you were there"><Footprints size={14}/><span>Walk</span></button>
         {s.view === '3d' && <Dropdown label="" title="Camera views" icon={<Camera size={14}/>}>
           {(['perspective', 'top', 'front', 'back', 'left', 'right'] as ViewPreset[]).map(p => <button key={p} type="button" onClick={() => setPreset(p)}>{p === 'perspective' ? '3D perspective' : p[0].toUpperCase() + p.slice(1)} view</button>)}
         </Dropdown>}
-        {s.view === '3d' && editing && <>
+        {s.view === '3d' && editing && !inside && <>
           <IconButton icon={<Move3d size={15}/>} label="Move with arrows" shortcut="G" active={s.gizmo === 'translate'} onClick={() => s.set({gizmo: s.gizmo === 'translate' ? 'select' : 'translate', tool: 'select', placing: null})}/>
           <IconButton icon={<RotateCw size={15}/>} label="Rotate with the ring" shortcut="R" active={s.gizmo === 'rotate'} onClick={() => s.set({gizmo: s.gizmo === 'rotate' ? 'select' : 'rotate', tool: 'select', placing: null})}/>
         </>}
@@ -360,21 +367,23 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
       {s.mode === 'seating' ? <SeatingSidebar schoolId={schoolId} onSave={() => void save()} onPublish={publish} onRevise={reason => void revise(reason)} onReports={() => setReportsOpen(true)}/>
         : s.mode === 'class' ? <ClassSidebar standards={standards} students={students}/>
         : s.mode === 'cctv' ? null
-        : <ToolRail libraryOpen={libraryOpen} onLibrary={() => setLibraryOpen(!libraryOpen)}/>}
+        : <ToolRail libraryOpen={libraryOpen} onLibrary={() => setLibraryOpen(!libraryOpen)} onCamera={canPlan ? addCamera : undefined}/>}
       <div className="sd-center">
         <div className={'sd-canvas tool-' + s.tool + (s.dragging ? ' is-dragging' : '') + (s.view === '2d' ? ' is-2d' : '')} ref={canvasRef}
           onPointerMove={e => { const p = groundFromScreen(e.clientX, e.clientY); useCursorPoint.getState().set(p ? p.x : null, p ? p.z : null) }}
           onPointerLeave={() => useCursorPoint.getState().set(null, null)} onDragOver={e => { if (e.dataTransfer.types.includes('text/sd-asset')) e.preventDefault() }} onDrop={onDrop}>
-          {loading ? <div className="sd-loading"><Loader2 size={22} className="sd-spin"/> Loading school design…</div> : s.view === '2d' ? <Blueprint overlay={overlay} layer={s.mode === 'cctv' ? px => <CameraPlanLayer px={px} schoolId={schoolId} editable={can(safety, 'edit_locations')}/> : undefined}/> : <Viewport overlay={overlay}>{s.mode === 'cctv' && <Camera3DLayer/>}</Viewport>}
+          {loading ? <div className="sd-loading"><Loader2 size={22} className="sd-spin"/> Loading school design…</div> : s.view === '2d' ? <Blueprint overlay={overlay} layer={s.mode === 'cctv' ? px => <CameraPlanLayer px={px} schoolId={schoolId} editable={can(safety, 'edit_locations')}/> : undefined}/> : <Viewport overlay={overlay}>{cctv && (s.mode === 'cctv' || inside) && <Camera3DLayer/>}</Viewport>}
           {!loading && s.view === '3d' && <LabelOverlay/>}
-          {!loading && !s.inspect && <div className="sd-canvas-top"><ToolOptions/>{!editing && <span className="sd-hint-pill">{s.mode === 'seating' ? <SeatingHint/> : s.mode === 'cctv' ? 'Click a camera to see and change its place' : <ClassHint/>}</span>}
+          {!loading && <InsideHud onNext={previewNext}/>}
+          {cctv && inside && s.mode !== 'cctv' && <LoadCameras schoolId={schoolId}/>}
+          {!loading && !s.inspect && !inside && <div className="sd-canvas-top"><ToolOptions/>{!editing && <span className="sd-hint-pill">{s.mode === 'seating' ? <SeatingHint/> : s.mode === 'cctv' ? 'Click a camera to see and change its place' : <ClassHint/>}</span>}
             {editing && s.view === '2d' && s.tool === 'select' && !s.design.rooms.length && <span className="sd-hint-pill">Pick <b>Room</b> on the left, then drag on the grid to draw your first room</span>}</div>}
-          {!loading && !s.inspect && <NavControls/>}
-          {!loading && !s.inspect && <FloorTabs canAdd={editing}/>}
+          {!loading && !s.inspect && !inside && <NavControls/>}
+          {!loading && !s.inspect && !inside && <FloorTabs canAdd={editing}/>}
           {!loading && s.inspect && <InspectBar/>}
-          {!loading && overlay && !s.inspect && <SeatLegend mode={s.mode}/>}
-          {!loading && editing && !s.inspect && <Onboarding onSave={() => void save()} onAllot={() => openTab('class')}/>}
-          {libraryOpen && editing && !s.inspect && <div className="sd-library-drawer"><AssetLibrary onClose={() => setLibraryOpen(false)}/></div>}
+          {!loading && overlay && !s.inspect && !inside && <SeatLegend mode={s.mode}/>}
+          {!loading && editing && !s.inspect && !inside && <Onboarding onSave={() => void save()} onAllot={() => openTab('class')}/>}
+          {libraryOpen && editing && !s.inspect && !inside && <div className="sd-library-drawer"><AssetLibrary onClose={() => setLibraryOpen(false)} onCamera={canPlan ? addCamera : undefined}/></div>}
           {s.toast && <Toast text={s.toast}/>}
         </div>
         <StatusBar/>
@@ -398,9 +407,11 @@ function CctvSide({schoolId, ready}: {schoolId: string; ready: boolean}) {
   const editable = useSafety(st => can(st.access, 'edit_locations'))
   useCameras(schoolId)
   useIncidentFocus(schoolId, ready)
-  useEffect(() => () => useCctv.setState({picked: null, placing: null, draft: null, hot: null}), [])
+  useEffect(() => () => useCctv.setState({picked: null, placing: null, draft: null, hot: null, adding: false}), [])
   return <CctvPanel schoolId={schoolId} editable={editable}/>
 }
+/** Cameras seen while walking from another tab. */
+function LoadCameras({schoolId}: {schoolId: string}) { useCameras(schoolId, 30); return null }
 const Toast = ({text}: {text: string}) => <div className="sd-toast" role="status">{text}<button type="button" onClick={() => useDesign.getState().set({toast: ''})} aria-label="Dismiss">×</button></div>
 
 function ClassHint() {

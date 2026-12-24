@@ -4,7 +4,7 @@ import {Edges} from '@react-three/drei'
 import {Color, Matrix4, type InstancedMesh} from 'three'
 import {assetOf, type AssetDef} from '../assets'
 import {floorElevation} from '../geometry'
-import {useDesign} from '../store'
+import {isInside, useDesign} from '../store'
 import {repeated, type TextureKind} from '../textures'
 import type {DesignObject, SchoolDesign} from '../types'
 import {WallObjects} from './BuildingLayer'
@@ -81,7 +81,7 @@ export function ObjectsLayer({items, interactive = true}: {items: PlacedObject[]
     return [...map.entries()]
   }, [items])
   const walls = useMemo(() => items.filter(p => p.o.asset === 'wall'), [items])
-  const cut = useDesign(s => s.cutaway && s.level >= 0 && !s.inspect ? 1.3 : null)
+  const cut = useDesign(s => s.cutaway && s.level >= 0 && !s.inspect && !isInside(s) ? 1.3 : null)
   const surfaces = useMemo(() => items.filter(p => assetOf(p.o.asset).surface), [items])
   const onPick = (o: DesignObject, e: ThreeEvent<MouseEvent>) => { if (tool === 'select') pressEntity({kind: 'object', id: o.id}, e) }
   const onMenu = (o: DesignObject, e: ThreeEvent<MouseEvent>) => { const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'object', id: o.id}); setState({menu: {x, y, target: {kind: 'object', id: o.id}}}) }) }
