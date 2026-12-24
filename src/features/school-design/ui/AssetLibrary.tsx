@@ -2,7 +2,7 @@ import {useMemo, useState} from 'react'
 import {Canvas} from '@react-three/fiber'
 import {OrbitControls} from '@react-three/drei'
 import {Matrix4} from 'three'
-import {Armchair, Boxes, Building2, Bus, DoorOpen, Flower2, Footprints, LayoutGrid, Search, Shapes, Sparkles, SquareDashed, TreePine, X} from 'lucide-react'
+import {Armchair, Boxes, Building2, Bus, Cctv, DoorOpen, Flower2, Footprints, LayoutGrid, Search, Shapes, Sparkles, SquareDashed, TreePine, X} from 'lucide-react'
 import {CATEGORIES, assetOf, searchAssets, type AssetDef, type Category} from '../assets'
 import {useDesign} from '../store'
 import {geometryOf, material, partMatrix} from '../scene/materials'
@@ -36,7 +36,7 @@ export function AssetPreview({assetKey}: {assetKey: string}) {
   </div>
 }
 
-export default function AssetLibrary({onClose}: {onClose: () => void}) {
+export default function AssetLibrary({onClose, onCamera}: {onClose: () => void; onCamera?: () => void}) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<Category | 'All'>('All')
   const [hover, setHover] = useState('bench2')
@@ -44,6 +44,8 @@ export default function AssetLibrary({onClose}: {onClose: () => void}) {
   const set = useDesign(s => s.set)
   const list = useMemo(() => searchAssets(query, category), [query, category])
   const grouped = useMemo(() => CATEGORIES.map(c => [c, list.filter(a => a.category === c)] as const).filter(([, l]) => l.length), [list])
+  // cameras are kept by Campus Safety, not in the design itself
+  const camera = onCamera && category === 'All' && 'cctv security camera campus safety'.includes(query.trim().toLowerCase())
   const pick = (a: AssetDef) => {
     const st = useDesign.getState()
     set({tool: 'place', placing: a.key, selection: [], level: a.special === 'building' || a.category === 'Campus' || a.category === 'Vehicles' || a.category === 'Landscape' ? st.level : Math.max(0, st.level)})
@@ -55,6 +57,8 @@ export default function AssetLibrary({onClose}: {onClose: () => void}) {
       {(['All', ...CATEGORIES] as const).map(c => <button key={c} type="button" role="tab" aria-selected={category === c} className={category === c ? 'is-active' : ''} onClick={() => setCategory(c)}>{c}</button>)}
     </div>
     <div className="sd-asset-scroll">
+      {camera && <div className="sd-asset-group"><h5><Cctv size={13}/> Campus Safety</h5><div className="sd-asset-grid"><button type="button" className="sd-asset" onClick={onCamera} title="Add a security camera to the plan">
+        <span className="sd-swatch" style={{background: '#E8EEF2'}}><Cctv size={14}/></span><span>CCTV camera</span></button></div></div>}
       {grouped.map(([cat, items]) => {
         const Icon = ICONS[cat]
         return <div key={cat} className="sd-asset-group">
@@ -70,7 +74,7 @@ export default function AssetLibrary({onClose}: {onClose: () => void}) {
           </div>
         </div>
       })}
-      {!grouped.length && <p className="sd-empty">No assets match “{query}”.</p>}
+      {!grouped.length && !camera && <p className="sd-empty">No assets match “{query}”.</p>}
     </div>
     <AssetPreview assetKey={hover}/>
   </aside>

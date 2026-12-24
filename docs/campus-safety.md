@@ -28,6 +28,11 @@ camera / recorder ──LAN──> safety gateway (safety-gateway/) ──HTTPS�
 - Camera address and password are sealed in the browser for one gateway (AES-256-GCM key wrapped with RSA-OAEP). The server
   stores only the sealed text and never returns it.
 - The location comes from the camera's place in School Design at the time of the alert and is copied into the incident.
+- Cameras are added from School Design with the CCTV tool or in the CCTV tab. They are Campus Safety records, not design objects.
+- "See its view in 3D" draws what a camera would see from its place, height, direction and angle. It is always labelled a simulation
+  and never uses camera pictures. The tilt is not stored, so it is estimated (aimed at the middle of the camera's range).
+- The walk view of School Design (`walk.ts`, `scene/Inside.tsx`) works for every school with 3D; cameras appear in it only with
+  Campus Safety. Rules for walls, doors and stairs: `npm run test:walk`. By hand: `/tests/harness/school-plan.html?editor&cctv`.
   If the plan changed since, the alert and the plan say so.
 - Nothing runs before the Admin confirmed the privacy points. Placing a camera in a room whose name shows a toilet or changing room is refused.
 - "Delivered" needs proof: the app showed it, or the provider confirmed it. Everything else is "Sent", "Failed" or "Not sent" with the reason.

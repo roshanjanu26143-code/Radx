@@ -1,13 +1,15 @@
 import { create } from 'zustand'
-import { locate, type Rect } from '../school-design/geometry'
-import { useDesign } from '../school-design/store'
+import { elevationAtLevel, floorElevation, floorById, locate, type Rect } from '../school-design/geometry'
+import { roomWall } from '../school-design/openings'
+import { lookFrom } from '../school-design/walkStore'
+import { useDesign, type ViewFrom } from '../school-design/store'
 import type { SchoolDesign } from '../school-design/types'
-import { errorText, rpc, type Camera, type CameraLocation, type Place } from './api'
+import { errorText, placeText, rpc, type Camera, type CameraLocation, type Place } from './api'
 import { refreshCameras, useSafety } from './store'
 
 /** What the person is doing with cameras on the School Design plan. */
-interface CctvState { picked: string | null; placing: string | null; coverage: boolean; draft: { id: string; at: CameraLocation } | null; busy: boolean; hot: { cameraId: string; at: CameraLocation; roomId: string | null } | null; set: (p: Partial<CctvState>) => void }
-export const useCctv = create<CctvState>(set => ({ picked: null, placing: null, coverage: true, draft: null, busy: false, hot: null, set: p => set(p) }))
+interface CctvState { picked: string | null; placing: string | null; coverage: boolean; draft: { id: string; at: CameraLocation } | null; adding: boolean; busy: boolean; hot: { cameraId: string; at: CameraLocation; roomId: string | null } | null; set: (p: Partial<CctvState>) => void }
+export const useCctv = create<CctvState>(set => ({ picked: null, placing: null, coverage: true, draft: null, adding: false, busy: false, hot: null, set: p => set(p) }))
 
 export const DEFAULT_VIEW = { mount_height: 2.6, rotation: 0, fov: 90, range_m: 8 }
 const round = (v: number) => Math.round(v * 100) / 100
@@ -18,7 +20,9 @@ export const direction = (deg: number) => ({ x: Math.sin(deg * Math.PI / 180), z
 export function locationAt(x: number, z: number, level: number, before?: CameraLocation): CameraLocation {
   const design = useDesign.getState().design, hit = locate(design, x, z, Math.max(0, level))
   const place: Place = hit.roomId ? 'room' : hit.buildingId ? (before?.place && before.place !== 'room' && before.place !== 'outdoor' ? before.place : 'corridor') : before?.place === 'entrance' || before?.place === 'other' ? before.place : 'outdoor'
-  return { ...DEFAULT_VIEW, ...before, state: 'ok', building_id: hit.buildingId ?? null, floor_id: hit.floorId ?? null, room_id: hit.roomId ?? null, level: hit.buildingId ? Math.max(0, level) : 0, place, place_label: hit.roomId ? '' : before?.place_label ?? '', x: round(x), z: round(z) }
+  // a new camera in a room looks towards the middle of it
+  const room = before ? undefined : design.rooms.find(r => r.id === hit.roomId), aim = room ? { rotation: (Math.round(Math.atan2(room.x - x, z - room.z) * 180 / Math.PI / 5) * 5 + 360) % 360 } : {}
+  return { ...DEFAULT_VIEW, ...aim, ...before, state: 'ok', building_id: hit.buildingId ?? null, floor_id: hit.floorId ?? null, room_id: hit.roomId ?? null, level: hit.buildingId ? Math.max(0, level) : 0, place, place_label: hit.roomId ? '' : before?.place_label ?? '', x: round(x), z: round(z) }
 }
 export async function saveLocation(schoolId: string, camera: Camera, at: CameraLocation | null) {
   useCctv.setState({ busy: true, ...(at ? { draft: { id: camera.id, at } } : {}) })
@@ -72,3 +76,33 @@ export function coverage(at: CameraLocation, { inside: room, outside }: { inside
   return out
 }
 export const pickedCamera = () => useSafety.getState().list?.cameras.find(c => c.id === useCctv.getState().picked)
+
+/** Height of the camera above the ground, kept below the ceiling of its floor. */
+export function cameraHeight(design: SchoolDesign, at: CameraLocation) {
+  const b = design.buildings.find(x => x.id === at.building_id), floor = floorById(b, at.floor_id ?? undefined), up = at.mount_height ?? DEFAULT_VIEW.mount_height
+  return b ? { floor: floor ? floorElevation(b, floor.id) : elevationAtLevel(b, at.level ?? 0), up: Math.min(up, (floor?.height ?? 3.4) - 0.35) } : { floor: 0, up }
+}
+/** The planned view of a camera in the 3D school. Its tilt is not stored, so it looks at the middle of its range. */
+export function viewOf(design: SchoolDesign, c: Camera, at: CameraLocation): ViewFrom | null {
+  if (at.x == null || at.z == null) return null
+  const room = design.rooms.find(r => r.id === at.room_id), box = room ?? design.buildings.find(b => b.id === at.building_id), { floor, up } = cameraHeight(design, at)
+  // a camera drawn on the wall line looks out from the inner side of that wall
+  const gap = room ? roomWall(room) + 0.12 : 0.35, keep = (v: number, mid: number, size: number) => { const h = Math.max(0, size / 2 - gap); return Math.max(mid - h, Math.min(mid + h, v)) }
+  const range = at.range_m ?? DEFAULT_VIEW.range_m
+  return { id: c.id, title: `${c.code} ${c.name}`, place: placeText(at), x: box ? keep(at.x, box.x, box.width) : at.x, z: box ? keep(at.z, box.z, box.depth) : at.z, y: floor + up,
+    yaw: -(at.rotation ?? 0) * Math.PI / 180, pitch: -Math.max(0.12, Math.min(0.75, Math.atan2(up - 1, range * 0.55))), fov: at.fov ?? DEFAULT_VIEW.fov, range }
+}
+export function previewCamera(c: Camera) {
+  const v = viewOf(useDesign.getState().design, c, locationOf(c, useCctv.getState().draft))
+  if (v) { useCctv.setState({ picked: c.id, placing: null }); lookFrom(v) }
+}
+/** The next or previous camera that has a place on the plan. */
+export function previewNext(step: 1 | -1) {
+  const list = (useSafety.getState().list?.cameras ?? []).filter(c => c.location.x != null), i = list.findIndex(c => c.id === useDesign.getState().viewFrom?.id)
+  if (list.length) previewCamera(list[(i + step + list.length) % list.length])
+}
+/** First free ID in the school's own numbering: CAM-001, CAM-002 … */
+export function nextCode(cameras: Camera[]) {
+  const used = new Set(cameras.map(c => c.code))
+  for (let n = 1; ; n++) { const code = 'CAM-' + String(n).padStart(3, '0'); if (!used.has(code)) return code }
+}

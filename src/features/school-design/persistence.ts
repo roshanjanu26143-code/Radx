@@ -25,7 +25,8 @@ export function isValidDesign(d: unknown): d is SchoolDesign {
 /** Fill in fields added after a design was saved so older saves keep opening. */
 export function normalizeDesign(d: SchoolDesign): SchoolDesign {
   return {...newDesign(d.name), ...d, templates: Array.isArray(d.templates) ? d.templates : [],
-    rooms: d.rooms.map(r => Object.assign({doorOffset: 0.85, windowSide: 'north', floorMaterial: 'tiles', wallColor: '#F3E8D2', standard: '', section: '', examAvailable: true}, r)),
+    buildings: d.buildings.map(b => Object.assign({entranceSide: 'south', entranceOffset: 0.5, wallThickness: 0.25, color: '#EAD9BB', roofColor: '#B3AA9C'}, b)),
+    rooms: d.rooms.map(r => Object.assign({doorSide: 'none', doorOffset: 0.85, windowSide: 'north', floorMaterial: 'tiles', wallColor: '#F3E8D2', standard: '', section: '', examAvailable: true}, r)),
     objects: d.objects.map(o => Object.assign({y: 0, rotation: 0}, o))}
 }
 

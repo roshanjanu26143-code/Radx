@@ -1,5 +1,6 @@
 import {create} from 'zustand'
 import {newDesign} from './defaults'
+import type {WalkStart} from './walk'
 import type {DesignObject, GizmoMode, RoomType, SchoolDesign, Selection, Tool, ViewPreset} from './types'
 
 const HISTORY_LIMIT = 80
@@ -19,6 +20,9 @@ export interface DragInfo {
 export interface ConfirmState { title: string; message: string; confirmLabel: string; onConfirm: () => void }
 
 export interface ContextMenuState { x: number; y: number; target: Selection }
+
+/** Looking out from a fixed point, such as a planned camera. Angles in radians, `fov` is the full viewing angle in degrees. */
+export interface ViewFrom { id: string; title: string; place: string; x: number; y: number; z: number; yaw: number; pitch: number; fov: number; range: number }
 
 interface DesignState {
   design: SchoolDesign
@@ -66,6 +70,10 @@ interface DesignState {
   dimensions: boolean
   /** room being inspected in first person (3D) */
   inspect: string | null
+  /** walking through the whole school in first person (3D); `back` is the view to return to */
+  walk: (WalkStart & {back: '2d' | '3d'}) | null
+  /** seeing the 3D school from a fixed point; `back` as above */
+  viewFrom: (ViewFrom & {back: '2d' | '3d'}) | null
 
   load: (design: SchoolDesign) => void
   /** apply a change and record it for undo */
@@ -117,8 +125,10 @@ export const useDesign = create<DesignState>((set, get) => ({
   roomType: 'classroom',
   dimensions: true,
   inspect: null,
+  walk: null,
+  viewFrom: null,
 
-  load: design => set({design, past: [], future: [], selection: [], revision: 0}),
+  load: design => set({design, walk: null, viewFrom: null, past: [], future: [], selection: [], revision: 0}),
   change: (fn, opts) => {
     const {design, past, revision} = get()
     const draft: SchoolDesign = structuredClone(design)
@@ -164,3 +174,6 @@ export const useDesign = create<DesignState>((set, get) => ({
   focusOn: (x, z, y, size) => set({focus: {x, z, y, size, nonce: Date.now()}}),
   askConfirm: (message, onConfirm, opts) => set({confirm: {message, onConfirm, title: opts?.title ?? 'Please confirm', confirmLabel: opts?.confirmLabel ?? 'Delete'}}),
 }))
+
+/** The person sees the finished school from inside: no cut walls, all floors and roofs, no editing. */
+export const isInside = (s: DesignState) => !!s.walk || !!s.viewFrom

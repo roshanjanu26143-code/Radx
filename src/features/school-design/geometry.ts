@@ -64,6 +64,19 @@ export const containsRect = (outer: Rect, inner: Rect, tol = 0.01) =>
 export const rectsOverlap = (a: Rect, b: Rect, tol = 0.02) =>
   Math.abs(a.x - b.x) < (a.width + b.width) / 2 - tol && Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 - tol
 
+/** What is left of a rectangle after cutting other rectangles out of it. */
+export function cutRect(r: Rect, cuts: Rect[]): Rect[] {
+  let parts: Rect[] = [{x: r.x, z: r.z, width: r.width, depth: r.depth}]
+  for (const c of cuts) parts = parts.flatMap(p => {
+    if (!rectsOverlap(p, c, 0)) return [p]
+    const x0 = p.x - p.width / 2, x1 = p.x + p.width / 2, z0 = p.z - p.depth / 2, z1 = p.z + p.depth / 2
+    const a0 = Math.max(x0, c.x - c.width / 2), a1 = Math.min(x1, c.x + c.width / 2), b0 = Math.max(z0, c.z - c.depth / 2), b1 = Math.min(z1, c.z + c.depth / 2)
+    return [[x0, x1, z0, b0], [x0, x1, b1, z1], [x0, a0, b0, b1], [a1, x1, b0, b1]].filter(([p0, p1, q0, q1]) => p1 - p0 > 0.01 && q1 - q0 > 0.01)
+      .map(([p0, p1, q0, q1]) => ({x: (p0 + p1) / 2, z: (q0 + q1) / 2, width: p1 - p0, depth: q1 - q0}))
+  })
+  return parts
+}
+
 /** Axis-aligned footprint of a rotated object. */
 export function objectFootprint(o: DesignObject): Rect {
   const r = ((o.rotation % 180) + 180) % 180
