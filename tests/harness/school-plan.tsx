@@ -5,7 +5,8 @@ import '../../src/theme.css'
 import '../../src/styles.css'
 import {useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {makeBuilding, makeRoom, newDesign} from '../../src/features/school-design/defaults'
+import {furnishClassroom, makeBuilding, makeObject, makeRoom, newDesign} from '../../src/features/school-design/defaults'
+import {makeOpeningsEditable} from '../../src/features/school-design/openings'
 
 const SCHOOL = 'SCH-TEST'
 const d = newDesign('Harness campus')
@@ -15,6 +16,16 @@ d.rooms.push(makeRoom(d, a, a.floors[0].id, '102', 'classroom', 0, 0, 10, 9))
 d.rooms.push(makeRoom(d, a, a.floors[0].id, '103', 'classroom', 12, 0, 10, 9))
 d.rooms.push(makeRoom(d, a, a.floors[1].id, '201', 'classroom', -12, 0, 10, 9))
 d.rooms.forEach(r => { r.examAvailable = true })
+// ?cctv: a school with Campus Safety, furnished rooms, a staircase and two cameras
+const cctv = location.search.includes('cctv')
+if (cctv) {
+  a.entranceOffset = 0.35
+  d.rooms.slice(0, 2).forEach(r => { r.windowSide = 'south'; d.objects.push(...furnishClassroom(r)); makeOpeningsEditable(d, r) })
+  d.objects.push(makeObject('stairs', 18.6, -3, {buildingId: a.id, floorId: a.floors[0].id, height: a.floors[0].height, width: 1.6}), makeObject('tree', -8, 18), makeObject('tree', 9, 16), makeObject('car', 14, 14, {rotation: 90}))
+}
+const cam = (id: string, code: string, name: string, location: object) => ({id, code, name, is_simulated: false, is_enabled: true, status: 'offline', status_code: 'not_connected', connection_id: null, connection_kind: null, channel: null, ai_enabled: false, ai_status: 'off', recording: 'none', can_view: true, open_incidents: 0, top_priority: null, location})
+const here = (floor: number, room: number | null, x: number, z: number, rotation: number, fov = 90) => ({state: 'ok', building_id: a.id, floor_id: a.floors[floor].id, room_id: room === null ? null : d.rooms[room].id, level: floor, place: room === null ? 'corridor' : 'room', place_label: '', building_name: a.name, floor_name: ['Ground Floor', 'First Floor'][floor], place_name: room === null ? 'Corridor' : d.rooms[room].name, x, z, rotation, fov, range_m: 10, mount_height: 2.6})
+const cameras: any[] = [cam('c1', 'CAM-001', 'Room 101', here(0, 0, -16.8, -4.3, 130)), cam('c2', 'CAM-002', 'Long corridor', here(0, null, -19.5, 5.7, 90, 120))]
 
 const names = ['Aarav', 'Diya', 'Ishaan', 'Kavya', 'Rohan', 'Meera', 'Arjun', 'Saanvi', 'Vihaan', 'Ananya', 'Karthik', 'Nila', 'Pranav', 'Riya', 'Surya', 'Tara']
 const std = (s: string, n: number, sec = 'A') => Array.from({length: n}, (_, i) => ({person_id: s.replace(/\D/g, '') + sec + String(i + 1).padStart(2, '0'), full_name: names[i % 16] + ' ' + s.replace('Std ', 'S') + sec + (i + 1), record_type: 'Student', details: {joining_standard: s, section: sec, roll_number: String(i + 1)}}))
@@ -57,6 +68,9 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       db.school_exam_seat_publications.push({id: 'pub' + revision, school_id: SCHOOL, academic_year: args.p_academic_year, exam_name: args.p_exam_name, revision, status: 'published', published_at: new Date().toISOString()})
       return json(revision)
     }
+    if (fn === 'safety_cameras') return json({cameras, connections: [], gateways: []})
+    if (fn === 'safety_save_camera') { const c = cam('c' + (cameras.length + 1), args.p_camera.code, args.p_camera.name, {state: 'missing'}); cameras.push(c); return json({id: c.id}) }
+    if (fn === 'safety_place_camera') { const c = cameras.find(x => x.id === args.p_camera_id); c.location = args.p_location ? {...args.p_location, state: 'ok', level: Math.max(0, a.floors.findIndex(f => f.id === args.p_location.floor_id)), building_name: a.name, floor_name: 'Ground Floor', place_name: d.rooms.find(r => r.id === args.p_location.room_id)?.name ?? 'Corridor'} : {state: 'missing'}; return json(c.location) }
     if (fn === 'open_school_exam_seat_revision') { pubs.forEach(p => { if (p.status === 'published') p.status = 'revising' }); return json(null) }
     return json({message: 'unknown rpc'}, 404)
   }
@@ -84,6 +98,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 const {default: SchoolDesign} = await import('../../src/features/school-design/SchoolDesign')
 ;(window as any).__seating = await import('../../src/features/school-design/seating')
 localStorage.setItem('sd-debug', '1')
+if (cctv) { const {useSafety} = await import('../../src/features/campus-safety/store'); useSafety.setState({schoolId: SCHOOL, loaded: true, access: {available: true, entitled: true, active: true, role: 'Admin', permissions: ['edit_locations', 'register_cameras', 'view_overview', 'view_feeds']} as any}) }
 if (location.search.includes('dark')) document.documentElement.dataset.theme = 'dark'
 const standards = ['Std 8', 'Std 9', 'Std 10'].map(name => ({name, sections: ['A']}))
 function Page() {

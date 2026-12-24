@@ -1,18 +1,19 @@
 import { useEffect, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import { DoubleSide, Shape } from 'three'
-import { groundFromScreen, activeElevation } from '../school-design/scene/Interaction'
+import { groundFromScreen } from '../school-design/scene/Interaction'
 import { usePublishLabels, type Label } from '../school-design/scene/Labels'
-import { useDesign } from '../school-design/store'
-import { elevationAtLevel, snapTo } from '../school-design/geometry'
+import { isInside, useDesign } from '../school-design/store'
+import { useWalk, type Landmark } from '../school-design/walkStore'
+import { snapTo } from '../school-design/geometry'
 import { cameraState, type Camera, type CameraLocation } from './api'
-import { coverage, direction, locationAt, locationOf, saveLocation, useCctv, wallsFor } from './cctv'
+import { cameraHeight, coverage, direction, locationAt, locationOf, previewCamera, saveLocation, useCctv, viewOf, wallsFor } from './cctv'
 import { useSafety } from './store'
 
 const NONE: Camera[] = []
 const TONE = { good: '#15803D', warn: '#D97706', bad: '#DC2626', mute: '#64748B' }
 function useShown() {
-  const cameras = useSafety(s => s.list?.cameras) ?? NONE, draft = useCctv(s => s.draft), level = useDesign(s => s.level)
+  const cameras = useSafety(s => s.list?.cameras) ?? NONE, draft = useCctv(s => s.draft), level = useDesign(s => isInside(s) ? -1 : s.level)
   return useMemo(() => cameras.map(c => ({ c, at: locationOf(c, draft) })).filter(({ at }) => at.x != null && at.z != null && (level < 0 || (at.level ?? 0) === level)), [cameras, draft, level])
 }
 
@@ -70,24 +71,26 @@ export function CameraPlanLayer({ px, schoolId, editable }: { px: number; school
 
 /** The same cameras inside the 3D school. */
 export function Camera3DLayer() {
-  const shown = useShown(), design = useDesign(s => s.design), level = useDesign(s => s.level), { picked, coverage: showCoverage, hot, set } = useCctv(), { invalidate } = useThree()
-  const placed = useMemo(() => shown.map(({ c, at }) => {
-    const b = design.buildings.find(x => x.id === at.building_id)
-    return { c, at, floor: b ? elevationAtLevel(b, at.level ?? 0) : level > 0 ? activeElevation(level) : 0 }
-  }), [shown, design, level])
-  useEffect(() => { invalidate() }, [placed, picked, showCoverage, hot, invalidate])
-  usePublishLabels('cctv', useMemo<Label[]>(() => placed.map(({ c, at, floor }) => ({ id: 'cam-' + c.id, kind: 'measure', x: at.x!, y: floor + (at.mount_height ?? 2.6) + 0.5, z: at.z!, title: (hot?.cameraId === c.id ? '⚠ ' : '') + c.code + ' ' + c.name, sub: '', active: c.id === picked, onClick: () => set({ picked: c.id }) })), [placed, picked, hot, set]))
-  return <>{placed.map(({ c, at, floor }) => {
-    const on = c.id === picked || hot?.cameraId === c.id, y = floor + (at.mount_height ?? 2.6), rad = -(at.rotation ?? 0) * Math.PI / 180
+  const shown = useShown(), design = useDesign(s => s.design), inside = useDesign(isInside), from = useDesign(s => s.viewFrom?.id), seen = useWalk(s => s.seen), { picked, coverage: showCoverage, hot, set } = useCctv(), { invalidate } = useThree()
+  const placed = useMemo(() => shown.map(({ c, at }) => ({ c, at, ...cameraHeight(design, at) })), [shown, design])
+  useEffect(() => { invalidate() }, [placed, picked, showCoverage, hot, from, invalidate])
+  // while walking, a camera is named only when it can really be seen; its name opens its view
+  useEffect(() => { useWalk.setState({ landmarks: placed.map(({ c, at, floor, up }): Landmark => ({ id: c.id, title: c.code, x: at.x!, y: floor + up, z: at.z!, feet: floor })) }) }, [placed])
+  useEffect(() => () => useWalk.setState({ landmarks: [] }), [])
+  // the view follows the sliders while the camera is being adjusted
+  useEffect(() => { const p = placed.find(x => x.c.id === from), now = useDesign.getState(), v = p && viewOf(design, p.c, p.at); if (v && now.viewFrom) now.set({ viewFrom: { ...v, back: now.viewFrom.back } }) }, [placed, design, from])
+  usePublishLabels('cctv', useMemo<Label[]>(() => from ? [] : placed.filter(({ c }) => !inside || seen.includes(c.id)).map(({ c, at, floor, up }) => ({ id: 'cam-' + c.id, kind: 'measure', x: at.x!, y: floor + up + (inside ? 0.25 : 0.5), z: at.z!, title: (hot?.cameraId === c.id ? '⚠ ' : '') + c.code + ' ' + c.name, sub: inside ? 'See its view' : '', active: c.id === picked, onClick: () => inside ? previewCamera(c) : set({ picked: c.id }) })), [placed, picked, hot, set, inside, from, seen]))
+  return <>{placed.filter(p => p.c.id !== from).map(({ c, at, floor, up }) => {
+    const on = c.id === picked || hot?.cameraId === c.id, y = floor + up, rad = -(at.rotation ?? 0) * Math.PI / 180
     const pts = coverage(at, wallsFor(design, at)), shape = new Shape()
     pts.forEach(([x, z], i) => i ? shape.lineTo(x, -z) : shape.moveTo(x, -z))
     return <group key={c.id}>
-      <group position={[at.x!, y, at.z!]} rotation={[0, rad, 0]} onClick={e => { e.stopPropagation(); set({ picked: c.id }) }}>
+      <group position={[at.x!, y, at.z!]} rotation={[0, rad, 0]} onClick={e => { e.stopPropagation(); if (inside) previewCamera(c); else set({ picked: c.id }) }}>
         <mesh castShadow rotation={[-0.25, 0, 0]}><boxGeometry args={[0.24, 0.22, 0.5]}/><meshStandardMaterial color={on ? '#FF9505' : '#F3F4F6'}/></mesh>
         <mesh position={[0, -0.05, -0.3]} rotation={[Math.PI / 2 - 0.25, 0, 0]}><cylinderGeometry args={[0.1, 0.1, 0.14, 16]}/><meshStandardMaterial color="#14171A"/></mesh>
         <mesh position={[0, 0.16, 0.1]}><sphereGeometry args={[0.07, 12, 12]}/><meshStandardMaterial color={TONE[cameraState(c).tone]} emissive={TONE[cameraState(c).tone]} emissiveIntensity={0.7}/></mesh>
       </group>
-      {(showCoverage || on) && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, floor + 0.09, 0]}><shapeGeometry args={[shape]}/><meshBasicMaterial color={hot?.cameraId === c.id ? '#DC2626' : '#CC5803'} transparent opacity={on ? 0.36 : 0.2} side={DoubleSide} depthWrite={false}/></mesh>}
+      {!inside && (showCoverage || on) && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, floor + 0.09, 0]}><shapeGeometry args={[shape]}/><meshBasicMaterial color={hot?.cameraId === c.id ? '#DC2626' : '#CC5803'} transparent opacity={on ? 0.36 : 0.2} side={DoubleSide} depthWrite={false}/></mesh>}
     </group>
   })}</>
 }

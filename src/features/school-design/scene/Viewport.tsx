@@ -4,7 +4,8 @@ import {Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, Persp
 import {MOUSE, Spherical, Vector3} from 'three'
 import type {OrbitControls as OrbitControlsImpl} from 'three-stdlib'
 import {levelOf} from '../geometry'
-import {useDesign} from '../store'
+import {isInside, useDesign} from '../store'
+import {isDoor} from '../openings'
 import {repeated} from '../textures'
 import {BuildingLayer} from './BuildingLayer'
 import {GroundBridge, Gizmo, WorkPlane, activeElevation} from './Interaction'
@@ -12,6 +13,7 @@ import {ObjectsLayer, SelectionOutline, placedObjects} from './ObjectsLayer'
 import {SeatingLayer} from './SeatingLayer'
 import {LabelBridge} from './Labels'
 import {RoomInspection} from './RoomInspection'
+import {Doors, Inside} from './Inside'
 import type {SeatOverlay} from './Blueprint'
 import {DragGuides, ResizeHandles} from './Handles'
 
@@ -40,7 +42,7 @@ function CameraRig() {
   const presetNonce = useDesign(s => s.presetNonce)
   const focus = useDesign(s => s.focus)
   const dragging = useDesign(s => s.dragging)
-  const inspect = useDesign(s => s.inspect)
+  const inspect = useDesign(s => s.inspect), inside = useDesign(isInside)
   const campus = useDesign(s => s.design.campus)
   useEffect(() => {
     const c = controls.current; if (!c) return
@@ -96,7 +98,7 @@ function CameraRig() {
     {view === '2d'
       ? <OrthographicCamera makeDefault position={[0, 200, 0.01]} zoom={6} near={0.1} far={2000}/>
       : <PerspectiveCamera makeDefault position={[60, 55, 75]} fov={42} near={0.1} far={3000}/>}
-    <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} enabled={!dragging && !inspect} enableRotate={view === '3d'}
+    <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} enabled={!dragging && !inspect && !inside} enableRotate={view === '3d'}
       maxPolarAngle={Math.PI * 0.495} minDistance={2} maxDistance={600} screenSpacePanning={view === '2d'}
       mouseButtons={{LEFT: none, MIDDLE: MOUSE.PAN, RIGHT: view === '2d' ? MOUSE.PAN : MOUSE.ROTATE}} zoomToCursor/>
   </>
@@ -121,7 +123,7 @@ function Lights() {
 }
 
 function Scene({overlay}: {overlay?: SeatOverlay}) {
-  const inspect = useDesign(s => s.inspect)
+  const inspect = useDesign(s => s.inspect), inside = useDesign(isInside)
   const design = useDesign(s => s.design)
   const level = useDesign(s => s.level)
   const selection = useDesign(s => s.selection)
@@ -132,13 +134,14 @@ function Scene({overlay}: {overlay?: SeatOverlay}) {
   const cutaway = useDesign(s => s.cutaway)
   const visible = useMemo(() => placedObjects(design, o => {
     if (o.hidden) return false
+    if (inside) return !isDoor(o.asset)   // doors are drawn on their own, so they can open
     if (!o.buildingId) return true
     const l = levelOf(design, o)
     if (level < 0) return mode !== 'design'
     // with walls cut away, ceiling fittings would float over the plan
     if (cutaway && !inspect && o.y >= 2.2) return false
     return l === level
-  }), [design, level, mode, cutaway, inspect])
+  }), [design, level, mode, cutaway, inspect, inside])
   const selected = useMemo(() => {
     const ids = new Set(selection.filter(s => s.kind === 'object').map(s => s.id))
     return visible.filter(p => ids.has(p.o.id))
@@ -149,16 +152,18 @@ function Scene({overlay}: {overlay?: SeatOverlay}) {
     <fog attach="fog" args={['#DCE6EE', 260, 900]}/>
     <Lights/>
     <Ground/>
-    {!inspect && <Grid position={[0, elevation + (level < 0 ? 0.005 : 0.03), 0]} args={[10, 10]} cellSize={grid} cellThickness={0.5} cellColor="#9FB0A8"
+    {!inspect && !inside && <Grid position={[0, elevation + (level < 0 ? 0.005 : 0.03), 0]} args={[10, 10]} cellSize={grid} cellThickness={0.5} cellColor="#9FB0A8"
       sectionSize={5} sectionThickness={1} sectionColor={view === '2d' ? '#D97706' : '#7C8C84'} fadeDistance={view === '2d' ? 2000 : 220} fadeStrength={1.2} infiniteGrid followCamera={false}/>}
     <BuildingLayer/>
-    <ObjectsLayer items={visible}/>
-    <SelectionOutline items={selected}/>
-    {overlay && <SeatingLayer overlay={overlay}/>}
-    {mode === 'design' && !inspect && <><WorkPlane/><Gizmo/><ResizeHandles/><DragGuides/></>}
-    {mode === 'seating' && benchEdit && <><WorkPlane/><ResizeHandles/><DragGuides/></>}
+    <ObjectsLayer items={visible} interactive={!inside}/>
+    {inside && <Doors/>}
+    {!inside && <SelectionOutline items={selected}/>}
+    {overlay && !inside && <SeatingLayer overlay={overlay}/>}
+    {mode === 'design' && !inspect && !inside && <><WorkPlane/><Gizmo/><ResizeHandles/><DragGuides/></>}
+    {mode === 'seating' && benchEdit && !inside && <><WorkPlane/><ResizeHandles/><DragGuides/></>}
     <CameraRig/>
     <RoomInspection/>
+    {inside && <Inside/>}
     <GroundBridge/>
     <LabelBridge/>
   </>

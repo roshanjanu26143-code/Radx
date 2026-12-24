@@ -1,4 +1,4 @@
-import {Archive, Armchair, BoxSelect, DoorClosed, DoorOpen, Grid2x2, Hand, LayoutGrid, Minus, Monitor, MousePointer2, PanelsTopLeft, Plus, Presentation, RectangleEllipsis, Ruler, Shapes, Table} from 'lucide-react'
+import {Archive, Armchair, BoxSelect, Cctv, DoorClosed, DoorOpen, Grid2x2, Hand, LayoutGrid, Minus, Monitor, MousePointer2, PanelsTopLeft, Plus, Presentation, RectangleEllipsis, Ruler, Shapes, Table} from 'lucide-react'
 import {addFloor} from '../actions'
 import {assetOf} from '../assets'
 import {floorCode, floorName, ROOM_TYPES} from '../geometry'
@@ -23,7 +23,7 @@ export function pickTool(tool: Tool) {
 }
 
 /** Narrow strip of drawing tools on the left of the plan. */
-export default function ToolRail({libraryOpen, onLibrary}: {libraryOpen: boolean; onLibrary: () => void}) {
+export default function ToolRail({libraryOpen, onLibrary, onCamera}: {libraryOpen: boolean; onLibrary: () => void; onCamera?: () => void}) {
   const tool = useDesign(s => s.tool), placing = useDesign(s => s.placing), view = useDesign(s => s.view)
   const place = (key: string) => {
     const st = useDesign.getState()
@@ -37,6 +37,7 @@ export default function ToolRail({libraryOpen, onLibrary}: {libraryOpen: boolean
     {view === '2d' && button('measure', 'Measure', 'Drag to measure a distance (M)', Ruler, tool === 'measure', () => pickTool('measure'))}
     <hr/>
     {PLACE.map(p => { const a = assetOf(p.key); return button(p.key, p.label, a.label + ', ' + a.w + ' × ' + a.d + ' m. Click, then click the plan, or drag it onto the plan', p.icon, tool === 'place' && placing === p.key, () => place(p.key), p.key) })}
+    {onCamera && button('cctv', 'CCTV', 'Add a security camera to the plan', Cctv, false, onCamera)}
     <hr/>
     {button('more', 'More', 'All rooms, stairs, furniture and site objects', Shapes, libraryOpen, onLibrary)}
   </nav>
