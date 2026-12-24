@@ -17,3 +17,13 @@ drop policy if exists test_own_role on public.school_user_roles; create policy t
 drop policy if exists test_member on public.school_tenants; create policy test_member on public.school_tenants for select to authenticated using (exists (select 1 from public.school_user_roles r where r.school_id = school_tenants.school_id and r.user_id = (select auth.uid())));
 -- the test may run at night
 insert into public.safety_rules(school_id, category_key, is_enabled, priority, min_confidence, persist_seconds, cooldown_seconds) select 'SA', category_key, false, default_priority, default_confidence, default_persist_seconds, default_cooldown_seconds from public.safety_categories where category_key = 'after_hours_movement';
+-- the Teacher Portal: classroom QR, one allotment and a password (teacher-pass)
+create table if not exists public.school_classroom_qr(school_id text, standard_name text, qr_token text primary key, is_active boolean default true);
+create table if not exists public.school_teacher_class_assignments(school_id text, teacher_person_id text, standard_name text, section_name text, subject_name text, is_active boolean default true);
+create table if not exists public.school_teacher_attendance_credentials(school_id text, teacher_person_id text, password_salt text, password_hash text, failed_attempts int default 0, locked_until timestamptz, updated_at timestamptz, primary key (school_id, teacher_person_id));
+create table if not exists public.school_attendance_sessions(id uuid primary key default gen_random_uuid(), school_id text, standard_name text, section_name text, session_code text, attendance_date date, submitted_at timestamptz default now());
+create or replace function public.school_attendance_sessions_for(p_school_id text, p_standard_name text) returns text[] language sql stable as $$ select array['MORNING','AFTERNOON'] $$;
+grant all on public.school_classroom_qr, public.school_teacher_class_assignments, public.school_teacher_attendance_credentials, public.school_attendance_sessions, public.school_tenants, public.school_people, public.school_user_roles, public.school_workspace_state to service_role;
+insert into public.school_classroom_qr values ('SA','Standard 10','test-classroom-qr',true) on conflict do nothing;
+insert into public.school_teacher_class_assignments select 'SA','T1','Standard 10','A','Science' where not exists (select 1 from public.school_teacher_class_assignments);
+insert into public.school_teacher_attendance_credentials(school_id,teacher_person_id,password_salt,password_hash) values ('SA','T1','MDEyMzQ1Njc4OWFiY2RlZg==','Xpk9c2jlo5WR7JJ1l9X2pMa6nrSjmDbEf2zajNpwvbo=') on conflict do nothing;

@@ -1,5 +1,6 @@
 """End-to-end check against the local stack (up.sh): real gateway program, real RTSP stream, real person detection.
-   python flow.py <model.onnx>      needs the gateway's Python packages"""
+   python flow.py <model.onnx>      needs the gateway's Python packages
+   With RADX_SCENE_WEIGHTS (weights file, see radx_safety/scene.py) and FIRE_PICTURE (any photo of a fire) it also checks fire detection."""
 import base64, json, os, signal, subprocess, sys, time, urllib.request, urllib.error, tempfile
 from pathlib import Path
 here = Path(__file__).resolve().parent
@@ -30,15 +31,16 @@ def refused(f, what):
     sys.exit(f"FAIL {what}")
 
 admin, office, other = login("admin@a.test"), login("office@a.test"), login("admin@b.test")
-state = Path(tempfile.mkdtemp()); env = {**os.environ, "RADX_MODEL": sys.argv[1], "RADX_CLOUD": URL + "/functions/v1/safety-gateway"}
+FIRE = os.environ.get("FIRE_PICTURE") if os.environ.get("RADX_SCENE_WEIGHTS") else None
+state = Path(tempfile.mkdtemp()); env = {**os.environ, "RADX_SCENE": "on" if FIRE else "off", "RADX_MODEL": sys.argv[1], "RADX_CLOUD": URL + "/functions/v1/safety-gateway"}
 gw = lambda *a, **k: subprocess.Popen([sys.executable, "-m", "radx_safety", "--state", str(state), *a], cwd=here.parents[3] / "safety-gateway", env=env, stdout=open(W / "gateway.log", "a"), stderr=subprocess.STDOUT)
 rpc(admin, "safety_accept_notice", p_confirmations=["signs", "notice", "private_spaces", "human_review", "legal_review"])
 pair = rpc(admin, "safety_pair_gateway", p_name="Office computer")
 ok(gw("pair", "AAAAA-AAAAA-AAAAA-AAAAA").wait() == 1, "a wrong pairing code is refused")
 ok(gw("pair", pair["code"]).wait() == 0, "gateway paired with the code from the screen")
 run = gw("run"); st = State(state)
-g = until("gateway online with its real abilities", lambda: next((g for g in rpc(admin, "safety_cameras")["gateways"] if "restricted_entry" in g["capabilities"]), None), 20)
-ok("smoke_indicator" not in g["capabilities"], "no smoke detection claimed without a model")
+g = until("gateway online with its real abilities", lambda: next((g for g in rpc(admin, "safety_cameras")["gateways"] if "restricted_entry" in g["capabilities"]), None), 60)
+ok(("smoke_indicator" in g["capabilities"]) == bool(FIRE), "smoke detection is claimed only with the picture model")
 cam = {"host": "127.0.0.1", "port": 8554, "path": "/campus", "username": "viewer", "password": "cam-p@ss"}
 def test(d):
     c = rpc(admin, "safety_test_connection", p_gateway_id=g["id"], p_kind="rtsp", p_channel=None, p_sealed=seal(st, d))
@@ -74,6 +76,16 @@ try: worker("bad"); sys.exit("FAIL worker open")
 except urllib.error.HTTPError as e: ok(e.code == 403, "delivery worker refuses strangers")
 print("ok delivery worker", worker(sec))
 email = [x for n in d()["deliveries"] for x in n["channels"] if x["channel"] == "email"]
+if FIRE:
+    cast = subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "quiet", "-re", "-loop", "1", "-i", FIRE, "-an", "-vf", "scale=640:-2", "-r", "8", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-g", "8", "-f", "rtsp", "-rtsp_transport", "tcp", "rtsp://127.0.0.1:8554/fire"])
+    try:
+        conn2 = rpc(admin, "safety_save_connection", p_connection={"gateway_id": g["id"], "kind": "rtsp", "label": "Lab", "sealed": seal(st, {**cam, "path": "/fire"})})["id"]
+        rpc(admin, "safety_save_camera", p_camera={"code": "CAM-013", "name": "Laboratory", "connection_id": conn2, "ai_enabled": True})
+        a2 = until("a fire in front of the camera raises the warning", lambda: next((x for x in rpc(office, "safety_active_alerts") if x["camera_code"] == "CAM-013"), None), 40)
+        ok(a2["title"] == "Possible fire" and a2["priority"] == "critical", "warning says possible fire, critical")
+        ok(not any(x["title"] in ("Possible fire", "Possible smoke") and x["camera_code"] == "CAM-012" for x in rpc(office, "safety_active_alerts")), "and the camera without fire says nothing of it")
+    finally:
+        cast.kill()
 if "--keep" in sys.argv: print("gateway left running", run.pid); sys.exit()
 run.send_signal(signal.SIGTERM); run.wait(15); log = (W / "gateway.log").read_text()
 ok("cam-p" not in log and "rtsp://" not in log and "viewer" not in log, "no address or password in the gateway log")

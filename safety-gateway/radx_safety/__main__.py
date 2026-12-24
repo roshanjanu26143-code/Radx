@@ -45,10 +45,17 @@ def main() -> int:
     except Exception as e:   # cameras, live view and health still work without AI, and Acadamix shows AI as unavailable
         logging.error("AI is not available: %s", type(e).__name__)
         detector = Detector()
+    scene = None
+    if detector.finds and os.environ.get("RADX_SCENE", "on") != "off":
+        try:
+            from .scene import Scene, fetch_scene
+            scene = Scene(fetch_scene(state.dir))
+        except Exception as e:   # everything else goes on, and Acadamix shows smoke, fire and altercation as not available
+            logging.error("smoke, fire and altercation checks are not available: %s", type(e).__name__)
 
     account = state.account
     if a.command == "check":
-        g = Gateway(state, Cloud(a.cloud), detector)
+        g = Gateway(state, Cloud(a.cloud), detector, scene=scene)
         if detector.finds:
             import numpy as np
             picture = np.zeros((720, 1280, 3), np.uint8)
@@ -64,7 +71,7 @@ def main() -> int:
     if not account:
         print("This gateway is not paired yet. Run: radx-safety pair <code>")
         return 1
-    g = Gateway(state, Cloud(account["cloud"], account["token"]), detector)
+    g = Gateway(state, Cloud(account["cloud"], account["token"]), detector, scene=scene)
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: g.stop.set())
     logging.info("safety gateway %s started, detector: %s", __version__, detector.name)

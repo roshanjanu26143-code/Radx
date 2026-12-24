@@ -40,6 +40,8 @@ Then add the cameras in Acadamix with the wizard. Nothing is typed on this compu
 | `RADX_STATE` | Folder for the key and the sign-in of this gateway. Default `/var/lib/radx-safety`. Back it up like a password. |
 | `RADX_CLOUD` | Address of the Acadamix gateway service. Only for test systems. |
 | `RADX_MODEL` | Path of the person detection model. Without it the gateway downloads YOLOX-tiny (Apache-2.0) and checks its SHA-256. |
+| `RADX_SCENE` | `off` leaves out the picture model (smoke, fire, altercation) on a small computer. |
+| `RADX_SCENE_WEIGHTS` | Path of the picture model's weights file, for a computer that cannot reach github.com. |
 | `RADX_AI_THREADS` | CPU threads for the AI. |
 
 ## Security
@@ -53,8 +55,32 @@ Then add the cameras in Acadamix with the wizard. Nothing is typed on this compu
 ## Adding a detector
 
 Subclass `Detector` in `radx_safety/detect.py`: give `name`, the classes it `finds`, and `find(picture)`. `rules.py` turns
-boxes into events and needs no change for a better person model. Categories for smoke, fire and damage stay
-unavailable until a detector says that it finds them, and Acadamix shows this to the school.
+boxes into events and needs no change for a better person model. Property damage stays
+unavailable until a school installs a trained model for it (`SceneModel`), and Acadamix shows this to the school. A school's own
+smoke or fire model in `<state>/models` goes before the built-in one.
+
+## The picture model
+
+At the first start the gateway downloads the OpenCLIP ViT-B/32 weights (MIT licence, 600 MB, 350 MB kept), checks their SHA-256 and
+reads them with a reader that accepts only numbers. The model compares a picture with sentences such as "smoke coming out of
+a building". It runs on this computer; no picture leaves it for this. `tools/` holds the two scripts that made `scene.onnx` and `scene_heads.npz`.
+
+## What was measured
+
+On recorded material, not on a school's cameras. Clips are short and partly acted, so real use can be better or worse.
+
+| Detection | Material | Found | False alerts |
+|---|---|---|---|
+| Fire | 100 fire and 100 ordinary photos (DeepQuestAI Fire-Smoke test set) | 97 of 100, as fire or smoke | 1 of 100 ordinary photos; 0 to 1 in 300 street camera frames |
+| Smoke | 100 smoke photos, same set | 87 of 100, as smoke or fire | as above |
+| Fall | 79 falls, 81 everyday clips (GMDCSA24), 270 calm clips with people standing and walking | 59 % | 15 % of the everyday clips, mostly lying down on purpose; 0 of 270 calm clips |
+| Altercation (trial, off by default) | every 4th/2nd room clip of the AIRTLab set, never used for training: 58 acted fights, 60 hugs, claps and play | 41 of 58 | 18 of 60 |
+| Altercation | 300 street camera clips of 2 seconds, five-fold check | 20 % (the clips are hardly longer than the second it must last) | 1 % |
+
+The photos of smoke and fire mostly show it large. Pasted into camera frames at half the picture height, 7 in 10 fires were found; smaller ones
+are missed more often. This is an extra pair of eyes, never a fire alarm. The altercation weights were trained on the street clips
+(fight-detection-surv-dataset, MIT licence). The fall settings were chosen on the clips in the table, so expect somewhat less.
+The movement rule in version 1.0 found none of 380 fights and 1 in 10 falls.
 
 ## Tests
 

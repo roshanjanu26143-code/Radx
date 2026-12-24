@@ -22,7 +22,7 @@ export default function Rules({ schoolId, camera }: { schoolId: string; camera?:
       {!c.supported && c.in_plan && c.rule.is_enabled && <p className="cs-small cs-muted" style={{ margin: 0 }}>Your gateway does not have a model for this yet, so no alerts will come from it.</p>}
       {open === c.key && <RuleForm key={JSON.stringify(c.rule)} c={c} groups={d.groups} busy={busy} onSave={async r => { if (await save(c, r)) setOpen('') }} onReset={c.rule.source === (camera ? 'camera' : 'school') ? () => void save(c, null) : undefined}/>}
     </div>)}</section>)}
-    <Note>“Early version” detections work from people’s outlines and movement. They miss some incidents and raise false alerts, so tune them with your own cameras before you rely on them.</Note>
+    <Note>“Early version” detections are estimates. They miss some incidents and raise false alerts, so try them with your own cameras before you rely on them. Smoke and fire detection never replaces a fire alarm.</Note>
   </div>
 }
 

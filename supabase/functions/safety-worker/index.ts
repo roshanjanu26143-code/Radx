@@ -48,7 +48,8 @@ Deno.serve(async (req: Request) => {
     if (!subs.length) return finish(job.id, "not_sent", "This person has not turned on browser notifications");
     vapid ??= await vapidKeys(db);
     webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT") ?? "mailto:notifications@radx-os.vercel.app", vapid.publicKey, vapid.privateKey);
-    const payload = JSON.stringify({ title: `${LEVEL[job.priority]}: ${job.title}`, body: `${line}. Awaiting staff check.`, tag: `safety-${job.incident_id}`, url });
+    // teachers have no Acadamix login: their notification opens the Teacher Portal
+    const payload = JSON.stringify({ title: `${LEVEL[job.priority]}: ${job.title}`, body: `${line}. Awaiting staff check.`, tag: `safety-${job.incident_id}`, url: job.audience === "teacher" ? "/teacher-attendance" : url });
     const dead: string[] = []; let ok = 0, temporary = false;
     await Promise.all(subs.map(async (s: any) => {
       try { await webpush.sendNotification(s.subscription, payload, { TTL: 3600, urgency: "high", timeout: 10_000 }); ok++; }

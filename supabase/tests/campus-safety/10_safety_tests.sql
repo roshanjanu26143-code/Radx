@@ -110,6 +110,11 @@ reset role; set role authenticated;
 select pg_temp.err($$select safety_accept_notice('SA','{signs,notice}')$$, 'Confirm every point%', 'every privacy point is needed');
 select safety_accept_notice('SA','{signs,notice,private_spaces,human_review,legal_review}');
 reset role; set role service_role;
+select pg_temp.ok(not exists (select 1 from jsonb_array_elements(safety_gw_config('token-a')->'cameras') c, jsonb_array_elements(c->'rules') r where r->>'category_key' in ('physical_altercation','group_confrontation')), 'the altercation trial is off until the school switches it on');
+select pg_temp.ok(pg_temp.ev('token-a','c1','physical_altercation','uid-off00')->>'incident_id' is null, 'and a report of it raises nothing');
+reset role; set role authenticated;
+select safety_save_rule('SA',null,k,'{"is_enabled":true}') from unnest(array['physical_altercation','group_confrontation']) k;
+reset role; set role service_role;
 select pg_temp.ok(jsonb_array_length(safety_gw_config('token-a')->'cameras') = 3 and jsonb_array_length(safety_gw_config('token-b')->'cameras') = 0, 'each gateway gets only its own cameras');
 select pg_temp.ok(not exists (select 1 from jsonb_array_elements(safety_gw_config('token-a')->'cameras') c, jsonb_array_elements(c->'rules') r where r->>'category_key' in ('smoke_indicator','unattended_object')), 'detections outside the plan are not sent to the gateway');
 
@@ -256,6 +261,7 @@ update school_design_projects set design = jsonb_set(design,'{buildings,0,x}','0
 set role authenticated; select pg_temp.act(:A);
 select pg_temp.err($$select safety_simulate('SA',pg_temp.g('c2')::uuid,'fall_detected')$$, '%simulation mode%', 'no simulation while it is off');
 select safety_save_settings('SA','{"simulation_enabled":true}');
+select safety_save_rule('SA',null,'fall_detected','{"is_enabled":false}');
 select pg_temp.put('sim', safety_simulate('SA',pg_temp.g('c2')::uuid,'fall_detected')->>'incident_id');
 reset role; select pg_temp.ok((select is_simulated from safety_incidents where id = pg_temp.g('sim')::uuid) and not exists (select 1 from safety_deliveries d join safety_notifications n on n.id = d.notification_id where n.incident_id = pg_temp.g('sim')::uuid and d.channel <> 'in_app' and d.status <> 'not_sent'), 'a simulation is labelled and nothing leaves Acadamix');
 set role authenticated;
@@ -273,10 +279,51 @@ reset role; set role authenticated; select pg_temp.act(:A); select pg_temp.ok((s
 reset role; insert into custom_school_entitlements(school_id,feature_key,feature_enabled,reason) values ('SA','campus_safety.monitoring',true,'test'),('SA','campus_safety.detect_security',true,'test');
 update safety_usage set processing_seconds = 0;
 
+-- Teachers in the Teacher Portal -------------------------------------------
+reset role; select pg_temp.act(null);
+set role authenticated; select pg_temp.err($$select safety_worker_teacher_open('SA','T1')$$, '%permission denied%', 'browsers cannot make a teacher key');
+select pg_temp.err($$select * from safety_teacher_devices$$, '%permission denied%', 'browsers cannot read teacher keys');
+reset role; set role service_role;
+select pg_temp.put('t1', safety_worker_teacher_open('SA','T1')); select pg_temp.put('t2', safety_worker_teacher_open('SA','T2'));
+select pg_temp.ok(length(pg_temp.g('t1')) = 64 and safety_worker_teacher_open('SA','S1') is null and safety_worker_teacher_open('SA','P1') is null, 'only a teacher of the school gets a key');
+select pg_temp.ok(safety_worker_teacher_open('SB','T1') is null, 'a teacher gets no key for another school');
+reset role; select pg_temp.ok(not exists (select 1 from safety_teacher_devices where token_hash = pg_temp.g('t1')), 'the key itself is not stored');
+set role service_role;
+select pg_temp.ok(safety_worker_teacher_push(pg_temp.g('t1'), '{"endpoint":"https://fcm.googleapis.com/x1","keys":{"p256dh":"k","auth":"a"}}'), 'a teacher turns on phone alerts');
+select pg_temp.err($$select safety_worker_teacher_push(pg_temp.g('t1'), '{"endpoint":"https://evil.example/x","keys":{"p256dh":"k","auth":"a"}}')$$, '%not supported%', 'only real push services are accepted for teachers');
+select pg_temp.put('it', pg_temp.ev('token-a','c2','after_hours_movement','uid-teach1',0.95,30,((now() at time zone 'Asia/Kolkata')::date - 1 + time '23:00') at time zone 'Asia/Kolkata')->>'incident_id');
+reset role;
+select pg_temp.ok((select string_agg(n.person_id||d.channel||d.status, ',' order by n.person_id, d.channel) from safety_deliveries d join safety_notifications n on n.id = d.notification_id where n.incident_id = pg_temp.g('it')::uuid and n.person_id in ('T1','T2') and d.channel in ('in_app','push')) = 'T1in_appsent,T1pushqueued,T2in_appsent,T2pushnot_sent', 'portal and phone alerts per teacher, sent but not yet delivered');
+set role service_role;
+select pg_temp.ok((select count(*) = 1 from jsonb_array_elements(safety_worker_claim(50)) j where j->>'incident_id' = pg_temp.g('it') and j->>'audience' = 'teacher' and j->'subscriptions'->0->'subscription'->>'endpoint' = 'https://fcm.googleapis.com/x1'), 'the worker gets the teacher phone and knows it is a teacher');
+select pg_temp.put('ta', safety_worker_teacher_alerts(pg_temp.g('t1'))::text);
+select pg_temp.ok((select x->>'title' = 'Movement outside school hours' and x->>'place' = 'Location not set in School Design' from jsonb_array_elements(pg_temp.g('ta')::jsonb->'alerts') x where x->>'id' = pg_temp.g('it')) and (pg_temp.g('ta')::jsonb->>'phone_alerts')::boolean, 'the teacher sees title, place and time');
+select pg_temp.ok(pg_temp.g('ta') !~ 'confidence|camera|evidence|storage', 'the teacher warning holds no camera, picture or score');
+reset role;
+select pg_temp.ok((select bool_and(d.status = 'delivered') from safety_deliveries d join safety_notifications n on n.id = d.notification_id where n.incident_id = pg_temp.g('it')::uuid and n.person_id = 'T1' and d.channel = 'in_app')
+ and (select bool_and(d.status = 'sent') from safety_deliveries d join safety_notifications n on n.id = d.notification_id where n.incident_id = pg_temp.g('it')::uuid and n.person_id = 'T2' and d.channel = 'in_app'), 'delivered only for the teacher whose phone read it');
+set role authenticated; select pg_temp.act(:A); select safety_incident_action('SA',pg_temp.g('it')::uuid,'acknowledge'); reset role; select pg_temp.act(null); set role service_role;
+select pg_temp.ok(safety_worker_teacher_alerts(pg_temp.g('t1'))::text not like '%'||pg_temp.g('it')||'%', 'an acknowledged alert leaves the teacher portal');
+select pg_temp.ok(safety_worker_teacher_alerts('wrong') is null and safety_worker_teacher_alerts(null) is null, 'a wrong key opens nothing');
+select safety_worker_teacher_close(pg_temp.g('t2')); select pg_temp.ok(safety_worker_teacher_alerts(pg_temp.g('t2')) is null, 'signing out ends the key');
+reset role; update school_people set details = details || '{"status":"Inactive"}' where person_id = 'T1'; set role service_role;
+select pg_temp.ok(safety_worker_teacher_alerts(pg_temp.g('t1')) is null and safety_worker_teacher_open('SA','T1') is null, 'a teacher who left loses the alerts at once');
+reset role; update school_people set details = details - 'status' where person_id = 'T1';
+
 -- RADX --------------------------------------------------------------------
 select pg_temp.act(:OWNER,true); set role authenticated;
 select pg_temp.ok(jsonb_array_length(cc_safety_overview()->'schools') = 2 and cc_safety_overview()::text not like '%altercation at%' and cc_safety_overview()::text not like '%Corridor one%', 'RADX sees usage counts, not cameras or incidents');
 select pg_temp.err($$select cc_safety_update('settings','{"is_available":false}','')$$, '%', 'RADX changes need a reason');
+select pg_temp.ok(cc_safety_overview()::text !~ 'alerts_30d|false_30d', 'RADX does not see how many alerts a school had');
+select pg_temp.err($$select safety_incidents('SA')$$, '%do not have access%', 'a RADX owner cannot list incidents');
+select pg_temp.err($$select safety_incident('SA',pg_temp.g('i1')::uuid)$$, '%do not have access%', 'a RADX owner cannot open an incident');
+select pg_temp.err($$select safety_cameras('SA')$$, '%do not have access%', 'a RADX owner cannot list cameras');
+select pg_temp.err($$select safety_view_start('SA',array[pg_temp.g('c1')::uuid])$$, '%do not have access%', 'a RADX owner cannot start a live view');
+select pg_temp.err($$select safety_overview('SA')$$, '%do not have access%', 'a RADX owner cannot open the overview');
+select pg_temp.err($$select safety_report('SA',current_date,current_date)$$, '%do not have access%', 'a RADX owner cannot export a report');
+select pg_temp.ok(safety_active_alerts('SA') = '[]', 'a RADX owner gets no warnings');
+select pg_temp.err($$select * from safety_live_frames$$, '%permission denied%', 'a RADX owner cannot read live pictures');
+select pg_temp.err($$select * from safety_evidence$$, '%permission denied%', 'a RADX owner cannot read evidence records');
 reset role;
 insert into safety_rules(school_id,camera_id,category_key,is_enabled,priority,min_confidence,persist_seconds,cooldown_seconds) values ('SA',null,'unattended_object',true,'high',0.5,1,600);
 select pg_temp.put('race', jsonb_build_object('camera_id',pg_temp.g('c1'),'category','unattended_object','uid','RACE','confidence',0.9,'persisted_seconds',300)::text);

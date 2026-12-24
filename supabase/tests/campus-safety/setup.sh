@@ -7,4 +7,4 @@ run -f "$dir/../control-center/00_local_stubs.sql" -f "$dir/../subscriptions/00_
 for m in 20261218090000_radx_control_center_core 20261218090100_radx_control_center_events 20261218090200_radx_control_center_rpcs 20261222090000_radx_control_center_security_hardening \
   20261223090000_subscription_core 20261223090100_subscription_engine 20261223090200_subscription_admin; do run -f "$mig/$m.sql"; done
 run -f "$dir/00_extra_stubs.sql"
-for i in 1 2; do for m in 20261224090000_campus_safety_core 20261224090100_campus_safety_rpcs; do run -1 -f "$mig/$m.sql"; done; done   # applying again must be safe
+for i in 1 2; do for m in 20261224090000_campus_safety_core 20261224090100_campus_safety_rpcs 20261230090000_campus_safety_teachers; do run -1 -f "$mig/$m.sql"; done; done   # applying again must be safe

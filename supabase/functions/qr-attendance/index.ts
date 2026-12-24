@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { openTeacherSafety, teacherSafety } from "../_shared/safety/teacher.ts";
 
 // Teacher QR attendance portal backend. No app login: the teacher scans the
 // classroom QR (one per standard) and signs in with Teacher ID + the attendance
@@ -134,6 +135,11 @@ Deno.serve(async (req: Request) => {
       return json({ success: true });
     }
 
+    if (action.startsWith("safety_")) {
+      const r = await teacherSafety(db, action, body);
+      return json(r.body, r.status);
+    }
+
     const token = String(body?.qr_token || "").trim();
     if (!token) return json({ error: "Classroom QR token is required." }, 400);
     if (action === "resolve_qr") {
@@ -158,13 +164,14 @@ Deno.serve(async (req: Request) => {
     const schoolId = verified.qr.school_id;
     const standardName = verified.qr.standard_name;
     if (action === "verify_teacher") {
-      const [sessions, submitted] = await Promise.all([
+      const [sessions, submitted, safetyKey] = await Promise.all([
         sessionsFor(db, schoolId, standardName),
         submittedToday(db, schoolId, standardName, body.attendance_date),
+        openTeacherSafety(db, schoolId, verified.teacher.person_id),
       ]);
       return json({ teacher: { person_id: verified.teacher.person_id, full_name: verified.teacher.full_name },
         assigned_sections: [...new Set(verified.assignments.map((row: any) => row.section_name))],
-        sessions, submitted });
+        sessions, submitted, safety_key: safetyKey });
     }
     const section = String(body.section_name || "");
     if (!verified.assignments.some((row: any) => row.section_name === section)) return json({ error: "Teacher is not assigned to this section." }, 403);

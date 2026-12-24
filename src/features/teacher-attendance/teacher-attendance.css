@@ -129,3 +129,8 @@
 
 /* Inner inputs sit inside a bordered wrapper: drop the app-wide input chrome. */
 .tap .tap-password input,.tap .tap-search input{border:0!important;box-shadow:none!important;outline:none!important;background:transparent!important;border-radius:0!important;height:100%;min-width:0}
+
+/* Campus safety: the warning itself uses the same look as in Acadamix */
+.tap .cs-alerts{margin:0;top:68px}
+.tap-safety{display:flex;align-items:center;gap:9px;padding:9px 13px;border:1px solid var(--ax-border);border-radius:12px;background:var(--ax-surface);font-size:13px;color:var(--ax-muted)}
+.tap-safety span{flex:1}.tap-safety svg{flex:none;vertical-align:-2px}.tap-safety .tap-link{width:auto;margin:0;padding:6px 4px;white-space:nowrap}

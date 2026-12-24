@@ -1,6 +1,6 @@
 [project]
 name = "radx-safety-gateway"
-version = "1.0.0"
+version = "1.1.0"
 description = "RADX Campus Safety gateway: connects school cameras to Acadamix without exposing them to the internet"
 requires-python = ">=3.10"
 dependencies = ["cryptography>=43", "numpy>=1.26", "onnxruntime>=1.18", "opencv-python-headless>=4.10", "tzdata"]
@@ -14,3 +14,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["radx_safety"]
+
+[tool.setuptools.package-data]
+radx_safety = ["scene.onnx", "scene_heads.npz"]
