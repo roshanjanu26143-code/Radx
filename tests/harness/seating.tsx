@@ -30,6 +30,10 @@ for (let i = 0; i < 14; i++) { const t = (i / 13 - 0.5) * 2.4, rad = 5; d.object
 d.objects.push(makeObject('blackboard', r3.x, r3.z - 5.9, {roomId: r3.id}))
 const roomRows = [r1, r2, r3].map((r, i) => { const layout = benchLayout(d, r); return {id: '00000000-0000-0000-0000-00000000000' + (i + 1), room_name: [a, a, b][i].code + '-' + ['GF', 'FF', 'GF'][i] + '-' + r.number, capacity: 1, is_active: true, bench_layout: layout, design_meta: roomMeta(d, r, layout), floor_number: 0, wing_side: 'North Side', room_width_ft: 0, room_length_ft: 0} })
 
+;[r1, r2, r3].forEach((r, i) => { r.examRoomId = roomRows[i].id; r.examAvailable = true })
+// left over from the old designer and not in the plan: must never be offered
+roomRows.push({...roomRows[0], id: '00000000-0000-0000-0000-000000000190', room_name: '190'})
+
 // ---------- people + exams ----------
 const std = (s: string, n: number, sec = 'A') => Array.from({length: n}, (_, i) => ({person_id: s.replace(/\D/g, '') + sec + String(i + 1).padStart(2, '0'), full_name: ['Aarav', 'Diya', 'Ishaan', 'Kavya', 'Rohan', 'Meera', 'Arjun', 'Saanvi', 'Vihaan', 'Ananya', 'Karthik', 'Nila', 'Pranav', 'Riya', 'Surya', 'Tara'][i % 16] + ' ' + s.replace('Std ', 'S') + sec + (i + 1), record_type: 'Student', details: {joining_standard: s, section: sec, roll_number: String(i + 1)}}))
 const students = [...std('Std 6', 14), ...std('Std 7', 12), ...std('Std 8', 10), ...std('Std 9', 18)]
@@ -39,6 +43,7 @@ const sched = (id: string, standard: string, subject: string) => ({id, exam_id: 
 const db: Record<string, any[]> = {
   school_exams: [{id: 'E1', academic_year: '2026-2027', exam_name: 'Term 1', status: 'published', start_date: day, end_date: day}],
   school_exam_schedules: [sched('10000000-0000-0000-0000-000000000006', 'Std 6', 'Mathematics'), sched('10000000-0000-0000-0000-000000000007', 'Std 7', 'Science'), sched('10000000-0000-0000-0000-000000000008', 'Std 8', 'English'), sched('10000000-0000-0000-0000-000000000009', 'Std 9', 'Social Science')],
+  school_design_projects: [{school_id: SCHOOL, design: d}],
   school_exam_rooms: roomRows, school_people: [...students, ...teachers], school_exam_seat_assignments: [], school_exam_room_duties: [], school_exam_plan_allocations: [],
   school_teacher_class_assignments: [], school_exam_seat_publications: [], school_tenants: [{school_id: SCHOOL, school_name: 'Harness Public School'}],
 }

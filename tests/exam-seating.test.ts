@@ -11,6 +11,7 @@ import {autoSeat as seatWithRules, busyRooms, DEFAULT_RULES, dutyRows, assignInv
 import {misplacedBenches, type ExamData, type ExamSchedule, type StudentInfo} from '../src/features/school-design/examSync'
 import {allotRoom, arrangeClass, autoAllot, classCapacity, classPlan, placeInClass, releaseRoom, roomChoices, sectionList} from '../src/features/school-design/classAllotment'
 import {makeOpeningsEditable, openingsOnFloor, resizeRoom, roomSideHoles, SIDES} from '../src/features/school-design/openings'
+import {planRooms} from '../src/features/exam-seating/planRooms'
 import {roomReports} from '../src/features/school-design/seatReports'
 import {buildWorkbook, sheetNames} from '../src/utils/xlsx'
 
@@ -367,6 +368,23 @@ test('front of the room follows the board position', () => {
     const door = d.objects.find(o => o.asset === 'door' && o.roomId === r.id)!, gap = r.z + r.depth / 2 - door.z
     resizeRoom(d, r, {x: r.x, z: r.z, width: r.width, depth: r.depth + 2})
     assert.ok(Math.abs(r.z + r.depth / 2 - door.z - gap) < 0.02, 'door stays in its wall')
+  })
+  test('Seat Allotment offers only rooms drawn in the plan, exactly as drawn', () => {
+    const {d, rooms} = fresh()
+    const row = (r: typeof rooms[number]) => { const layout = benchLayout(d, r); return JSON.parse(JSON.stringify({id: r.examRoomId, room_name: 'BLK-A-GF-' + r.number, capacity: 1, is_active: true, bench_layout: layout, design_meta: roomMeta(d, r, layout)})) }
+    const old = {id: 'old-190', room_name: '190', capacity: 40, is_active: true, bench_layout: [{benchNumber: 1, capacity: 2, xm: 0, zm: 0}]}
+    const rows = [...rooms.map(row), old]
+    const ok = planRooms(d, rows)
+    assert.deepEqual(ok.rooms.map(r => r.id), ['exam-101', 'exam-102', 'exam-103']); assert.equal(ok.pending.size, 0)
+    assert.equal(ok.rooms[0].benches.length, d.objects.filter(o => o.roomId === rooms[0].id && o.asset === 'bench2').length)
+    // a bench moved or reserved after the last Save holds the room back until the plan is saved again
+    d.objects.find(o => o.roomId === rooms[0].id && o.asset === 'bench2')!.x += 0.5
+    d.objects.find(o => o.roomId === rooms[1].id && o.asset === 'bench2')!.reservedSeats = [1]
+    assert.deepEqual([...planRooms(d, rows).pending], ['exam-101', 'exam-102'])
+    // removed from the plan, or closed for exams
+    d.rooms = d.rooms.filter(r => r !== rooms[0]); rooms[1].examAvailable = false
+    assert.deepEqual(planRooms(d, rows).rooms.map(r => r.id), ['exam-103'])
+    assert.deepEqual(planRooms(undefined, rows), {rooms: [], pending: new Set(), drawn: false})
   })
   test('Excel: sheet names are valid and unique', () => {
     assert.deepEqual(sheetNames(['A/B', 'A B', '']), ['A B', 'A B (2)', 'Sheet 3'])

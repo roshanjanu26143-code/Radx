@@ -126,7 +126,7 @@ export function validatePlan(rooms: SeatingRoom[], seats: PlacedSeat[]): PlanIss
     const bench = room?.benches.find(b => b.benchNumber === s.benchNumber)
     const seat = bench?.seats.find(x => x.seat === s.seat)
     const where = (room?.name ?? 'Unknown room') + ' bench ' + (bench?.label ?? s.benchNumber) + ' seat ' + s.seat
-    if (!room) issues.push({level: 'error', message: 'Seat is in a room that is no longer an active exam room (' + where + ').', studentId: s.studentId})
+    if (!room) issues.push({level: 'error', message: 'Seat is in a room that is not an exam room in the school plan (' + where + ').', studentId: s.studentId})
     else if (!bench) issues.push({level: 'error', message: where + ' no longer exists in School Design.', studentId: s.studentId})
     else if (!seat) issues.push({level: 'error', message: where + ' no longer exists (bench has ' + bench.capacity + ' seat' + (bench.capacity > 1 ? 's' : '') + ').', studentId: s.studentId})
     else if (!seat.available || !bench.available) issues.push({level: 'error', message: where + ' is marked unavailable in School Design.', studentId: s.studentId})

@@ -139,7 +139,7 @@ export const gridSeats = (room: Room, front: Side, asset: BenchAsset, spacing: S
 
 export interface AutoBenchResult { rooms: number; benches: number; seats: number; short: number }
 /**
- * Replaces the benches of the chosen rooms with an even exam layout (mutates the draft design).
+ * Lays out an even exam bench grid in the chosen rooms, replacing benches they have (mutates the draft design).
  * With `needed`, rooms are filled front-first only until that many seats exist; rooms not needed are left as they are.
  * A room without a board gets a blackboard on its north wall, so the students' front is clear.
  */
