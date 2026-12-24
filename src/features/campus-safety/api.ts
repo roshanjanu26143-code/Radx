@@ -26,7 +26,7 @@ export type Camera = {
   last_connected_at: string | null; last_heartbeat_at: string | null; connection_id: string | null; connection_kind: ConnectionKind | null; channel: number | null; location: CameraLocation; can_view: boolean; open_incidents: number; top_priority: Priority | null
 }
 export type Connection = { id: string; kind: ConnectionKind; label: string; gateway_id: string; status: Camera['status']; error_code: string | null; last_ok_at: string | null; sealed_at: string; cameras: number }
-export type Gateway = { id: string; name: string; status: 'pending' | 'online' | 'offline'; version: string | null; capabilities: string[]; engine: { detector?: string; models?: string[]; waiting?: number }; public_key: string | null; last_heartbeat_at: string | null; paired_at: string | null; pairing_expires_at: string | null }
+export type Gateway = { id: string; name: string; status: 'pending' | 'online' | 'offline'; version: string | null; capabilities: string[]; engine: { detector?: string; models?: string[]; waiting?: number; seconds_behind?: number }; public_key: string | null; last_heartbeat_at: string | null; paired_at: string | null; pairing_expires_at: string | null }
 export type CameraList = { cameras: Camera[]; connections: Connection[]; gateways: Gateway[] }
 export type IncidentRow = {
   id: string; incident_no: string; kind: 'detection' | 'health'; title: string; category: string; priority: Priority; status: IncidentStatus; confidence: number | null; detected_at: string; last_event_at: string; event_count: number

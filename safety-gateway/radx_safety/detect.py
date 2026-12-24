@@ -55,7 +55,8 @@ class Detector:
 def session(path: str):
     import onnxruntime as ort
     options = ort.SessionOptions()
-    options.intra_op_num_threads = int(os.environ.get("RADX_AI_THREADS", "0"))
+    options.intra_op_num_threads = int(os.environ.get("RADX_AI_THREADS", "1"))      # one each: several cameras are checked side by side instead
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     wanted = ["CUDAExecutionProvider", "OpenVINOExecutionProvider", "CPUExecutionProvider"]   # uses a graphics card when the matching onnxruntime package is installed
     return ort.InferenceSession(path, options, providers=[p for p in wanted if p in ort.get_available_providers()])
 
