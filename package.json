@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "test:receipt": "esbuild tests/receipt.test.ts --bundle --platform=node --format=esm --external:jspdf --log-level=warning --define:import.meta.env.VITE_SUPABASE_URL='\"http://localhost\"' --define:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY='\"test\"' --outfile=node_modules/.cache/receipt.test.mjs && node node_modules/.cache/receipt.test.mjs",
     "test:walk": "esbuild tests/walk.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/walk.test.mjs && node node_modules/.cache/walk.test.mjs",
     "test:seating": "esbuild tests/exam-seating.test.ts --bundle --platform=node --format=esm --log-level=warning --define:import.meta.env.VITE_SUPABASE_URL='\"http://localhost\"' --define:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY='\"test\"' --outfile=node_modules/.cache/exam-seating.test.mjs && node node_modules/.cache/exam-seating.test.mjs"
   },

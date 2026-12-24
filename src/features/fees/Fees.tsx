@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Plus, Printer } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import DetailView, { Badge, Facts, PageHead } from '../common/DetailView'
 import FilterPanel, { describeFilters, type FilterField } from '../common/FilterPanel'
-import { deliver, tableDoc } from '../documents'
+import { tableDoc } from '../documents'
 import { Bars } from '../exams/Charts'
 import { byStandard, className, day, natural } from '../exams/shared'
 import { CollectForm, FindFamily } from './Collect'
 import { loadSignatures, receiptDoc } from './documents'
 import { admissionNo, ALL, cents, duesOf, entriesOf, loadFees, METHODS, money, standardOf, type Discount, type Entry, type FeeData, type Signature } from './shared'
+import ReceiptDesk from './receipt/ReceiptDesk'
+import ReceiptFormat from './receipt/ReceiptFormat'
 import './fees.css'
 
 type Props = { schoolId: string; academicYear: string; page: string; canRevoke: boolean; notify: (message: string) => void; openCollect?: () => void }
@@ -50,10 +52,10 @@ function Overview({ schoolId, academicYear, data, dues }: Shared) {
 
 function Collection(p: Shared) {
   const { schoolId, academicYear, data, dues, reload, notify, canRevoke } = p
-  const [student, setStudent] = useState<string | null>(() => { const s = startWith; startWith = null; return s }), [open, setOpen] = useState<string | null>(null), [tab, setTab] = useState<'Collect' | 'Receipts' | 'Discounts'>('Collect')
+  const [student, setStudent] = useState<string | null>(() => { const s = startWith; startWith = null; return s }), [open, setOpen] = useState<string | null>(null), [tab, setTab] = useState<'Collect' | 'Receipts' | 'Discounts' | 'Receipt format'>('Collect')
   const [search, setSearch] = useState(''), [year, setYear] = useState(academicYear), [standard, setStandard] = useState(''), [method, setMethod] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [state, setState] = useState(''), [shown, setShown] = useState(PAGE)
   const entries = useMemo(() => entriesOf(data), [data]), entry = entries.find(e => e.id === open), chosen = data.students.find(s => s.id === student)
-  if (entry) return <ReceiptView schoolId={schoolId} entry={entry} data={data} onBack={() => setOpen(null)}/>
+  if (entry) return <ReceiptView schoolId={schoolId} entry={entry} data={data} onBack={() => setOpen(null)} onFormat={canRevoke ? () => { setOpen(null); setTab('Receipt format') } : undefined}/>
   if (chosen) return <CollectForm key={chosen.id} schoolId={schoolId} academicYear={academicYear} data={data} dues={dues} student={chosen} onStudent={setStudent} onBack={() => setStudent(null)} onSaved={r => { void reload().then(() => { setOpen(r.id); setStudent(null); notify('Receipt ' + r.receipt_number + ' saved.') }) }}/>
   const years = yearsOf(data, academicYear), inDates = (d: string) => (!from || d >= from) && (!to || d <= to)
   const list = entries.filter(e => e.year === year && (!standard || e.standard === standard) && (!method || e.method === method) && inDates(e.date) && has(search, e.student, e.studentId, e.number, e.receipt?.snapshot.parent.phone))
@@ -64,9 +66,10 @@ function Collection(p: Shared) {
   const fields = tab === 'Receipts' ? [...base, pick('Payment mode', method, setMethod, METHODS), ...dates] : [...base, { ...pick('Status', state, setState, []), options: [{ value: '', label: 'All' }, { value: 'approved', label: 'Approved' }, { value: 'revoked', label: 'Cancelled' }] }, ...dates]
   const receiptsDoc = (scope: 'filtered' | 'all') => { const r = scope === 'all' ? entries : list; return r.length ? tableDoc({ title: 'Fee receipts', academicYear: scope === 'all' ? undefined : year, filters: scope === 'all' ? undefined : describeFilters(fields), facts: [['Receipts', r.length], ['Collected', money(sum(r.map(e => e.paid)))], ['Discounts', money(sum(r.map(e => e.discount)))]], head: ['Date', 'Receipt', 'Student', 'Class', 'Mode', 'Discount', 'Paid'], rows: r.map(e => [day(e.date), e.number, e.student + ' (' + e.studentId + ')', className(e.standard, e.section), e.method, money(e.discount), money(e.paid)]) }) : 'There are no receipts for this selection.' }
   const discountsDoc = (scope: 'filtered' | 'all') => { const r = scope === 'all' ? data.discounts : discounts; return r.length ? tableDoc({ title: 'Fee discounts', academicYear: scope === 'all' ? undefined : year, filters: scope === 'all' ? undefined : describeFilters(fields), head: ['Approved', 'Receipt', 'Student', 'Fee', 'Original', 'Discount', 'Reason', 'Recommended by', 'Status'], rows: r.map(d => { const x = receiptOf.get(d.receipt_id); return [day(d.approved_at.slice(0, 10)), x?.receipt_number, x?.snapshot.student.name || d.student_person_id, feeName.get(d.fee_structure_id), money(d.original_amount), money(d.discount_amount), d.reason, d.recommended_by_name, d.status === 'approved' ? 'Approved' : 'Cancelled: ' + d.revoke_reason] }) }) : 'There are no discounts for this selection.' }
-  return <section className="workspace-panel"><PageHead title="Collect fees" text={tab === 'Collect' ? 'Enter the parent\'s mobile number to see all children of the family.' : undefined}>{tab !== 'Collect' && <FilterPanel key={tab} schoolId={schoolId} fields={fields} documents={[tab === 'Receipts' ? { id: 'r', label: 'Receipt list', build: receiptsDoc } : { id: 'd', label: 'Discount list', build: discountsDoc }]}/>}</PageHead>
-    <div className="pg-tabs" role="tablist">{(['Collect', 'Receipts', 'Discounts'] as const).map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setShown(PAGE) }}>{t}</button>)}</div>
+  return <section className="workspace-panel"><PageHead title="Collect fees" text={tab === 'Collect' ? 'Enter the parent\'s mobile number to see all children of the family.' : undefined}>{(tab === 'Receipts' || tab === 'Discounts') && <FilterPanel key={tab} schoolId={schoolId} fields={fields} documents={[tab === 'Receipts' ? { id: 'r', label: 'Receipt list', build: receiptsDoc } : { id: 'd', label: 'Discount list', build: discountsDoc }]}/>}</PageHead>
+    <div className="pg-tabs" role="tablist">{([...(['Collect', 'Receipts', 'Discounts'] as const), ...(canRevoke ? ['Receipt format' as const] : [])]).map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setShown(PAGE) }}>{t}</button>)}</div>
     {tab === 'Collect' && <FindFamily data={data} dues={dues} onPick={setStudent}/>}
+    {tab === 'Receipt format' && <ReceiptFormat schoolId={schoolId} academicYear={academicYear} entry={entries[0]} fee={data.structures.find(f => f.id === entries[0]?.payment?.fee_structure_id)} notify={notify}/>}
     {tab === 'Receipts' && (!list.length ? <div className="pg-empty"><b>No receipts</b>Nothing matches the filter.</div> : <>
       <div className="pg-table"><table><thead><tr><th>Date</th><th>Receipt</th><th>Student</th><th>Mode</th><th className="num">Discount</th><th className="num">Paid</th><th/></tr></thead><tbody>{list.slice(0, shown).map(e => <tr key={e.id}><td>{day(e.date)}</td><td>{e.number}</td><td><b>{e.student}</b><small>{e.studentId} · {className(e.standard, e.section)}</small></td><td>{e.method}</td><td className="num">{e.discount ? money(e.discount) : '—'}</td><td className="num"><b>{money(e.paid)}</b></td><td className="num"><button type="button" className="pg-view" onClick={() => setOpen(e.id)}>View</button></td></tr>)}</tbody></table></div>
       <div className="pg-actions">{list.length > shown && <button type="button" className="secondary-action" onClick={() => setShown(n => n + PAGE)}>Show more</button>}<span>{list.length} receipts, {money(sum(list.map(e => e.paid)))}</span></div></>)}
@@ -82,16 +85,17 @@ function DiscountRow({ d, student, receipt, fee, onOpen, onRevoke }: { d: Discou
     {asking && d.status === 'approved' && <tr><td colSpan={8}><label className="pg-field">Why is this discount cancelled? The amount becomes pending again.<input className="pg-input" autoFocus maxLength={300} value={reason} onChange={e => setReason(e.target.value)}/></label>{error && <p className="qr-error" role="alert">{error}</p>}<div className="pg-actions"><button type="button" className="primary-action" disabled={busy || reason.trim().length < 5} onClick={async () => { setBusy(true); setError(await onRevoke!(reason.trim())); setBusy(false) }}>Cancel the discount</button><button type="button" className="secondary-action" onClick={() => setAsking(false)}>Keep it</button></div></td></tr>}</>
 }
 
-function ReceiptView({ schoolId, entry, data, onBack }: { schoolId: string; entry: Entry; data: FeeData; onBack: () => void }) {
-  const [signatures, setSignatures] = useState<Signature[] | null>(entry.receipt ? null : []), [error, setError] = useState(''), [busy, setBusy] = useState(false), r = entry.receipt
+function ReceiptView({ schoolId, entry, data, onBack, onFormat }: { schoolId: string; entry: Entry; data: FeeData; onBack: () => void; onFormat?: () => void }) {
+  const [signatures, setSignatures] = useState<Signature[] | null>(entry.receipt ? null : []), [error, setError] = useState(''), r = entry.receipt
   useEffect(() => { if (r) loadSignatures(schoolId, r.id).then(setSignatures, e => setError((e as Error).message)) }, [schoolId, r])
   const fee = data.structures.find(f => f.id === entry.payment?.fee_structure_id), doc = () => signatures ? receiptDoc(entry, signatures, fee) : 'The signatures are still loading. Try again in a moment.'
-  const print = async () => { const d = doc(); if (typeof d === 'string') return; setBusy(true); try { await deliver(d, 'print', schoolId) } catch { setError('The receipt could not be printed. Download the PDF instead.') } setBusy(false) }
   const lines: { name: string; due: number | null; off: number; paid: number; balance: number | null }[] = r ? r.snapshot.lines.map(l => ({ name: l.fee_name, due: Number(l.due_before), off: Number(l.discount), paid: Number(l.paid), balance: Number(l.balance) })) : [{ name: fee?.fee_name || 'Fee', due: null, off: 0, paid: entry.paid, balance: null }]
   const revoked = r && data.discounts.filter(d => d.receipt_id === r.id && d.status === 'revoked')
-  return <DetailView title={'Receipt ' + entry.number} subtitle={entry.student + ' · ' + className(entry.standard, entry.section)} back="Fees" onBack={onBack} actions={<><button type="button" className="primary-action" disabled={!signatures || busy} onClick={() => void print()}><Printer size={15}/> Print receipt</button><FilterPanel schoolId={schoolId} documents={[{ id: 'receipt', label: 'Receipt', scopes: ['filtered'], build: doc }]}/></>}>
+  return <DetailView title={'Receipt ' + entry.number} subtitle={entry.student + ' · ' + className(entry.standard, entry.section)} back="Fees" onBack={onBack} actions={<FilterPanel schoolId={schoolId} documents={[{ id: 'receipt', label: 'Receipt', scopes: ['filtered'], formats: ['xlsx', 'docx'], build: doc }]}/>}>
     {error && <p className="pg-note is-error" role="alert">{error}</p>}
     {!!revoked?.length && <p className="pg-note is-warn">A discount of {money(sum(revoked.map(d => d.discount_amount)))} on this receipt was cancelled later: {revoked[0].revoke_reason}</p>}
+    <ReceiptDesk schoolId={schoolId} entry={entry} signatures={signatures} fee={fee} onFormat={onFormat}/>
+    <h3 className="pg-section">Saved payment</h3>
     <Facts items={[['Collection date', day(entry.date)], ['Academic year', entry.year], ['Admission number', r?.snapshot.student.admission_number || entry.studentId], ...(r ? [['Parent or guardian', [r.snapshot.parent.name, r.snapshot.parent.relationship && '(' + r.snapshot.parent.relationship + ')'].filter(Boolean).join(' ')], ['Contact number', r.snapshot.parent.phone]] as [string, ReactNode][] : []), ['Payment mode', entry.method], ['Reference', r?.transaction_reference || entry.payment?.transaction_reference], ['Notes', r?.notes || entry.payment?.notes]]}/>
     <div className="pg-table"><table><thead><tr><th>Fee</th>{r && <><th className="num">Pending</th><th className="num">Discount</th></>}<th className="num">Paid</th>{r && <th className="num">Balance</th>}</tr></thead><tbody>{lines.map(l => <tr key={l.name}><td><b>{l.name}</b></td>{r && <><td className="num">{money(l.due!)}</td><td className="num">{l.off ? money(l.off) : '—'}</td></>}<td className="num"><b>{money(l.paid)}</b></td>{r && <td className="num">{money(l.balance!)}</td>}</tr>)}</tbody></table></div>
     <dl className="fee-total">{r && r.discount_total > 0 && <><div><dt>Original amount</dt><dd>{money(r.fee_total)}</dd></div><div><dt>Discount, {r.snapshot.discount?.reason}</dt><dd>− {money(r.discount_total)}</dd></div><div><dt>Final payable</dt><dd>{money(r.fee_total - r.discount_total)}</dd></div></>}<div className="is-main"><dt>Paid</dt><dd>{money(entry.paid)}</dd></div>{r && <div><dt>Balance of the year</dt><dd>{money(r.balance_after)}</dd></div>}</dl>

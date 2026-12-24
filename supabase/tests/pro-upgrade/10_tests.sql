@@ -1,4 +1,4 @@
--- Run after setup.sh and the 20261228* migrations. Each line says what was checked; any failure stops the run.
+-- Run after setup.sh, the 20261228* migrations and 20261231090000_fee_receipt_format.sql. Each line says what was checked; any failure stops the run.
 \set ON_ERROR_STOP 1
 \pset tuples_only on
 \pset format unaligned
@@ -128,6 +128,24 @@ select tt.ok('another school sees no receipts', not exists(select 1 from public.
 select tt.me('a1') is not null as t \gset ig_
 select public.revoke_fee_discount(:'s1', :'disc', 'entered by mistake') is null as t \gset ig_
 select tt.ok('the Admin can cancel a discount', (select status from public.school_fee_discounts) = 'revoked');
+-- receipt format and the audit line of every print (20261231090000_fee_receipt_format.sql)
+select id as rec from public.school_fee_receipts limit 1 \gset
+select public.save_receipt_settings(:'s1', '{"paper":{"id":"t80"},"show":{"logo":false}}') is null as t \gset ig_
+select tt.no('an unknown paper is refused', format('select public.save_receipt_settings(%L,%L)', :'s1', '{"paper":{"id":"a9"}}'), 'not valid');
+select tt.no('settings are not written directly', $$update public.school_receipt_settings set settings = '{}'$$, 'permission denied');
+select tt.me('b1') is not null as t \gset ig_
+select tt.ok('the cashier reads the receipt format', (select settings#>>'{paper,id}' from public.school_receipt_settings) = 't80');
+select tt.no('but cannot change it', format('select public.save_receipt_settings(%L,%L)', :'s1', '{"paper":{"id":"a4"}}'), 'Only the school Admin');
+select public.log_fee_receipt_output(:'s1', :'rec', 'print', 'Thermal 80 mm') is null as t \gset ig_
+select tt.no('a print of an unknown receipt is refused', format('select public.log_fee_receipt_output(%L,%L,%L,%L)', :'s1', gen_random_uuid(), 'print', 'A4'), 'Receipt not found');
+select tt.me('b2') is not null as t \gset ig_
+select tt.ok('a user without Finance does not read the format', not exists(select 1 from public.school_receipt_settings));
+select tt.no('and cannot log a print', format('select public.log_fee_receipt_output(%L,%L,%L,%L)', :'s1', :'rec', 'print', 'A4'), 'cannot open');
+select tt.me('a2') is not null as t \gset ig_
+select tt.ok('another school does not read the format', not exists(select 1 from public.school_receipt_settings));
+select tt.no('nor log a print of this receipt', format('select public.log_fee_receipt_output(%L,%L,%L,%L)', :'s2', :'rec', 'print', 'A4'), 'Receipt not found');
+select tt.me('a1') is not null as t \gset ig_
+select tt.ok('the print is linked to its receipt in the audit log', exists(select 1 from public.school_audit_logs l join public.school_fee_receipts r on r.id::text = l.entity_id where l.action = 'fee.receipt_output' and l.details->>'receipt' = r.receipt_number and l.details->>'paper' = 'Thermal 80 mm'));
 
 -- ---------- school information ----------
 select 'SCHOOL INFORMATION';
