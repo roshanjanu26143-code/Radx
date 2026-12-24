@@ -197,7 +197,8 @@ def test_sealed_details_open_only_here(tmp_path):
     assert a.unseal(s)["password"] == "p@ss"
     with pytest.raises(Exception):
         b.unseal(s)
-    assert (tmp_path / "a" / "gateway.key").stat().st_mode & 0o077 == 0
+    if os.name != "nt":  # Windows has no such mode: there the installer closes the folder, and the install check looks at its rights
+        assert (tmp_path / "a" / "gateway.key").stat().st_mode & 0o077 == 0
 
 
 def test_waiting_list_survives_restart_and_is_encrypted(tmp_path):
