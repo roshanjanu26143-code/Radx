@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useMemo, useState} from 'react'
-import {Armchair, CalendarDays, CheckSquare, DoorOpen, Eraser, FileSpreadsheet, Hand, Lock, LockOpen, MousePointer2, Plus, RefreshCw, RotateCw, Search, Send, Square, Trash2, UserMinus, UserRound, Users, Wand2, X} from 'lucide-react'
+import {Armchair, CalendarDays, CheckSquare, DoorOpen, Eraser, FileSpreadsheet, Hand, LayoutGrid, Lock, LockOpen, MousePointer2, Plus, RefreshCw, RotateCw, Search, Send, Square, Trash2, UserMinus, UserRound, Users, Wand2, X} from 'lucide-react'
 import type {MixRule} from '../../exam-seating/engine'
 import {assetOf, isSeatingBench} from '../assets'
-import {benchCapacity, benchNumbersFor, loadExamData, misplacedBenches, roomFront} from '../examSync'
+import {benchCapacity, benchNumbersFor, loadExamData, misplacedBenches, roomBenchesOf, roomFront} from '../examSync'
 import {levelOf, roomCode} from '../geometry'
 import type {SeatOverlay} from '../scene/Blueprint'
 import {planSeatKey, type SeatMap} from '../scene/PlanSymbols'
@@ -138,6 +138,9 @@ export function SeatingSidebar({schoolId, onSave, onPublish, onRevise, onReports
   const notify = useDesign.getState().notify
   const needed = rules.maxPerBench ? Math.ceil(students / Math.min(rules.maxPerBench, assetOf(benchAsset).seats ?? 1)) * (assetOf(benchAsset).seats ?? 1) : seatsNeeded(cohorts, rule, assetOf(benchAsset).seats ?? 1)
 
+  /** seats still missing after the benches already drawn in the ticked rooms */
+  const short = Math.max(0, needed - chosen.reduce((n, r) => n + usableSeats(design, r), 0))
+
   const toggleRoom = (id: string) => {
     if (!roomIds.includes(id) && inUse.has(id)) { notify('This room is already used by ' + inUse.get(id) + ' at the same time.'); return }
     if (roomIds.includes(id) && perRoom.get(id) && !window.confirm('Remove this room from the session? Its ' + perRoom.get(id) + ' seated student(s) become unseated.')) return
@@ -145,18 +148,20 @@ export function SeatingSidebar({schoolId, onSave, onPublish, onRevise, onReports
     const next = roomIds.includes(id) ? roomIds.filter(x => x !== id) : [...roomIds, id].sort((a, b) => order.indexOf(a) - order.indexOf(b))
     set({roomIds: next, plan: plan.filter(p => next.includes(p.roomId)), dirty: dirty || !!perRoom.get(id)})
   }
+  // benches the school drew are never replaced: only ticked rooms without any bench can be filled
+  const bare = chosen.filter(r => !roomBenchesOf(design, r.id).length)
   const setupBenches = (needed: number | null) => {
     if (!chosen.length) { notify('Tick at least one room first.'); return }
-    if (chosen.some(r => usableSeats(design, r) > 0) && !window.confirm('Replace the benches in ' + (needed === null ? 'the ticked rooms' : 'the rooms needed') + ' with a new exam layout? Students seated in those rooms are unseated.')) return
+    if (!bare.length) { notify('Every ticked room already has benches, and exams use them as drawn. To change them, choose Edit benches.'); return }
     let res: ReturnType<typeof autoBenches> = {rooms: 0, benches: 0, seats: 0, short: 0}
-    useDesign.getState().change(d => { res = autoBenches(d, chosen.map(r => r.id), benchAsset, spacing, needed) })
+    useDesign.getState().change(d => { res = autoBenches(d, bare.map(r => r.id), benchAsset, spacing, needed) })
     const touched = new Set(useDesign.getState().design.objects.filter(o => isSeatingBench(o.asset)).map(o => o.id))
     set({plan: plan.filter(p => touched.has(p.benchId)), dirty: true})
     notify(res.benches + ' bench(es) with ' + res.seats + ' seats laid out in ' + res.rooms + ' room(s).' + (res.short ? ' Still ' + res.short + ' seat(s) short: tick more rooms and run it again.' : ''))
   }
   const seatAll = () => {
     if (!students) { notify('No students found for this session. Check that the exam schedule standards and sections match the students.'); return }
-    if (!seats) { notify('The ticked rooms have no benches yet. Set up benches first.'); return }
+    if (!seats) { notify('The ticked rooms have no benches in the plan yet. Add benches first.'); return }
     if (plan.length && !window.confirm('Re-seat every student of this session automatically? Manual changes are replaced.')) return
     const res = autoSeat(useDesign.getState().design, chosen.map(r => r.id), cohorts, rules)
     set({plan: res.plan, dirty: true, picked: null, focusRoomId: res.plan[0]?.roomId ?? ''})
@@ -217,18 +222,20 @@ export function SeatingSidebar({schoolId, onSave, onPublish, onRevise, onReports
             </li>
           })}</ul>}
 
-        {!locked && <><h4 className="sd-step"><span>3</span> Benches</h4>
-        <div className="sd-segment sd-seat-mode"><button type="button" className={benchMode === 'auto' ? 'is-active' : ''} onClick={() => { set({benchMode: 'auto'}); setBenchEdit(false) }}><Wand2 size={13}/> Auto</button>
-          <button type="button" className={benchMode === 'manual' ? 'is-active' : ''} onClick={() => { set({benchMode: 'manual'}); setBenchEdit(true) }}><Hand size={13}/> Manual</button></div>
+        {!locked && <><h4 className="sd-step"><span>3</span> Benches from the plan</h4>
+        <div className="sd-segment sd-seat-mode"><button type="button" className={benchMode === 'auto' ? 'is-active' : ''} onClick={() => { set({benchMode: 'auto'}); setBenchEdit(false) }}><LayoutGrid size={13}/> As drawn</button>
+          <button type="button" className={benchMode === 'manual' ? 'is-active' : ''} onClick={() => { set({benchMode: 'manual'}); setBenchEdit(true) }}><Hand size={13}/> Edit benches</button></div>
         <div className="sd-seat-box">
-          <label className="sd-field"><span>Bench type</span><select value={benchAsset} onChange={e => set({benchAsset: e.target.value as BenchAsset})}>{BENCH_ASSETS.map(b => <option key={b.key} value={b.key}>{b.label}</option>)}</select></label>
-          {benchMode === 'auto' ? <>
+          {benchMode === 'auto' && <p className="sd-hint">The ticked rooms have {chosen.reduce((n, r) => n + roomBenchesOf(design, r.id).length, 0)} benches with {chosen.reduce((n, r) => n + usableSeats(design, r), 0)} seats in the plan. Students sit only on these.</p>}
+          {(benchMode === 'manual' || bare.length > 0) && <label className="sd-field"><span>Bench type</span><select value={benchAsset} onChange={e => set({benchAsset: e.target.value as BenchAsset})}>{BENCH_ASSETS.map(b => <option key={b.key} value={b.key}>{b.label}</option>)}</select></label>}
+          {benchMode === 'auto' ? bare.length > 0 && <>
+            <p className="sd-hint">{bare.length} ticked room{bare.length === 1 ? ' has' : 's have'} no benches. You can add them to the plan here; rooms you already furnished stay as they are.</p>
             <label className="sd-field"><span>Spacing</span><select value={spacing} onChange={e => set({spacing: e.target.value as Spacing})}>{(Object.keys(SPACING) as Spacing[]).map(k => <option key={k} value={k}>{SPACING[k].label}</option>)}</select></label>
-            {needed > students && <p className="sd-hint">{needed} seats are laid out so no two students of the same {rule === 'class' ? 'class' : rule} share a bench.</p>}
-            <p className="sd-hint">A full layout of the ticked rooms gives {chosen.reduce((n, r) => n + gridSeats(r, roomFront(design, r), benchAsset, spacing), 0)} seats.</p>
+            {needed > students && short > 0 && <p className="sd-hint">{needed} seats are laid out so no two students of the same {rule === 'class' ? 'class' : rule} share a bench.</p>}
+            <p className="sd-hint">Filling the empty rooms gives {bare.reduce((n, r) => n + gridSeats(r, roomFront(design, r), benchAsset, spacing), 0)} seats.</p>
             <div className="sd-actions">
-              <button type="button" className="is-primary" onClick={() => setupBenches(needed)} disabled={!students}><Wand2 size={13}/> Benches for {students} students</button>
-              <button type="button" onClick={() => setupBenches(null)}>Fill every ticked room</button>
+              <button type="button" className="is-primary" onClick={() => setupBenches(short)} disabled={!short}><Wand2 size={13}/> Add benches for {short} more seats</button>
+              <button type="button" onClick={() => setupBenches(null)}>Fill the empty rooms</button>
             </div>
           </> : <>
             <p className="sd-hint">Click a bench to select it, drag it to move, use the corner squares to resize and the blue knob to rotate. <kbd>Del</kbd> deletes, <kbd>R</kbd> turns 90°.</p>

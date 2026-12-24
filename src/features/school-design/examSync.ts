@@ -114,12 +114,13 @@ export interface SyncReport { inserted: number; updated: number; deactivated: nu
 
 /**
  * Pushes design rooms to school_exam_rooms so Seat Allotment uses them.
- * Rows are matched by linked id, then by room name (unique per school); nothing is ever deleted.
+ * Rows are matched by linked id, then by room name (unique per school); nothing is ever deleted. Rooms that were removed
+ * from the plan are switched off, so exams cannot use them.
  */
 export async function syncExamRooms(schoolId: string, d: SchoolDesign): Promise<SyncReport> {
   const report: SyncReport = {inserted: 0, updated: 0, deactivated: 0, skipped: [], errors: [], links: {}, benchNumbers: {}}
   if (!schoolId) { report.errors.push('No school selected.'); return report }
-  const {data: existing, error} = await supabase.from('school_exam_rooms').select('id,room_name').eq('school_id', schoolId)
+  const {data: existing, error} = await supabase.from('school_exam_rooms').select('id,room_name,is_active').eq('school_id', schoolId)
   if (error) { report.errors.push(error.message); return report }
   const byId = new Map((existing ?? []).map(r => [r.id as string, r.room_name as string]))
   const byName = new Map((existing ?? []).map(r => [r.room_name as string, r.id as string]))
@@ -168,6 +169,12 @@ export async function syncExamRooms(schoolId: string, d: SchoolDesign): Promise<
       byName.set(code, newId)
     }
     layout.forEach(entry => { report.benchNumbers[entry.objectId] = entry.benchNumber })
+  }
+  const kept = new Set([...Object.values(report.links), ...d.rooms.map(r => r.examRoomId)]), removed = new Set(d.ignoredExamRoomIds ?? [])
+  const gone = (existing ?? []).filter(r => r.is_active && removed.has(r.id as string) && !kept.has(r.id as string)).map(r => r.id as string)
+  if (gone.length) {
+    const {error: e} = await supabase.from('school_exam_rooms').update({is_active: false, updated_at: new Date().toISOString()}).eq('school_id', schoolId).in('id', gone)
+    if (e) report.errors.push('Rooms removed from the plan: ' + e.message); else report.deactivated += gone.length
   }
   return report
 }

@@ -1,5 +1,5 @@
 // Seat allotment for a published exam schedule: examination, date, classes, rooms, generate, review, publish.
-// Rooms, benches and seats come only from the saved School Design (school_exam_rooms). Published seating is frozen
+// Rooms, benches and seats come only from the plan drawn in School Design (planRooms). Published seating is frozen
 // as a snapshot until an authorised revision is opened.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Sparkles } from 'lucide-react'
@@ -12,6 +12,7 @@ import type { Person } from '../peoples/types'
 import { invigilatorSheets, seatSlips, studentAllotment, type SeatedStudent, type SeatingContext } from './documents'
 import { allocateSession, reassign, spacedSeats, validatePlan, type AllocOptions, type CohortIn, type MixRule, type PlacedSeat } from './engine'
 import { diffLayouts, locationLines, parseRoom, roomSeatCapacity, seatCode, type ExamRoomRow, type SeatingRoom } from './model'
+import { planRooms, type PlanRooms } from './planRooms'
 import RoomMatrix, { seatKey, type Occupant } from './RoomMatrix'
 import './exam-seating.css'
 
@@ -31,22 +32,24 @@ const rollOf = (p?: Person) => p?.details.roll_number || p?.id || ''
 const flip = (list: string[], v: string) => list.includes(v) ? list.filter(x => x !== v) : [...list, v]
 
 export default function SeatAllotment({ schoolId, academicYear, records, notify }: { schoolId: string; academicYear: string; records: Person[]; notify: (message: string) => void }) {
-  const [exams, setExams] = useState<Exam[]>([]), [papers, setPapers] = useState<Paper[]>([]), [liveRooms, setLiveRooms] = useState<SeatingRoom[]>([]), [publications, setPublications] = useState<Publication[]>([])
+  const [exams, setExams] = useState<Exam[]>([]), [papers, setPapers] = useState<Paper[]>([]), [drawnPlan, setPlanRooms] = useState<PlanRooms>({ rooms: [], pending: new Set(), drawn: false }), [publications, setPublications] = useState<Publication[]>([])
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(''), [error, setError] = useState(''), [note, setNote] = useState('')
   const [examId, setExamId] = useState(''), [slot, setSlot] = useState(''), [classes, setClasses] = useState<string[]>([]), [roomIds, setRoomIds] = useState<string[]>([]), [perBench, setPerBench] = useState(2)
   const [opts, setOpts] = useState<{ rule: MixRule; apart: boolean; attendance: number }>({ rule: 'standard', apart: false, attendance: 0 }), [ineligible, setIneligible] = useState<{ id: string; name: string; share: number }[]>([])
   const [plan, setPlan] = useState<Seat[]>([]), [dirty, setDirty] = useState<string[]>([]), [duties, setDuties] = useState<Record<string, Duty>>({}), [taken, setTaken] = useState<{ room: string; slot: string }[]>([])
   const [tab, setTab] = useState<'Room layout' | 'Students' | 'Duties'>('Room layout'), [viewRoom, setViewRoom] = useState(''), [picked, setPicked] = useState(''), [asking, setAsking] = useState<'' | 'publish' | 'revise'>(''), [reason, setReason] = useState(''), [waiting, setWaiting] = useState('')
   const [standard, setStandard] = useState(''), [section, setSection] = useState(''), [room, setRoom] = useState('')
+  const liveRooms = drawnPlan.rooms, outdated = drawnPlan.pending
   const drafts = useRef<string[]>([]); drafts.current = dirty
 
   const load = useCallback(async () => {
     try {
-      const [e, p, r, pub] = await Promise.all([loadExams(schoolId), loadPapers(schoolId), supabase.from('school_exam_rooms').select('id,room_name,capacity,is_active,bench_layout,floor_number,wing_side,room_width_ft,room_length_ft,design_meta').eq('school_id', schoolId).eq('is_active', true).order('room_name'),
-        supabase.from('school_exam_seat_publications').select('academic_year,exam_name,revision,status,rooms,seats,seat_count,published_at,revision_reason').eq('school_id', schoolId).neq('status', 'superseded').order('revision', { ascending: false })])
-      if (r.error) throw r.error; if (pub.error) throw pub.error
+      const [e, p, r, pub, design] = await Promise.all([loadExams(schoolId), loadPapers(schoolId), supabase.from('school_exam_rooms').select('id,room_name,capacity,is_active,bench_layout,floor_number,wing_side,room_width_ft,room_length_ft,design_meta').eq('school_id', schoolId).eq('is_active', true).order('room_name'),
+        supabase.from('school_exam_seat_publications').select('academic_year,exam_name,revision,status,rooms,seats,seat_count,published_at,revision_reason').eq('school_id', schoolId).neq('status', 'superseded').order('revision', { ascending: false }),
+        supabase.from('school_design_projects').select('design').eq('school_id', schoolId).maybeSingle()])
+      if (r.error) throw r.error; if (pub.error) throw pub.error; if (design.error) throw design.error
       const open = e.filter(x => x.status === 'published').sort((a, b) => a.start_date.localeCompare(b.start_date)), today = isoDate(new Date())
-      setExams(open); setPapers(p); setLiveRooms(((r.data || []) as unknown as ExamRoomRow[]).map(parseRoom).sort((a, b) => natural(a.name, b.name))); setPublications((pub.data || []) as Publication[])
+      setExams(open); setPapers(p); setPlanRooms(planRooms(design.data?.design, (r.data || []) as unknown as ExamRoomRow[])); setPublications((pub.data || []) as Publication[])
       setExamId(c => open.some(x => x.id === c) ? c : (open.find(x => x.end_date >= today) || open[open.length - 1])?.id || ''); setError('')
     } catch (e) { setError((e as Error).message) }
     setLoading(false)
@@ -83,7 +86,7 @@ export default function SeatAllotment({ schoolId, academicYear, records, notify 
   useEffect(() => { setClasses(session ? session.papers.map(p => p.id) : []); setPicked(''); setIneligible([]); setNote(''); setAsking(''); setStandard(''); setSection(''); setRoom('') }, [session])
   const setting: AllocOptions = { rule: opts.rule, neighbourDistance: .9, useSpareSeats: opts.apart, maxPerBench: perBench }
   const inSession = useMemo(() => plan.filter(s => s.slot === slot), [plan, slot]), stay = inSession.filter(s => !classes.includes(s.cohortKey))
-  const free = useMemo(() => liveRooms.filter(r => !taken.some(t => t.room === r.id && overlap(t.slot, slot))), [liveRooms, taken, slot])
+  const free = useMemo(() => liveRooms.filter(r => !outdated.has(r.id) && !taken.some(t => t.room === r.id && overlap(t.slot, slot))), [liveRooms, outdated, taken, slot])
   /** Benches kept by classes that are not being seated now cannot be used again. */
   const usable = (r: SeatingRoom): SeatingRoom => { const held = new Set(stay.filter(s => s.roomId === r.id).map(s => s.benchNumber)); return held.size ? { ...r, benches: r.benches.map(b => held.has(b.benchNumber) ? { ...b, available: false, seats: b.seats.map(s => ({ ...s, available: false })) } : b) } : r }
   const seatsIn = (r: SeatingRoom) => spacedSeats(usable(r), setting).length
@@ -118,7 +121,8 @@ export default function SeatAllotment({ schoolId, academicYear, records, notify 
     ? publication.seats.map(s => ({ studentId: s.student_person_id, name: s.student_name || s.student_person_id, roll: s.roll || s.student_person_id, standard: s.standard_name || '', section: s.section_name || '', subject: s.subject_name || '', roomId: s.room_id, benchNumber: s.bench_number, seat: s.seat_number, seatRef: s.seat_ref || '', date: s.exam_date, start: hhmm(s.start_time), end: hhmm(s.end_time) }))
     : plan.map(s => { const p = byId.get(s.cohortKey), who = people.get(s.studentId), [date, start, end] = s.slot.split('|'); return { studentId: s.studentId, name: who?.name || s.studentId, roll: rollOf(who) || s.studentId, standard: p?.standard_name || '', section: p?.section_name || '', subject: p?.subject_name || '', roomId: s.roomId, benchNumber: s.benchNumber, seat: s.seat, seatRef: s.seatRef, date, start, end } }), [locked, publication, plan, byId, people])
   const here = seated.filter(s => s.date + '|' + s.start + '|' + s.end === slot), usedRooms = [...new Set(here.map(s => s.roomId))].sort((a, b) => natural(roomName(a), roomName(b))), currentRoom = usedRooms.includes(viewRoom) ? viewRoom : usedRooms[0] || '', chart = rooms.find(r => r.id === currentRoom)
-  const issues = useMemo(() => validatePlan(rooms, plan), [rooms, plan]), errors = locked ? [] : issues.filter(i => i.level === 'error')
+  const issues = useMemo(() => [...validatePlan(rooms, plan), ...[...new Set(plan.map(s => s.roomId))].filter(id => outdated.has(id)).map(id => ({ level: 'error' as const, message: roomName(id) + ' was changed in School Design after the last Save. Press Save there first.' }))], [rooms, plan, outdated]) // eslint-disable-line react-hooks/exhaustive-deps
+  const errors = locked ? [] : issues.filter(i => i.level === 'error')
   const tones = [...new Set(here.map(s => className(s.standard, s.section) + ', ' + s.subject))].sort(natural), occupants = new Map<string, Occupant>(here.filter(s => s.roomId === currentRoom).map(s => [seatKey(s.benchNumber, s.seat), { name: s.name, roll: s.roll, tone: tones.indexOf(className(s.standard, s.section) + ', ' + s.subject) }]))
   const pickedSeat = plan.find(s => s.studentId === picked && s.slot === slot), changes = locked ? diffLayouts(rooms, liveRooms) : [], missing = sessions.flatMap(s => s.papers).filter(p => !plan.some(x => x.cohortKey === p.id) && studentsOf(p).length)
   const onSeat = (bench: number, seat: number) => {
@@ -172,7 +176,7 @@ export default function SeatAllotment({ schoolId, academicYear, records, notify 
       </div>
       {!locked && session && <>
         <div className="pg-field xs-pick"><span>Standards and sections</span><div className="pg-chips">{[...session.papers].sort((a, b) => byStandard(a.standard_name, b.standard_name) || natural(a.section_name, b.section_name)).map(p => <button key={p.id} type="button" aria-pressed={classes.includes(p.id)} onClick={() => setClasses(flip(classes, p.id))}>{className(p.standard_name, p.section_name)} · {p.subject_name} ({studentsOf(p).length})</button>)}</div></div>
-        <div className="pg-field xs-pick"><span>Rooms from School Design</span>{liveRooms.length ? <div className="pg-chips">{liveRooms.map(r => { const busyRoom = !free.includes(r), n = busyRoom ? 0 : seatsIn(r); return <button key={r.id} type="button" title={busyRoom ? 'Used by another examination at this time' : r.issues.join('. ') || locationLines(r).building + ', ' + locationLines(r).floor} disabled={!n} aria-pressed={roomIds.includes(r.id) && !!n} onClick={() => setRoomIds(flip(roomIds, r.id))}>{r.name} ({busyRoom ? 'in use' : n + ' seats'})</button> })}</div> : <small>No exam rooms yet. Draw rooms with benches in School Design and save them.</small>}</div>
+        <div className="pg-field xs-pick"><span>Rooms from School Design</span>{liveRooms.length ? <div className="pg-chips">{liveRooms.map(r => { const busyRoom = !free.includes(r), n = busyRoom ? 0 : seatsIn(r); return <button key={r.id} type="button" title={outdated.has(r.id) ? 'Changed in School Design after the last Save. Press Save there first.' : busyRoom ? 'Used by another examination at this time' : r.issues.join('. ') || locationLines(r).building + ', ' + locationLines(r).floor} disabled={!n} aria-pressed={roomIds.includes(r.id) && !!n} onClick={() => setRoomIds(flip(roomIds, r.id))}>{r.name} ({outdated.has(r.id) ? 'save the plan first' : busyRoom ? 'in use' : n + ' seats'})</button> })}</div> : <small>{drawnPlan.drawn ? 'No drawn room is ready for exams. In School Design, add benches to a room, allow it for exams and press Save.' : 'The school plan has no rooms yet. Draw them with their benches in School Design and press Save.'}</small>}</div>
         <details className="xs-more"><summary>More options</summary><div className="pg-form">
           <label>Who sits side by side<select value={opts.rule} onChange={e => setOpts({ ...opts, rule: e.target.value as MixRule })}>{RULES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <label>Spare seats<select value={opts.apart ? 'y' : ''} onChange={e => setOpts({ ...opts, apart: !!e.target.value })}><option value="">Fill benches in order</option><option value="y">Leave seats empty to keep a class apart</option></select></label>
@@ -183,7 +187,7 @@ export default function SeatAllotment({ schoolId, academicYear, records, notify 
       {note && <p className="pg-note" role="status" style={{ marginTop: 12 }}>{note}</p>}
       {ineligible.length > 0 && <details className="xs-more"><summary>{ineligible.length} students below {opts.attendance}% attendance were not seated</summary><ul>{ineligible.map(s => <li key={s.id}>{s.name}, {s.id}: {Math.round(s.share)}%</li>)}</ul></details>}
       {locked && <div className="pg-note">Published {new Date(publication.published_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} with {publication.seat_count} seats. Seats and room layouts are frozen.{changes.length > 0 && ' School Design has changed since then; published seats stay as they are.'}</div>}
-      {errors.length > 0 && <div className="pg-note is-error" role="alert"><b><AlertTriangle size={14}/> {errors.length} seats no longer match School Design</b><ul>{errors.slice(0, 8).map((e, i) => <li key={i}>{e.message}</li>)}</ul>Generate those sessions again.</div>}
+      {errors.length > 0 && <div className="pg-note is-error" role="alert"><b><AlertTriangle size={14}/> This seating does not match the school plan</b><ul>{errors.slice(0, 8).map((e, i) => <li key={i}>{e.message}</li>)}{errors.length > 8 && <li>And {errors.length - 8} more</li>}</ul>Then generate those sessions again.</div>}
       {here.length > 0 ? <>
         <div className="pg-tabs xs-tabs" role="tablist">{(['Room layout', 'Students', 'Duties'] as const).map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
         {tab === 'Room layout' && <>

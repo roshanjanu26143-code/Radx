@@ -9,6 +9,7 @@ The school designs the classroom; the seating engine reads that design. Nothing 
    - `capacity` = sum of available seats. Rooms whose benches are all unavailable are deactivated.
    - Bench numbers are stable: moving a bench keeps its number, new benches take the next free number, **Renumber benches** in the room inspector resequences on request.
 2. **Seat Allotment** (`src/features/exam-seating/`):
+   - `planRooms.ts` offers only rooms that are in the saved plan and open for exams, with the benches as drawn. Old exam room records without a room in the plan are never used, and a room changed after the last Save is held back until the plan is saved. Save also switches off the records of rooms removed from the plan.
    - `model.ts` parses rooms into benches/seats, fill order (front to back), seat codes (`<room>-B<bench ID>-S<seat>`), and layout diffs.
    - `engine.ts` allocates per exam session over the real seats only: same-bench seats and seats within the neighbour distance are neighbours; each seat goes to the cohort with the fewest clashes by the mixing rule (standard / subject / class / none); spare real seats are left EMPTY instead of seating clashing neighbours. `validatePlan` and `reassign` guard duplicates and unavailable seats.
    - `documents.ts` turns the bench positions into rows and columns (`benchGrid`) and builds the student list, the invigilator sheet and the seat slips.
@@ -22,12 +23,12 @@ The school designs the classroom; the seating engine reads that design. Nothing 
 The same School Design in 3D, set up for one exam session at a time (`src/features/school-design/seating.ts`, `ui/SeatingPanel.tsx`, `scene/SeatingLayer.tsx`). It replaced the old first-person Simulation Mode game.
 1. **Dataset**: pick an exam and its date/time. The papers of that slot come from `school_exam_schedules`; their students are the enrolled students whose standard (`joining_standard`, else `standard`) and section match.
 2. **Rooms**: tick the classrooms / halls used for the session.
-3. **Benches**: *Auto* replaces the benches of the ticked rooms with an even grid facing the board (a blackboard is added on the north wall when the room has none), either just enough seats for the session or every ticked room full. With shared benches, "just enough" lays out at least one bench per student of the largest group so the mixing rule can hold. *Manual* adds benches by clicking in the room, drags / resizes / rotates them, Del deletes, R turns 90°.
+3. **Benches from the plan**: students sit only on the benches drawn in the ticked rooms, and drawn benches are never replaced. Ticked rooms without any bench can be filled with an even grid facing the board, which is added to the plan. *Edit benches* adds, moves, resizes and rotates benches.
 4. **Students**: *Auto* runs the Seat Allotment engine on the ticked rooms. *Manual*: pick a student (list or 3D) and click a free (green) seat; clicking another student swaps. Students are coloured by paper.
 5. **Save** stores the design, syncs rooms to `school_exam_rooms` and writes the session's seats with `save_school_exam_seat_plan` as a draft. Invigilators, slips and publishing stay in Academic → Seat Allotment.
 
 ## Tests
-- `npm run test:seating`: engine, model, printed matrix and the School Design round trip (42 tests, including the 3D Exam Seating logic).
+- `npm run test:seating`: engine, model, printed matrix and the School Design round trip (43 tests, including the 3D Exam Seating logic).
 - `supabase/tests/exam-seating/run.sh`: SQL suite on scratch Postgres 16 (22 checks).
 - `tests/harness/seating.html` (via `npx vite`): the page against an in-memory database built from three School Design rooms.
 - `tests/harness/school-plan.html` (via `npx vite`, `?editor` for the School Design editor): the 3D Exam Seating page against an in-memory database with empty classrooms.
