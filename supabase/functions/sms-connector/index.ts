@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { callerClient, corsHeaders, json, randomToken, serviceClient, sha256Hex } from "../_shared/sms/http.ts";
 import { getProvider, mockEnabled, providerVars } from "../_shared/sms/providers.ts";
 import type { ProviderTemplate } from "../_shared/sms/types.ts";
+import { owesSignInCode, SIGN_IN_CODE_NEEDED } from "../_shared/sign-in-code.ts";
 
 // Admin-only SMS connector API (connection, credential, DLT template sync, test SMS, disconnect).
 // The school is accepted only after the database proves auth.uid() is that school's Admin (sms_assert_admin).
@@ -23,6 +24,7 @@ Deno.serve(async (req: Request) => {
   const caller = callerClient(authorization);
   const { data: who } = await caller.auth.getUser();
   if (!who?.user) return json({ error: "Your Admin session is invalid or expired." }, 401);
+  if (await owesSignInCode(caller)) return json({ error: SIGN_IN_CODE_NEEDED }, 403);
   const { error: notAdmin } = await caller.rpc("sms_assert_admin", { p_school_id: schoolId });
   if (notAdmin) return json({ error: "Only this school's Admin can manage SMS settings." }, 403);
 

@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { callerClient, corsHeaders, json, serviceClient } from "../_shared/sms/http.ts";
 import { vapidKeys } from "../_shared/safety/push.ts";
+import { owesSignInCode, SIGN_IN_CODE_NEEDED } from "../_shared/sign-in-code.ts";
 
 // For signed-in staff: opens one evidence file, or gives the public key a browser needs to turn on notifications.
 // The permission check and the access record happen in the database, with the viewer's own sign-in, before any link is made.
@@ -13,6 +14,7 @@ Deno.serve(async (req: Request) => {
   const user = callerClient(auth);
   const { data: who } = await user.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
   if (!who?.user) return json({ error: "Please sign in again." }, 401);
+  if (await owesSignInCode(user)) return json({ error: SIGN_IN_CODE_NEEDED }, 403);
   let body: Record<string, any>;
   try { body = await req.json(); } catch { return json({ error: "Bad request." }, 400); }
   try {

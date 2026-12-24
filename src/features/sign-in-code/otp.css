@@ -1,0 +1,107 @@
+/* One-time code screen. Only transform, opacity and stroke move, so it stays smooth on slow PCs. Nothing here blocks typing. */
+.otp{
+  --otp-deep:#CC5803;--otp-orange:#E2711D;--otp-main:#FF9505;--otp-gold:#FFB627;--otp-soft:#FFC971;
+  --otp-ink:#181B1F;--otp-sub:#4A525B;--otp-line:#D4DAE2;--otp-field:#FFFFFF;--otp-accent:var(--otp-deep);
+  --otp-bad:#C81E1E;--otp-good:#15803D;
+  container-type:inline-size;text-align:center;font-family:Inter,'DM Sans',Arial,sans-serif;color:var(--otp-ink)
+}
+:root[data-theme="dark"] .otp{--otp-ink:#F6F7F9;--otp-sub:#C3CAD3;--otp-line:#414A56;--otp-field:#14181D;--otp-accent:var(--otp-gold);--otp-bad:#FF8A8A;--otp-good:#4ADE80}
+
+.otp-brand{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px}
+.otp-brand span{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:#fff;background:linear-gradient(145deg,var(--otp-gold),var(--otp-deep))}
+.otp-brand b{font:800 14px Manrope,Inter,sans-serif}.otp-brand em{font-style:normal;color:var(--otp-accent)}
+.otp-brand small{font-size:9px;font-weight:700;letter-spacing:1.1px;color:var(--otp-sub)}
+
+/* ---------- Illustration ---------- */
+.otp-art{position:relative;width:160px;height:132px;margin:14px auto 6px}
+.otp-art svg{position:relative;display:block;overflow:visible}
+.otp-art svg *{transform-box:view-box;transform-origin:80px 66px}
+.otp-glow{position:absolute;inset:-6px 8px;border-radius:50%;background:radial-gradient(circle,rgba(255,182,39,.5),rgba(255,149,5,.16) 45%,transparent 70%);animation:otp-breathe 3.6s ease-in-out infinite;transition:opacity .4s}
+.otp-track{fill:none;stroke:var(--otp-soft);stroke-width:2;opacity:.45;transition:opacity .3s}
+.otp-arc{fill:none;stroke:var(--otp-orange);stroke-width:5;stroke-linecap:round;stroke-dasharray:28 72;opacity:0;transition:opacity .25s}
+.otp-orbit{animation:otp-turn 14s linear infinite;transition:opacity .3s}
+.otp-shield{animation:otp-float 3.6s ease-in-out infinite;transition:opacity .25s}
+.otp-check{opacity:0;transform:scale(.4);transition:opacity .2s,transform .5s cubic-bezier(.2,1.5,.4,1)}
+.otp-check path{stroke-dasharray:100;stroke-dashoffset:100}
+.otp[data-stage=verifying] .otp-arc{opacity:1;animation:otp-turn .95s linear infinite}
+.otp[data-stage=verifying] .otp-orbit{opacity:0}
+.otp[data-stage=success] :is(.otp-shield,.otp-orbit,.otp-track){opacity:0}
+.otp[data-stage=success] .otp-check{opacity:1;transform:none}
+.otp[data-stage=success] .otp-check path{animation:otp-draw .5s .22s cubic-bezier(.65,0,.35,1) forwards}
+.otp[data-stage=success] .otp-glow{background:radial-gradient(circle,rgba(52,210,123,.5),rgba(21,128,61,.14) 48%,transparent 70%)}
+.otp-ripple{position:absolute;left:50%;top:50%;width:78px;height:78px;margin:-39px;border-radius:50%;border:2px solid #22B566;opacity:0;animation:otp-ripple 1.1s .25s ease-out}
+.otp-ripple-late{animation-delay:.5s}
+
+/* ---------- Words ---------- */
+.otp h2,html:root .auth-page .auth-card .otp h2{font:900 25px/1.2 Manrope,Inter,sans-serif;letter-spacing:-.6px;margin:0 0 8px;color:var(--otp-ink)}
+.otp[data-stage=success] h2,html:root .auth-page .auth-card .otp[data-stage=success] h2{color:var(--otp-good);animation:otp-rise .4s .2s both}
+.otp .otp-text{font-size:14px;line-height:1.55;color:var(--otp-sub);margin:0 auto 20px;max-width:350px}
+.otp-text strong{display:block;margin-top:3px;color:var(--otp-ink);overflow-wrap:anywhere}
+
+/* ---------- Boxes ---------- (theme.css colours every input, hence the !important) */
+.otp form{display:block}
+.otp-boxes{display:grid;grid-template-columns:repeat(6,minmax(0,52px));justify-content:center;gap:9px;direction:ltr}
+.otp .otp-boxes input{
+  width:100%;height:58px;padding:0;text-align:center;font:800 24px Manrope,Inter,sans-serif;color:var(--otp-ink);caret-color:var(--otp-orange);
+  background:var(--otp-field);border:2px solid;border-color:var(--otp-line)!important;border-radius:13px;outline:0;box-shadow:none;
+  transition:border-color .18s,box-shadow .18s,transform .18s,background-color .18s
+}
+.otp .otp-boxes input.filled{border-color:var(--otp-main)!important;background:color-mix(in srgb,var(--otp-main) 9%,var(--otp-field))!important}
+.otp .otp-boxes input:focus{border-color:var(--otp-orange)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--otp-main) 28%,transparent)!important;transform:translateY(-2px)}
+.otp[data-stage=verifying] .otp-boxes input{animation:otp-wave 1s calc(var(--i)*.09s) ease-in-out infinite}
+.otp[data-stage=failed] .otp-boxes{animation:otp-shake .42s ease-in-out}
+.otp:is([data-stage=failed],[data-stage=locked]) .otp-boxes input{border-color:var(--otp-bad)!important;background:color-mix(in srgb,var(--otp-bad) 8%,var(--otp-field))!important}
+.otp.otp.otp[data-stage=failed] .otp-boxes input:focus{border-color:var(--otp-bad)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--otp-bad) 24%,transparent)!important}
+.otp.otp.otp[data-stage=success] .otp-boxes input:focus{border-color:var(--otp-good)!important;box-shadow:none!important;transform:none}
+.otp[data-stage=expired] .otp-boxes input{opacity:.55}
+.otp[data-stage=success] .otp-boxes input{border-color:var(--otp-good)!important;background:color-mix(in srgb,var(--otp-good) 10%,var(--otp-field))!important;transition-delay:calc(var(--i)*45ms)}
+
+/* ---------- Status, buttons ---------- */
+.otp-status{min-height:56px;padding:11px 0 6px;font-size:13px;line-height:1.45;font-weight:600}
+.otp-bad{color:var(--otp-bad)}.otp-sent{color:var(--otp-good)}
+.otp-status>span{display:inline-block;animation:otp-rise .25s both}
+.otp-extra{font-size:13px;color:var(--otp-bad);margin:0 0 10px}
+.otp-controls{transition:opacity .2s}.otp[data-stage=success] .otp-controls{opacity:0;visibility:hidden}   /* keeps its space, so the card does not jump */
+.otp-working{color:var(--otp-accent)}
+.otp-working i{display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;background:var(--otp-main);animation:otp-dot .9s ease-in-out infinite}
+.otp-working i:nth-child(2){animation-delay:.15s}.otp-working i:nth-child(3){animation-delay:.3s;margin-right:9px}
+.otp button{font-family:inherit;cursor:pointer}
+.otp .otp-submit{
+  width:100%;height:52px;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;
+  font-size:15px;font-weight:800;color:#fff;background:linear-gradient(180deg,#D9630C,var(--otp-deep));box-shadow:0 10px 22px rgba(204,88,3,.28);transition:filter .18s,opacity .18s,transform .12s
+}
+.otp .otp-submit:hover:not(:disabled){filter:brightness(1.08)}.otp .otp-submit:active:not(:disabled){transform:scale(.985)}
+.otp button:disabled{cursor:not-allowed;opacity:.55}
+.otp-resend{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;min-height:46px;margin-top:6px}
+.otp .otp-link,.otp .otp-back{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 6px;border:0;background:none;box-shadow:none;font-size:13px;font-weight:800;color:var(--otp-accent)}
+.otp-wait{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--otp-sub)}
+.otp-wait i{width:54px;height:4px;border-radius:4px;overflow:hidden;background:color-mix(in srgb,var(--otp-main) 22%,transparent)}
+.otp-wait i b{display:block;height:100%;border-radius:4px;background:var(--otp-main);transform-origin:left;transition:transform .5s linear}
+.otp time{font-variant-numeric:tabular-nums;font-weight:800;color:var(--otp-ink)}
+.otp-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin-top:8px;padding-top:10px;border-top:1px solid var(--otp-line);font-size:12px;color:var(--otp-sub)}
+.otp .otp-back{color:var(--otp-sub);font-weight:700;padding-left:0}
+.otp-spin{animation:otp-turn .8s linear infinite}
+
+@container (max-width:340px){
+  .otp-boxes{gap:6px}.otp .otp-boxes input{height:50px;font-size:20px;border-radius:11px}
+  .otp-brand small{display:none}
+}
+/* Short windows: the boxes must stay in view. */
+@media(max-height:700px){.otp-art{transform:scale(.72);margin:-10px auto -18px}}
+
+@keyframes otp-breathe{50%{transform:scale(1.1);opacity:.7}}
+@keyframes otp-float{50%{transform:translateY(-5px)}}
+@keyframes otp-turn{to{transform:rotate(360deg)}}
+@keyframes otp-draw{to{stroke-dashoffset:0}}
+@keyframes otp-ripple{0%{transform:scale(.9);opacity:.75}100%{transform:scale(2);opacity:0}}
+@keyframes otp-rise{from{opacity:0;transform:translateY(6px)}}
+@keyframes otp-wave{40%{transform:translateY(-4px);border-color:var(--otp-gold)}}
+@keyframes otp-dot{50%{transform:translateY(-4px);opacity:.5}}
+@keyframes otp-shake{20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+
+/* Less motion: the stages still change, in place. The check is simply there. */
+@media(prefers-reduced-motion:reduce){
+  .otp *,.otp *::before{animation:none!important;transition:none!important}
+  .otp-check path{stroke-dashoffset:0}.otp-ripple{display:none}
+  .otp .otp-boxes input:focus{transform:none}
+}

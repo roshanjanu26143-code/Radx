@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { owesSignInCode, SIGN_IN_CODE_NEEDED } from "../sign-in-code.ts";
 
 // The RADX Acadamix Windows app runs its own copy of the pages under this address.
 const DESKTOP_ORIGIN = "https://tauri.localhost";
@@ -41,6 +42,7 @@ export async function requireSchoolAdmin(req: Request, db: SupabaseClient, reque
   const caller = createClient(url, anon, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: { user }, error } = await caller.auth.getUser();
   if (error || !user) return jsonResponse(req, { error: "Your session is invalid or expired. Sign in again." }, 401);
+  if (await owesSignInCode(caller)) return jsonResponse(req, { error: SIGN_IN_CODE_NEEDED }, 403);
   const schoolId = typeof requestedSchoolId === "string" ? requestedSchoolId.trim().toUpperCase() : "";
   if (!/^[A-Z0-9_-]{2,40}$/.test(schoolId)) return jsonResponse(req, { error: "School ID is required." }, 400);
   const { data: school, error: schoolError } = await db.from("school_tenants").select("school_id,admin_user_id").eq("school_id", schoolId).maybeSingle();

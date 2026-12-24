@@ -17,8 +17,10 @@ const normalizePhone = (value: string) => {
   return "";
 };
 const hashOtp = async (schoolId: string, phone: string, otp: string) => {
+  // Keyed: a copy of the table alone is not enough to work the codes out.
   const bytes = new TextEncoder().encode(schoolId + "|" + phone + "|" + otp);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await crypto.subtle.sign("HMAC", key, bytes);
   return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
 };
 const smsReady = () => ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_SMS_FROM"].every(name => Deno.env.get(name));
@@ -68,20 +70,22 @@ Deno.serve(async (req: Request) => {
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   try {
     const input = await req.json();
-    const schoolId = String(input.school_id || "").trim().toUpperCase();
-    const phone = normalizePhone(String(input.phone || ""));
-    if (!schoolId || !phone) return json({ error: "Enter a valid school ID and mobile number." }, 400);
-
     if (input.action === "get_vapid") {
       const vapid = await getVapidConfig(db);
       return json({ success: true, public_key: vapid.publicKey });
     }
+    const schoolId = String(input.school_id || "").trim().toUpperCase();
+    const phone = normalizePhone(String(input.phone || ""));
+    if (!schoolId || !phone) return json({ error: "Enter a valid school ID and mobile number." }, 400);
 
     if (input.action === "request_otp") {
       if (!smsReady()) return json({ error: "SMS provider is not configured. Ask the school administrator to finish messaging setup." }, 503);
       const { count } = await db.from("school_parent_push_otps").select("id", { count: "exact", head: true })
         .eq("school_id", schoolId).eq("recipient_phone", phone)
         .gte("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
+      const { count: justNow } = await db.from("school_parent_push_otps").select("id", { count: "exact", head: true })
+        .eq("school_id", schoolId).eq("recipient_phone", phone).gte("created_at", new Date(Date.now() - 45 * 1000).toISOString());
+      if (justNow) return json({ error: "Wait 45 seconds before asking for another code." }, 429);
       if ((count || 0) >= 3) return json({ error: "Too many codes requested. Try again after 15 minutes." }, 429);
       const requestIp = (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown").split(",")[0].trim();
       const { count: ipCount } = await db.from("school_parent_push_otps").select("id", { count: "exact", head: true })
@@ -98,25 +102,29 @@ Deno.serve(async (req: Request) => {
       });
       // The answer is the same whether or not the number is on file, so nobody can use this to find out who has a child at the school.
       const sent = json({ success: true, message: "If this number is registered with the school, a verification code is on its way." });
-      if (!matched) return sent;
 
       const random = new Uint32Array(1); crypto.getRandomValues(random);
       const otp = String(random[0] % 1000000).padStart(6, "0");
-      await db.from("school_parent_push_otps").delete().eq("school_id", schoolId).eq("recipient_phone", phone);
+      // A number that is not on file gets the same stored request (its code is never sent), so the limits and errors look the same too.
+      // Older codes stop working but stay counted: deleting them would reset the request limit.
+      await db.from("school_parent_push_otps").delete().lt("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+      await db.from("school_parent_push_otps").update({ expires_at: new Date().toISOString() })
+        .eq("school_id", schoolId).eq("recipient_phone", phone).gt("expires_at", new Date().toISOString());
       const { error } = await db.from("school_parent_push_otps").insert({
         school_id: schoolId, recipient_phone: phone, request_ip: requestIp, otp_hash: await hashOtp(schoolId, phone, otp),
         expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
       });
+      if (error?.code === "23503") return sent; // no such school: same answer
       if (error) throw error;
       // Sent after the reply, so neither the wait nor an SMS error gives the answer away.
-      EdgeRuntime.waitUntil(sendOtp(phone, otp).catch((e) => console.error("parent OTP SMS failed:", (e as Error).message)));
+      if (matched) EdgeRuntime.waitUntil(sendOtp(phone, otp).catch((e) => console.error("parent OTP SMS failed:", (e as Error).message)));
       return sent;
     }
 
     if (input.action === "verify_and_subscribe") {
       const otp = String(input.otp || "").trim();
       const subscription = input.subscription || null;
-      if (!/^\\d{6}$/.test(otp) || (subscription && (!subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys?.auth))) {
+      if (!/^\d{6}$/.test(otp) || (subscription && (!subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys?.auth))) {
         return json({ error: "Enter the six-digit code and provide a valid notification subscription if enabling push." }, 400);
       }
       const { data: row, error } = await db.from("school_parent_push_otps").select("*")
@@ -124,11 +132,16 @@ Deno.serve(async (req: Request) => {
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (error || !row) return json({ error: "Code expired. Request a new code." }, 400);
       if (row.attempts >= 5) return json({ error: "Too many incorrect attempts. Request a new code." }, 429);
+      // The attempt is counted before the code is compared, so guesses sent together cannot share one attempt.
+      const { data: counted } = await db.from("school_parent_push_otps").update({ attempts: row.attempts + 1 })
+        .eq("id", row.id).eq("attempts", row.attempts).select("id");
+      if (!counted?.length) return json({ error: "Another attempt is being checked. Try again." }, 429);
       const expected = await hashOtp(schoolId, phone, otp);
-      if (expected !== row.otp_hash) {
-        await db.from("school_parent_push_otps").update({ attempts: row.attempts + 1 }).eq("id", row.id);
-        return json({ error: "Incorrect verification code." }, 400);
-      }
+      if (expected !== row.otp_hash) return json({ error: "Incorrect verification code." }, 400);
+      // Claims the code: of two requests with the same code, only one gets the inbox.
+      const { data: claimed } = await db.from("school_parent_push_otps").update({ expires_at: new Date().toISOString() })
+        .eq("id", row.id).gt("expires_at", new Date().toISOString()).select("id");
+      if (!claimed?.length) return json({ error: "Code expired. Request a new code." }, 400);
       if (subscription) {
         const { error: saveError } = await db.from("school_parent_push_subscriptions").upsert({
           school_id: schoolId, recipient_phone: phone, subscription, user_agent: req.headers.get("user-agent") || "",
@@ -136,7 +149,6 @@ Deno.serve(async (req: Request) => {
         }, { onConflict: "school_id,recipient_phone" });
         if (saveError) throw saveError;
       }
-      await db.from("school_parent_push_otps").delete().eq("id", row.id);
       const { data: inbox } = await db.from("school_parent_inbox").select("id,title,body,attachments,created_at,read_at")
         .eq("school_id", schoolId).eq("recipient_phone", phone).order("created_at", { ascending: false }).limit(50);
       const inboxWithLinks = await Promise.all((inbox || []).map(async (item: any) => ({
