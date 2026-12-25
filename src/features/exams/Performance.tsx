@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import DetailView, { Badge, Facts, PageHead } from '../common/DetailView'
 import FilterPanel, { describeFilters, type FilterField, type PanelDocument } from '../common/FilterPanel'
-import type { DocSection } from '../documents'
 import { PersonPhoto } from '../peoples/photos'
 import type { Person } from '../peoples/types'
 import { Bars, Trend } from './Charts'
+import { reportCard } from './reportCard'
 import { passed, ranked, results, subjectSummaries, type Result } from './results'
 import { byStandard, className, day, loadExams, loadMarks, loadPapers, loadStudentMarks, natural, type Exam, type Mark, type Paper } from './shared'
+import ShareResults from './ShareResults'
 import './exams.css'
 
 const pct = (v: number) => Math.round(v * 10) / 10 + '%', shown = (m?: Mark) => !m ? '—' : m.is_absent ? 'AB' : String(m.marks_obtained)
@@ -64,12 +65,7 @@ export default function Performance({ schoolId, academicYear, records }: { schoo
     const byYear = [...new Set(history.map(h => h.exam.academic_year))].sort().map(y => { const l = history.filter(h => h.exam.academic_year === y); return { label: y, value: l.reduce((t, h) => t + h.r.got, 0) / l.reduce((t, h) => t + h.r.max, 0) * 100, detail: l.length + (l.length === 1 ? ' examination' : ' examinations') } })
     const facts: [string, string | number][] = [['Admission no.', openId], ['Roll no.', rollOf(openId) || '—'], ['Class', person ? className(person.details.joining_standard || '', person.details.section || '') : '—']]
     const paperRows = (h: typeof history[number]) => h.papers.filter(p => h.r.marks.has(p.id)).sort((a, b) => natural(a.subject_name, b.subject_name)).map(p => { const m = h.r.marks.get(p.id)!; return { p, m, share: (m.marks_obtained ?? 0) / p.max_marks * 100, ok: passed(m, p) } })
-    const report = (h: typeof history[number]): DocSection => ({ name: h.exam.exam_name, blocks: [
-      { kind: 'facts', items: [['Student', nameOf(openId)], facts[0], ['Roll no.', rollOf(openId)], ['Class', className(h.r.standard, h.r.section)], ['Examination', h.exam.exam_name], ['Academic year', h.exam.academic_year]] },
-      { kind: 'table', head: ['Subject', 'Maximum', 'Pass marks', 'Marks', 'Percentage', 'Result'], rows: [...paperRows(h).map(x => [x.p.subject_name, x.p.max_marks, x.p.pass_marks, shown(x.m), pct(x.share), x.m.is_absent ? 'Absent' : x.ok ? 'Pass' : 'Fail']), ['Total', h.r.max, '', h.r.got, pct(h.r.percent), h.r.status]], strong: [paperRows(h).length] },
-      { kind: 'facts', items: [['Grade', h.r.grade], ['Rank in class', h.r.rank ? h.r.rank + ' of ' + h.of : 'Not ranked'], ['Result', h.r.status]] },
-      { kind: 'signatures', items: [{ role: 'Class teacher' }, { role: 'Principal' }, { role: 'Parent or guardian' }] },
-    ] })
+    const report = (h: typeof history[number]) => reportCard({ student: nameOf(openId), admission: openId, roll: rollOf(openId), className: className(h.r.standard, h.r.section), exam: h.exam.exam_name, year: h.exam.academic_year, rows: paperRows(h).map(x => ({ subject: x.p.subject_name, max: x.p.max_marks, pass: x.p.pass_marks, mark: x.m.marks_obtained, absent: x.m.is_absent, ok: x.ok })), got: h.r.got, max: h.r.max, percent: h.r.percent, grade: h.r.grade, status: h.r.status, rank: h.r.rank ? h.r.rank + ' of ' + h.of : 'Not ranked' })
     const docs: PanelDocument[] = !history.length ? [] : [
       { id: 'last', label: 'Report card, ' + last.exam.exam_name, scopes: ['all'], build: () => ({ title: 'Report card', academicYear: last.exam.academic_year, fileName: 'Report card ' + nameOf(openId) + ' ' + last.exam.exam_name, orientation: 'portrait', sections: [report(last)] }) },
       { id: 'cards', label: 'Report cards, all examinations', scopes: ['all'], build: () => ({ title: 'Report card', fileName: 'Report cards ' + nameOf(openId), orientation: 'portrait', sections: history.map(report) }) },
@@ -99,6 +95,7 @@ export default function Performance({ schoolId, academicYear, records }: { schoo
     <PageHead title="Student performance" text={exam ? exam.exam_name + ' · ' + group + (sub ? ' · ' + sub : '') + ' · ' + exam.academic_year : 'Results come from the marks saved in Mark Entry.'}><FilterPanel schoolId={schoolId} fields={fields} documents={documents}/></PageHead>
     {error && <p className="pg-note is-error" role="alert">{error}</p>}
     {loading ? <div className="pg-empty">Loading results…</div> : !now.list.length ? <div className="pg-empty"><b>{exam ? 'No submitted marks for ' + group : 'No results in ' + year}</b>{exam ? 'Results appear here once the marks are submitted in Mark Entry.' : 'Choose another academic year in the filter.'}</div> : <>
+      {exam && std && <ShareResults schoolId={schoolId} exam={exam} standard={std} papers={ofStandard}/>}
       {open > 0 && <p className="pg-note">{open} {open === 1 ? 'paper of this class is' : 'papers of this class are'} not submitted yet and not counted here.</p>}
       {source === 'all' && <p className="pg-note is-warn">Saved drafts are included, so these results can still change.</p>}
       <div className="pg-stats"><div><b>{pct(average)}</b><span>Class average</span></div><div><b>{complete.length ? pct(complete.filter(r => r.status === 'Pass').length / complete.length * 100) : '—'}</b><span>Passed</span></div><div><b>{best ? pct(best.percent) : '—'}</b><span>Highest{best ? ', ' + nameOf(best.student) : ''}</span></div><div><b>{now.list.length}</b><span>Students with marks</span></div></div>

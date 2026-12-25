@@ -1,7 +1,7 @@
-/* Serves both transport apps (/bus-device and /parent-transport), each registered with its own scope.
+/* Serves the bus device (/bus-device) and the parent portal (/parent/, and /parent-transport for apps installed earlier), each registered with its own scope.
    Pages: network first, the last copy when offline. Built files have a hash in their name and never change: cache first.
    Answers of the transport service are never stored here. */
-const CACHE = 'radx-transport-1', scope = new URL(self.registration.scope).pathname;
+const CACHE = 'radx-transport-2', scope = new URL(self.registration.scope).pathname;
 const isPage = r => r.ok && (r.headers.get('content-type') || '').includes('text/html');
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(async c => {
   const r = await fetch(scope, { cache: 'no-store' }); if (!isPage(r)) return;
@@ -34,13 +34,14 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let p = {}; try { p = e.data ? e.data.json() : {}; } catch (_) {}
-  e.waitUntil(self.registration.showNotification(p.title || 'School bus', { body: p.body || '', icon: '/transport/parent-192.png', badge: '/transport/badge.png', tag: p.tag, renotify: !!p.tag, data: { url: p.url || '/parent-transport' } }));
+  e.waitUntil(self.registration.showNotification(p.title || 'Acadamix Parent', { body: p.body || '', icon: '/transport/portal-192.png', badge: '/transport/badge.png', tag: p.tag, renotify: !!p.tag, data: { url: p.url || '/parent/' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const target = new URL(e.notification.data?.url || '/parent-transport', self.location.origin);
+  const target = new URL(e.notification.data?.url || '/parent/', self.location.origin);
   e.waitUntil((async () => {
-    const all = await clients.matchAll({ type: 'window', includeUncontrolled: true }), open = all.find(c => new URL(c.url).pathname === target.pathname);
-    return open ? open.focus() : clients.openWindow(target.href);
+    const all = await clients.matchAll({ type: 'window', includeUncontrolled: true }), own = p => p === target.pathname || p === '/parent-transport', open = all.find(c => own(new URL(c.url).pathname));
+    if (!open) return clients.openWindow(scope === '/parent-transport' ? scope + target.hash : target.href);
+    open.postMessage({ go: target.hash || '#home' }); return open.focus();
   })());
 });

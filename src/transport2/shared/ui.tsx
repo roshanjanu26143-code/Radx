@@ -6,6 +6,8 @@ import { clock, nextStop, type School, type Trip } from './types'
 export type Theme = 'auto' | 'light' | 'dark'
 const THEME = 'transport-theme'
 const night = matchMedia('(prefers-color-scheme: dark)')
+export const theme = () => store.get<Theme>(THEME) || 'auto'
+export const setTheme = (t: Theme) => { store.set(THEME, t); applyTheme() }
 export function applyTheme() {
   const t = store.get<Theme>(THEME) || 'auto', dark = t === 'dark' || (t === 'auto' && night.matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
@@ -14,7 +16,7 @@ night.addEventListener('change', applyTheme)
 export function ThemeChoice() {
   const [t, set] = useState<Theme>(store.get<Theme>(THEME) || 'auto')
   return <div className="seg" role="radiogroup" aria-label="Appearance">
-    {([['auto', 'Phone', Smartphone], ['light', 'Light', Sun], ['dark', 'Dark', Moon]] as const).map(([k, label, Icon]) => <button key={k} role="radio" aria-checked={t === k} onClick={() => { set(k); store.set(THEME, k); applyTheme() }}><Icon size={18} aria-hidden/>{label}</button>)}
+    {([['auto', 'Phone', Smartphone], ['light', 'Light', Sun], ['dark', 'Dark', Moon]] as const).map(([k, label, Icon]) => <button key={k} role="radio" aria-checked={t === k} onClick={() => { set(k); setTheme(k) }}><Icon size={18} aria-hidden/>{label}</button>)}
   </div>
 }
 
@@ -66,13 +68,18 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); install = e a
 addEventListener('appinstalled', () => { install = null; waiting.forEach(f => f()) })
 export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 export const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-/** Offers the browser's own install prompt, or says how to do it where the browser has none. */
-export function Install({ name }: { name: string }) {
+/** How this phone can install the app: a function that asks, 'share' for the Share menu of an iPhone, or null. */
+export function useInstall(): (() => Promise<void>) | 'share' | null {
   const [, draw] = useState(0)
   useEffect(() => { const f = () => draw(n => n + 1); waiting.add(f); return () => { waiting.delete(f) } }, [])
   if (isInstalled()) return null
-  if (install) return <button className="btn quiet wide" onClick={async () => { const e = install!; await e.prompt(); await e.userChoice; install = null; draw(n => n + 1) }}><Smartphone size={20} aria-hidden/>Install {name}</button>
-  if (isApple()) return <div className="note"><Smartphone size={21} aria-hidden/><div>To install {name}, open the Share menu in Safari and choose <b>Add to Home Screen</b>.</div></div>
+  return install ? async () => { const e = install!; await e.prompt(); await e.userChoice; install = null; waiting.forEach(f => f()) } : isApple() ? 'share' : null
+}
+/** Offers the browser's own install prompt, or says how to do it where the browser has none. */
+export function Install({ name }: { name: string }) {
+  const how = useInstall()
+  if (typeof how === 'function') return <button className="btn quiet wide" onClick={() => void how()}><Smartphone size={20} aria-hidden/>Install {name}</button>
+  if (how === 'share') return <div className="note"><Smartphone size={21} aria-hidden/><div>To install {name}, open the Share menu in Safari and choose <b>Add to Home Screen</b>.</div></div>
   return null
 }
 export function registerWorker(scope: string) { if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('/transport-sw.js', { scope }).catch(() => undefined) }

@@ -10,7 +10,6 @@ import type { Person } from '../peoples/types'
 import FleetMap from './FleetMap'
 import LiveTracking from './LiveTracking'
 import BusDevices from './BusDevices'
-import ParentAccess from './ParentAccess'
 import type { Route as MapRoute } from './shared'
 import './transport.css'
 
@@ -30,7 +29,6 @@ const failure = (m: string) => /foreign key|violates/.test(m) ? 'This is still u
 export default function Transport(p: Props) {
   if (p.page === 'Live tracking') return <LiveTracking schoolId={p.schoolId} academicYear={p.academicYear} openSetup={p.openSetup}/>
   if (p.page === 'Bus Devices') return <BusDevices schoolId={p.schoolId} academicYear={p.academicYear} notify={p.notify}/>
-  if (p.page === 'Parent Access') return <ParentAccess schoolId={p.schoolId} academicYear={p.academicYear} notify={p.notify}/>
   return <Management {...p}/>
 }
 function Management(p: Props) {

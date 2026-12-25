@@ -557,7 +557,7 @@ begin
  select to_jsonb(n) into v from private.pp_notices(p) n where n.id = p_id;
  if v is null then perform private.tp_fail(404, 'This announcement is not available.'); end if;
  update public.school_parent_inbox set read_at = now() where school_id = p.school_id and recipient_phone = p.phone and announcement_id = p_id and read_at is null;
- return v;
+ return v||jsonb_build_object('school', p.school_id);
 end; $$;
 
 -- ---------------------------------------------------------------------

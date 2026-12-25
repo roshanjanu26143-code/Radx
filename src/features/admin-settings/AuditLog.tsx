@@ -11,7 +11,9 @@ const PAGE = 100, LIMIT = 5000
 
 const ACTION_LABEL: Record<string, string> = {
   'bus_device.code_created': 'Bus device activation QR made', 'bus_device.activated': 'Bus device activated', 'bus_device.replaced': 'Bus device replaced', 'bus_device.revoked': 'Bus device revoked',
-  'parent_access.codes_created': 'Parent activation codes made', 'parent_access.activated': 'Parent access activated', 'parent_access.revoked': 'Parent access revoked', 'parent_access.locked': 'Parent access locked after wrong tries',
+  'parent_access.codes_created': 'Parent access codes made', 'parent_access.activated': 'Parent access activated', 'parent_access.revoked': 'Parent access revoked', 'parent_access.locked': 'Parent access locked after wrong tries',
+  'parent_access.phone_replaced': 'Parent moved to a new phone', 'parent_access.phone_off': 'Parent switched off the phone', 'parent_access.pin_blocked': 'Parent phone switched off after wrong PINs', 'parent_access.code_asked': 'Parent asked for a code', 'parent_access.code_cancelled': 'Parent code cancelled', 'parent_access.validity_changed': 'Validity of parent codes changed', 'parent_access.lock_on': 'Parent set a PIN', 'parent_access.lock_off': 'Parent turned the PIN off',
+  'exam_results.shared': 'Results shared with parents', 'exam_results.withdrawn': 'Results taken back from parents',
   'parent_access.password_changed': 'Password changed by parent', 'parent_access.qr_changed': 'School QR for parents changed', 'transport.settings_changed': 'Bus tracking rules changed', 'transport.timetable_changed': 'Planned bus trips changed',
   'school_profile.updated': 'School profile updated', 'school_logo.changed': 'Logo changed', 'school_logo.removed': 'Logo removed',
   'people_id.updated': 'ID prefix updated', 'role_user.teacher_created': 'New teacher account created', 'role_user.staff_created': 'New staff account created',
