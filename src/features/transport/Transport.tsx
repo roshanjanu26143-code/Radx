@@ -9,12 +9,14 @@ import { byStandard, className, clock, hhmm } from '../exams/shared'
 import type { Person } from '../peoples/types'
 import FleetMap from './FleetMap'
 import LiveTracking from './LiveTracking'
+import BusDevices from './BusDevices'
+import ParentAccess from './ParentAccess'
 import type { Route as MapRoute } from './shared'
 import './transport.css'
 
 type StopRow = { id: string; route_id: string; stop_name: string; stop_order: number; pickup_time: string | null; drop_time: string | null; latitude: number | null; longitude: number | null }
 type RouteRow = { id: string; route_name: string; start_point: string; end_point: string; is_active: boolean }
-type BusRow = { id: string; route_id: string; registration_number: string; capacity: number; driver_person_id: string | null; cleaner_person_id: string | null; status: string }
+type BusRow = { id: string; route_id: string; registration_number: string; bus_number: string | null; capacity: number; driver_person_id: string | null; cleaner_person_id: string | null; status: string }
 type Allotment = { id: string; student_person_id: string; route_id: string; bus_id: string; pickup_stop_id: string | null; monthly_fee: number; status: string }
 type Data = { routes: RouteRow[]; stops: StopRow[]; buses: BusRow[]; allotments: Allotment[] }
 type Props = { schoolId: string; academicYear: string; records: Person[]; page: string; notify: (message: string) => void; openSetup?: () => void }
@@ -27,6 +29,8 @@ const failure = (m: string) => /foreign key|violates/.test(m) ? 'This is still u
 
 export default function Transport(p: Props) {
   if (p.page === 'Live tracking') return <LiveTracking schoolId={p.schoolId} academicYear={p.academicYear} openSetup={p.openSetup}/>
+  if (p.page === 'Bus Devices') return <BusDevices schoolId={p.schoolId} academicYear={p.academicYear} notify={p.notify}/>
+  if (p.page === 'Parent Access') return <ParentAccess schoolId={p.schoolId} academicYear={p.academicYear} notify={p.notify}/>
   return <Management {...p}/>
 }
 function Management(p: Props) {
@@ -34,7 +38,7 @@ function Management(p: Props) {
   const load = useCallback(async () => {
     try {
       const all = <T,>(table: string, columns: string, order: string) => pageAll<T>((a, b) => supabase.from(table).select(columns).eq('school_id', schoolId).order(order).order('id').range(a, b))
-      const [routes, stops, buses, allotments] = await Promise.all([all<RouteRow>('school_transport_routes', 'id,route_name,start_point,end_point,is_active', 'route_name'), all<StopRow>('school_transport_stops', 'id,route_id,stop_name,stop_order,pickup_time,drop_time,latitude,longitude', 'stop_order'), all<BusRow>('school_transport_buses', 'id,route_id,registration_number,capacity,driver_person_id,cleaner_person_id,status', 'registration_number'), all<Allotment>('school_transport_allotments', 'id,student_person_id,route_id,bus_id,pickup_stop_id,monthly_fee,status', 'created_at')])
+      const [routes, stops, buses, allotments] = await Promise.all([all<RouteRow>('school_transport_routes', 'id,route_name,start_point,end_point,is_active', 'route_name'), all<StopRow>('school_transport_stops', 'id,route_id,stop_name,stop_order,pickup_time,drop_time,latitude,longitude', 'stop_order'), all<BusRow>('school_transport_buses', 'id,route_id,registration_number,bus_number,capacity,driver_person_id,cleaner_person_id,status', 'registration_number'), all<Allotment>('school_transport_allotments', 'id,student_person_id,route_id,bus_id,pickup_stop_id,monthly_fee,status', 'created_at')])
       setData({ routes, stops, buses, allotments }); setError('')
     } catch (e) { setError((e as Error).message) }
   }, [schoolId])
@@ -89,12 +93,12 @@ function Buses({ schoolId, academicYear, data, records, reload, notify }: Shared
   const [search, setSearch] = useState(''), [route, setRoute] = useState(''), [status, setStatus] = useState(''), [form, setForm] = useState<BusRow | 'new' | null>(null), [error, setError] = useState('')
   const crew = records.filter(p => p.type === 'Driver & Cleaner'), drivers = crew.filter(p => !/clean/i.test(p.details.work_role || '')), cleaners = crew.filter(p => /clean/i.test(p.details.work_role || '')), name = (id: string | null) => id ? crew.find(p => p.id === id)?.name || id : '', routeName = (id: string) => data.routes.find(r => r.id === id)?.route_name || ''
   const students = (id: string) => data.allotments.filter(a => a.bus_id === id && a.status === 'active').length
-  const rows = data.buses.filter(b => (!route || b.route_id === route) && (!status || b.status === status) && [b.registration_number, name(b.driver_person_id), name(b.cleaner_person_id)].some(v => v.toLowerCase().includes(search.trim().toLowerCase())))
+  const rows = data.buses.filter(b => (!route || b.route_id === route) && (!status || b.status === status) && [b.registration_number, b.bus_number || '', name(b.driver_person_id), name(b.cleaner_person_id)].some(v => v.toLowerCase().includes(search.trim().toLowerCase())))
   const fields: FilterField[] = [{ key: 'q', label: 'Bus, driver or cleaner', type: 'search', value: search, onChange: setSearch, placeholder: 'Search' }, { key: 'route', label: 'Route', value: route, onChange: setRoute, options: [{ value: '', label: 'All' }, ...data.routes.map(r => ({ value: r.id, label: r.route_name }))] }, { key: 'status', label: 'Status', value: status, onChange: setStatus, options: [{ value: '', label: 'All' }, ...BUS_STATUS.map(([value, label]) => ({ value, label }))] }]
-  const build = (scope: 'filtered' | 'all') => { const list = scope === 'all' ? data.buses : rows; return list.length ? tableDoc({ title: 'School buses', academicYear, filters: scope === 'filtered' ? describeFilters(fields) : undefined, head: ['Bus', 'Route', 'Driver', 'Cleaner', 'Students', 'Seats', 'Status'], rows: list.map(b => [b.registration_number, routeName(b.route_id), name(b.driver_person_id), name(b.cleaner_person_id), students(b.id), b.capacity, labelOf(BUS_STATUS, b.status)]) }) : 'There are no buses to print.' }
+  const build = (scope: 'filtered' | 'all') => { const list = scope === 'all' ? data.buses : rows; return list.length ? tableDoc({ title: 'School buses', academicYear, filters: scope === 'filtered' ? describeFilters(fields) : undefined, head: ['Bus', 'Number', 'Route', 'Driver', 'Cleaner', 'Students', 'Seats', 'Status'], rows: list.map(b => [b.registration_number, b.bus_number, routeName(b.route_id), name(b.driver_person_id), name(b.cleaner_person_id), students(b.id), b.capacity, labelOf(BUS_STATUS, b.status)]) }) : 'There are no buses to print.' }
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); const f = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, v]) => [k, String(v).trim()])), editing = form !== 'new' && form ? form : null
-    const row = { route_id: f.route, registration_number: f.number.toUpperCase().replace(/\s+/g, ' '), capacity: Number(f.capacity), driver_person_id: f.driver || null, cleaner_person_id: f.cleaner || null, status: f.status || 'active' }
+    const row = { route_id: f.route, registration_number: f.number.toUpperCase().replace(/\s+/g, ' '), bus_number: f.bus_number || null, capacity: Number(f.capacity), driver_person_id: f.driver || null, cleaner_person_id: f.cleaner || null, status: f.status || 'active' }
     if (editing && students(editing.id) > row.capacity) { setError(students(editing.id) + ' students use this bus. Move some first.'); return }
     if (editing && students(editing.id) && row.route_id !== editing.route_id) { setError('Move the ' + students(editing.id) + ' students of this bus before changing its route.'); return }
     const taken = (k: 'driver_person_id' | 'cleaner_person_id') => row[k] && data.buses.find(b => b.id !== editing?.id && b[k] === row[k] && b.status === 'active'), clash = taken('driver_person_id') || taken('cleaner_person_id')
@@ -106,10 +110,10 @@ function Buses({ schoolId, academicYear, data, records, reload, notify }: Shared
   const edit = form && form !== 'new' ? form : null
   return <section className="workspace-panel"><PageHead title="Buses" text="The fleet with its route, driver and cleaner.">{!form && <button type="button" className="primary-action" disabled={!data.routes.length} onClick={() => setForm('new')}><Plus size={15}/> Add bus</button>}<FilterPanel schoolId={schoolId} fields={fields} documents={[{ id: 'buses', label: 'School buses', build }]}/></PageHead>
     {!data.routes.length && <p className="pg-note is-warn">Add a route first. Every bus belongs to a route.</p>}
-    {form && <form key={edit?.id || 'new'} className="pg-box" onSubmit={save}><div className="pg-form"><label>Registration number<input name="number" maxLength={20} defaultValue={edit?.registration_number} placeholder="TN 38 AB 1234" required/></label><label>Route<select name="route" defaultValue={edit?.route_id || ''} required><option value="">Choose a route</option>{data.routes.map(r => <option key={r.id} value={r.id}>{r.route_name}</option>)}</select></label><label>Seats<input name="capacity" type="number" min={1} max={100} defaultValue={edit?.capacity || 40} required/></label>
+    {form && <form key={edit?.id || 'new'} className="pg-box" onSubmit={save}><div className="pg-form"><label>Registration number<input name="number" maxLength={20} defaultValue={edit?.registration_number} placeholder="TN 38 AB 1234" required/></label><label>Bus number<input name="bus_number" maxLength={20} defaultValue={edit?.bus_number || ''} placeholder="The number painted on it, 12"/></label><label>Route<select name="route" defaultValue={edit?.route_id || ''} required><option value="">Choose a route</option>{data.routes.map(r => <option key={r.id} value={r.id}>{r.route_name}</option>)}</select></label><label>Seats<input name="capacity" type="number" min={1} max={100} defaultValue={edit?.capacity || 40} required/></label>
       <label>Driver<select name="driver" defaultValue={edit?.driver_person_id || ''}><option value="">Not assigned</option>{drivers.map(p => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label><label>Cleaner<select name="cleaner" defaultValue={edit?.cleaner_person_id || ''}><option value="">Not assigned</option>{cleaners.map(p => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label><label>Status<select name="status" defaultValue={edit?.status || 'active'}>{BUS_STATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>
       {error && <p className="qr-error" role="alert">{error}</p>}<div className="pg-actions"><button className="primary-action">Save bus</button><button type="button" className="secondary-action" onClick={() => { setForm(null); setError('') }}>Cancel</button></div></form>}
-    {!rows.length ? <div className="pg-empty"><b>No buses</b>{data.buses.length ? 'Nothing matches the filter.' : 'Add the first bus.'}</div> : <div className="pg-table"><table><thead><tr><th>Bus</th><th>Route</th><th>Driver</th><th>Cleaner</th><th className="num">Students</th><th>Status</th><th/></tr></thead><tbody>{rows.map(b => <tr key={b.id}><td><b>{b.registration_number}</b></td><td>{routeName(b.route_id) || '—'}</td><td>{name(b.driver_person_id) || 'Not assigned'}</td><td>{name(b.cleaner_person_id) || 'Not assigned'}</td><td className="num">{students(b.id)} of {b.capacity}</td><td><Badge tone={tone(b.status)}>{labelOf(BUS_STATUS, b.status)}</Badge></td><td className="num"><button type="button" className="pg-view" onClick={() => { setForm(b); setError('') }}>Edit</button></td></tr>)}</tbody></table></div>}
+    {!rows.length ? <div className="pg-empty"><b>No buses</b>{data.buses.length ? 'Nothing matches the filter.' : 'Add the first bus.'}</div> : <div className="pg-table"><table><thead><tr><th>Bus</th><th>Route</th><th>Driver</th><th>Cleaner</th><th className="num">Students</th><th>Status</th><th/></tr></thead><tbody>{rows.map(b => <tr key={b.id}><td><b>{b.registration_number}</b>{b.bus_number && <small>Bus {b.bus_number}</small>}</td><td>{routeName(b.route_id) || '—'}</td><td>{name(b.driver_person_id) || 'Not assigned'}</td><td>{name(b.cleaner_person_id) || 'Not assigned'}</td><td className="num">{students(b.id)} of {b.capacity}</td><td><Badge tone={tone(b.status)}>{labelOf(BUS_STATUS, b.status)}</Badge></td><td className="num"><button type="button" className="pg-view" onClick={() => { setForm(b); setError('') }}>Edit</button></td></tr>)}</tbody></table></div>}
   </section>
 }
 

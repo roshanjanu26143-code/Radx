@@ -1,0 +1,10 @@
+<resources>
+    <color name="launcher">#CC5803</color>
+    <color name="bus">#FFB627</color>
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/bus</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/bus</item>
+        <item name="android:colorAccent">#CC5803</item>
+    </style>
+</resources>

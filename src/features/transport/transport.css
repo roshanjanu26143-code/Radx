@@ -26,3 +26,11 @@ html[data-theme=dark] .tm-map .leaflet-tile-pane{filter:brightness(.72) contrast
 @media(max-width:860px){.tm-split{grid-template-columns:1fr;height:auto}.tm-map{height:52vh;order:-1}.tm-list{max-height:280px}}
 .tm-code{display:flex;align-items:center;gap:8px;margin:4px 0 8px}.tm-code code{flex:1;min-width:0;overflow-wrap:anywhere;padding:8px 10px;border-radius:8px;background:var(--ax-surface-soft);border:1px solid var(--ax-border);color:var(--ax-text);font-size:14px}.tm-code button{flex:none;width:auto;margin:0}
 .tm-more{margin-top:10px;font-size:16px;color:var(--ax-text)}.tm-more summary{cursor:pointer}.pg-table small.tm-error{color:var(--ax-danger)}
+.td-h{margin:22px 0 8px;font-size:19px;color:var(--ax-text)}
+.td-qr{display:grid;grid-template-columns:minmax(200px,300px) minmax(0,1fr);gap:24px;align-items:center}.td-qr img{width:100%;border-radius:12px;background:#fff}.td-qr h3{margin:0 0 8px;font-size:19px;color:var(--ax-text)}.td-qr ol{margin:0 0 10px;padding-left:22px;color:var(--ax-text);font-size:16px;line-height:1.6}
+.td-events,.td-alerts ul{list-style:none;margin:0;padding:0}.td-events li,.td-alerts li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;padding:9px 0;border-bottom:1px solid var(--ax-border);font-size:16px;color:var(--ax-text)}.td-alerts li:last-child,.td-events li:last-child{border:0}.td-events small,.td-alerts small{color:var(--ax-muted);font-size:14px}
+.td-plan{border:0;border-bottom:1px solid var(--ax-border);margin:0 0 14px;padding:0 0 14px;min-width:0}
+.td-days{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.td-days button:not(.pg-view){min-width:52px;min-height:38px;border:1px solid var(--ax-border);border-radius:9px;background:var(--ax-surface);color:var(--ax-muted);font-size:15px;cursor:pointer}.td-days button[aria-pressed=true]{background:#FFB627;border-color:#E2711D;color:#26150a;font-weight:700}
+.td-check{display:flex;align-items:center;gap:10px;margin:16px 0;font-size:16px;color:var(--ax-text)}
+.td-code{font-size:19px;font-weight:700;letter-spacing:.08em;color:var(--ax-text)}
+@media(max-width:700px){.td-qr{grid-template-columns:1fr}}

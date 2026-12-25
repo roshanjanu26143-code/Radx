@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">RADX Bus</string>
+    <string name="channel">Bus location</string>
+    <string name="running">Sending the location of the bus</string>
+    <string name="offline">No internet. Locations are kept and sent later</string>
+    <string name="no_gps">No GPS signal. Check the location setting</string>
+</resources>
