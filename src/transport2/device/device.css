@@ -1,0 +1,19 @@
+.bus-name{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 20px}
+.bus-name h1{font-size:clamp(48px,17vw,84px);line-height:.95}.bus-name h1 span{font-size:.42em;letter-spacing:0;vertical-align:.12em}
+.bus-name .plate{margin-bottom:6px}
+.live{display:flex;align-items:center;gap:12px;font-weight:800;font-size:21px}.live .dot{width:13px;height:13px}
+.start{padding-bottom:28px}.bus-side{display:block;width:100%;margin-block:4px}
+.start .wrap>b{font-size:19px;font-weight:800}
+.trip{background:var(--panel);border-radius:22px;padding:22px 20px}
+.trip .seg{background:var(--bg)}.trip .line li::before,.trip .pin{--line:color-mix(in srgb,var(--ink) 18%,var(--panel))}
+.trip .tag{background:var(--bg)}.trip .tag.bad{background:var(--bad-bg)}
+.health{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 18px}
+.health dt{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:15px;font-weight:600}.health dt svg{width:19px;height:19px;color:var(--good)}
+.health .is-bad dt svg,.health .is-bad b{color:var(--bad)}
+.health dd b{display:block;font-size:20px;line-height:1.25;margin-top:4px}.health dd span{display:block}
+.coords{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between}
+.call{background:var(--good-bg);color:var(--good)}
+@media(orientation:landscape) and (min-width:860px){
+  body{font-size:18px}.wrap,.main{max-width:1080px}
+  .main{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px}.main>.note{grid-column:1/-1}
+}

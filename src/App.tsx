@@ -59,7 +59,7 @@ const schoolNavigation: NavGroup[] = [
  {label:'Overview',icon:LayoutDashboard,children:['Dashboard']},
  {label:'Admission',icon:GraduationCap,children:['Create Student','Create Teacher','Create Staff','Create Driver & Cleaner','Documentation']},
  {label:'Academic',icon:BookOpen,children:['Standards','Subjects','Teacher Allotment','Timetable','Attendance','Attendance Reports','Exam Schedule','Seat Allotment','Marks Entry','Student Performance','Announcements']},
- {label:'Transport',icon:Bus,children:['Routes','Buses','Students','Live tracking']},
+ {label:'Transport',icon:Bus,children:['Routes','Buses','Students','Live tracking','Bus Devices','Parent Access']},
  {label:'Peoples',icon:Users,children:['Students','Teachers','Staff','Driver & Cleaner','Parent Book']},
  {label:'Finance',icon:Wallet,children:['Finance','Fees','Pending Fees','Fees Structure']},
  {label:'Campus Safety',icon:ShieldCheck,children:SAFETY_PAGES},

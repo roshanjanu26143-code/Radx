@@ -398,7 +398,7 @@ begin
    -- the bus often begins where the trip ends, so the last stop counts only after an earlier one
    if s.seq = final_seq and arrived = 0 and exists (select 1 from public.transport_trip_stops x where x.trip_id = t.id and x.lat is not null and x.seq < final_seq) then continue; end if;
    if s.seq = final_seq and p.recorded_at < t.started_at + interval '3 minutes' then continue; end if;
-   dist := case when prev.recorded_at >= p.recorded_at - interval '90 seconds' and prev.recorded_at >= t.started_at then (private.tp_piece(s.lat, s.lng, prev.lat, prev.lng, p.lat, p.lng)).metres else private.tp_metres(p.lat, p.lng, s.lat, s.lng) end;
+   dist := case when prev.recorded_at >= p.recorded_at - interval '90 seconds' and (prev.recorded_at >= t.started_at or arrived = 0) then (private.tp_piece(s.lat, s.lng, prev.lat, prev.lng, p.lat, p.lng)).metres else private.tp_metres(p.lat, p.lng, s.lat, s.lng) end;
    if dist <= cfg.stop_radius_m then select * into hit from public.transport_trip_stops where trip_id = t.id and seq = s.seq; exit; end if;
   end loop;
   if hit.seq is not null then

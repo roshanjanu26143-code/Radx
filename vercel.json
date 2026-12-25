@@ -1,5 +1,7 @@
 {
   "rewrites": [
+    { "source": "/bus-device", "destination": "/bus-device.html" },
+    { "source": "/parent-transport", "destination": "/parent-transport.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

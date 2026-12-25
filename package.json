@@ -12,13 +12,16 @@
     "test:seating": "esbuild tests/exam-seating.test.ts --bundle --platform=node --format=esm --log-level=warning --define:import.meta.env.VITE_SUPABASE_URL='\"http://localhost\"' --define:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY='\"test\"' --outfile=node_modules/.cache/exam-seating.test.mjs && node node_modules/.cache/exam-seating.test.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/overpass": "^5.3.1",
     "@react-three/drei": "^10.0.7",
     "@react-three/fiber": "^9.1.2",
+    "@supabase/realtime-js": "^2.121.0",
     "@supabase/supabase-js": "^2.57.0",
     "@tauri-apps/api": "^2.13.0",
     "docx": "^9.19.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
+    "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "qrcode.react": "4.2.0",
