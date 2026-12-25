@@ -40,20 +40,20 @@ html:root .auth-page .auth-brand-name{font:900 20px Manrope,Inter,sans-serif;let
 html:root .auth-page .auth-brand-name span{color:var(--auth-amber)}
 html:root .auth-page .auth-brand-powered{font-size:10px;font-weight:700;letter-spacing:1.6px;color:var(--auth-sub)}
 html:root .auth-page .auth-brand-powered b{color:var(--auth-amber)}
-html:root .auth-page .auth-top-note{font-size:12px;font-weight:800;letter-spacing:1.4px;color:var(--auth-amber-deep)}
+html:root .auth-page .auth-top-note{font-size:14px;font-weight:800;letter-spacing:1.4px;color:var(--auth-amber-deep)}
 html:root .auth-page .auth-secure-dot,html:root .auth-page .auth-intro-kicker span{width:9px;height:9px;background:var(--auth-amber);box-shadow:0 0 0 5px color-mix(in srgb,var(--auth-amber) 20%,transparent)}
 
 /* ---------- Left intro ---------- */
-html:root .auth-page .auth-intro-kicker{font-size:12px;font-weight:800;letter-spacing:1.8px;color:var(--auth-amber-deep)}
+html:root .auth-page .auth-intro-kicker{font-size:14px;font-weight:800;letter-spacing:1.8px;color:var(--auth-amber-deep)}
 html:root .auth-page .auth-intro h1{font:900 clamp(44px,4.7vw,66px)/1.05 Manrope,Inter,sans-serif;letter-spacing:-2.6px;color:var(--auth-ink)}
 html:root .auth-page .auth-intro h1 em{color:var(--auth-amber);}
 html:root .auth-page .auth-intro>p{font-size:17px;line-height:1.65;font-weight:500;color:var(--auth-sub);max-width:470px}
 html:root .auth-page .auth-float{background:var(--auth-card)!important;border:1.5px solid color-mix(in srgb,var(--auth-amber) 45%,transparent);padding:12px 15px;border-radius:13px}
 html:root .auth-page .auth-float>span{height:34px;width:34px;background:color-mix(in srgb,var(--auth-amber) 16%,transparent);color:var(--auth-amber)}
-html:root .auth-page .auth-float b{font-size:13px;font-weight:800;color:var(--auth-ink)}
-html:root .auth-page .auth-float small{font-size:11px;font-weight:500;color:var(--auth-sub)}
+html:root .auth-page .auth-float b{font-size:16px;font-weight:800;color:var(--auth-ink)}
+html:root .auth-page .auth-float small{font-size:14px;font-weight:500;color:var(--auth-sub)}
 html:root .auth-page .auth-orbit{border-color:color-mix(in srgb,var(--auth-amber) 40%,transparent)}
-html:root .auth-page .auth-intro-foot{font-size:11px;font-weight:600;color:var(--auth-sub)}
+html:root .auth-page .auth-intro-foot{font-size:14px;font-weight:600;color:var(--auth-sub)}
 html:root .auth-page .auth-intro-foot span{color:var(--auth-ink);font-weight:900}
 
 /* ---------- Card ---------- */
@@ -69,11 +69,11 @@ html:root .auth-page .auth-card{
 html:root[data-theme="dark"] .auth-page .auth-card{box-shadow:0 24px 60px -18px rgba(0,0,0,.7),0 0 0 1px rgba(255,170,31,.08)!important}
 html:root .auth-page .auth-card-icon{height:46px;width:46px;border-radius:13px;background:linear-gradient(145deg,#FFB020,var(--auth-amber));color:#fff;box-shadow:0 8px 18px var(--auth-amber-glow)}
 html:root .auth-page .auth-mode-switch{background:color-mix(in srgb,var(--auth-amber) 12%,transparent);border-radius:11px;padding:4px}
-html:root .auth-page .auth-mode-switch button{font-size:13px;font-weight:800;padding:9px 18px;color:var(--auth-sub)}
+html:root .auth-page .auth-mode-switch button{font-size:16px;font-weight:800;padding:9px 18px;color:var(--auth-sub)}
 html:root .auth-page .auth-mode-switch button.selected{background:var(--auth-amber)!important;color:#fff!important;box-shadow:0 4px 12px var(--auth-amber-glow)!important}
 html:root .auth-page .auth-card h2{font:900 30px Manrope,Inter,sans-serif;letter-spacing:-.8px;color:var(--auth-ink);margin-bottom:8px}
-html:root .auth-page .auth-subtitle{font-size:14px;line-height:1.5;font-weight:500;color:var(--auth-sub);margin-bottom:22px}
-html:root .auth-page .auth-label{font-size:13px;font-weight:800;color:var(--auth-ink);margin:16px 0 8px}
+html:root .auth-page .auth-subtitle{font-size:16px;line-height:1.5;font-weight:500;color:var(--auth-sub);margin-bottom:22px}
+html:root .auth-page .auth-label{font-size:14px;font-weight:800;color:var(--auth-ink);margin:16px 0 8px}
 html:root .auth-page .optional-label{font-weight:500;color:var(--auth-sub)}
 
 /* Fields */
@@ -83,15 +83,15 @@ html:root .auth-page :is(.auth-input,.auth-input-with-action,.auth-select-wrap){
 html:root .auth-page :is(.auth-input,.auth-input-with-action):focus-within,html:root .auth-page .auth-select-wrap:focus-within{
   border-color:var(--auth-amber);box-shadow:0 0 0 4px color-mix(in srgb,var(--auth-amber) 22%,transparent)!important;
 }
-html:root .auth-page :is(.auth-input,.auth-input-with-action) input,html:root .auth-page .auth-select-wrap select{font:600 15px Inter,Arial,sans-serif;color:var(--auth-ink);background:transparent!important;border:0!important;box-shadow:none!important}
+html:root .auth-page :is(.auth-input,.auth-input-with-action) input,html:root .auth-page .auth-select-wrap select{font:600 16px Inter,Arial,sans-serif;color:var(--auth-ink);background:transparent!important;border:0!important;box-shadow:none!important}
 html:root .auth-page :is(.auth-input,.auth-input-with-action) input::placeholder{color:color-mix(in srgb,var(--auth-sub) 75%,transparent);font-weight:500}
 html:root .auth-page .auth-input-with-action{padding-right:6px}
-html:root .auth-page .school-plain-input{height:50px;border:1.5px solid var(--auth-line);border-radius:11px;background:var(--auth-field);font:600 14px Inter,Arial,sans-serif;color:var(--auth-ink)}
+html:root .auth-page .school-plain-input{height:50px;border:1.5px solid var(--auth-line);border-radius:11px;background:var(--auth-field);font:600 16px Inter,Arial,sans-serif;color:var(--auth-ink)}
 html:root .auth-page .school-plain-input:focus{border-color:var(--auth-amber);box-shadow:0 0 0 4px color-mix(in srgb,var(--auth-amber) 22%,transparent)}
 
 /* Buttons */
 html:root .auth-page .verify-button{
-  height:40px;border-radius:9px;padding:0 16px;font-size:13px;font-weight:800;
+  height:40px;border-radius:9px;padding:0 16px;font-size:16px;font-weight:800;
   background:linear-gradient(180deg,#FFA41B,var(--auth-amber))!important;color:#fff!important;
   box-shadow:0 6px 14px var(--auth-amber-glow)!important;
 }
@@ -106,43 +106,44 @@ html:root .auth-page .password-toggle{color:var(--auth-sub)}
 /* School identity and hints */
 html:root .auth-page .school-identity{padding:13px 14px;border:1.5px dashed var(--auth-line);border-radius:11px;background:color-mix(in srgb,var(--auth-amber) 5%,var(--auth-card));margin-top:12px}
 html:root .auth-page .school-identity-logo{height:38px;width:38px;background:color-mix(in srgb,var(--auth-amber) 16%,transparent);color:var(--auth-amber)}
-html:root .auth-page .school-identity b{font-size:13px;font-weight:800;color:var(--auth-ink)}
-html:root .auth-page .school-identity span{font-size:12px;font-weight:500;color:var(--auth-sub)}
+html:root .auth-page .school-identity b{font-size:16px;font-weight:800;color:var(--auth-ink)}
+html:root .auth-page .school-identity span{font-size:16px;font-weight:500;color:var(--auth-sub)}
 html:root .auth-page .school-identity>svg{color:var(--auth-amber)}
 html:root .auth-page .school-identity-pending{border-style:solid;border-color:#E0A800;background:rgba(255,193,7,.12)}
 html:root .auth-page .school-identity-pending b{color:var(--auth-amber-deep)}
-html:root .auth-page .auth-password-label>span{font-size:11px;font-weight:600;color:var(--auth-sub)}
-html:root .auth-page .role-hint{font-size:12px;line-height:1.55;font-weight:500;color:var(--auth-sub);border-left:3px solid var(--auth-amber);border-radius:0 8px 8px 0;padding:10px 12px}
-html:root .auth-page .auth-register-prompt{font-size:13px;font-weight:500;color:var(--auth-sub);border-top:1.5px solid var(--auth-line)}
-html:root .auth-page .auth-register-prompt button{font-size:13px;font-weight:800;color:var(--auth-amber-deep)}
-html:root .auth-page .auth-card-footer{font-size:11px;font-weight:600;color:var(--auth-sub)}
+html:root .auth-page .auth-password-label>span{font-size:14px;font-weight:600;color:var(--auth-sub)}
+html:root .auth-page .role-hint{font-size:14px;line-height:1.55;font-weight:500;color:var(--auth-sub);border-left:3px solid var(--auth-amber);border-radius:0 8px 8px 0;padding:10px 12px}
+html:root .auth-page .auth-register-prompt{font-size:16px;font-weight:500;color:var(--auth-sub);border-top:1.5px solid var(--auth-line)}
+html:root .auth-page .auth-register-prompt button{font-size:16px;font-weight:800;color:var(--auth-amber-deep)}
+html:root .auth-page .auth-card-footer{font-size:14px;font-weight:600;color:var(--auth-sub)}
 html:root .auth-page .auth-card-footer svg{color:var(--auth-amber)}
-html:root .auth-page .school-id-info b,html:root .auth-page .school-id-info code{font-size:13px}
-html:root .auth-page .school-id-info span{font-size:12px;color:var(--auth-sub)}
+html:root .auth-page .school-id-info b,html:root .auth-page .school-id-info code{font-size:16px}
+html:root .auth-page .school-id-info span{font-size:16px;color:var(--auth-sub)}
 
 /* Plan picker during registration */
 html:root .auth-page .plan-option>b{font-size:17px;color:var(--auth-ink)}
-html:root .auth-page .plan-option>strong{font-size:13px}
-html:root .auth-page .plan-option>span:not(.plan-tag),html:root .auth-page .plan-payment-note{font-size:11px;color:var(--auth-sub)}
-html:root .auth-page .plan-tag,html:root .auth-page .plan-option>i{font-size:10px}
-html:root .auth-page .plan-actions .auth-submit{font-size:13px}
-html:root .auth-page .plan-back-button{font-size:12px;height:54px}
+html:root .auth-page .plan-option>strong{font-size:16px}
+html:root .auth-page .plan-option>span:not(.plan-tag),html:root .auth-page .plan-payment-note{font-size:16px;color:var(--auth-sub)}
+html:root .auth-page .plan-tag,html:root .auth-page .plan-option>i{font-size:14px}
+html:root .auth-page .plan-actions .auth-submit{font-size:16px}
+html:root .auth-page .plan-back-button{font-size:16px;height:54px}
 
 /* Notice toast */
-.auth-notice{font-size:13px!important;font-weight:600}
+.auth-notice{font-size:16px!important;font-weight:600}
 
 /* ---------- Small screens ---------- */
 @media(max-width:720px){
-  html:root .auth-page .auth-top-note{font-size:9px}
+  html:root .auth-page .auth-top-note{font-size:13px}
   html:root .auth-page .auth-intro h1{font-size:40px;letter-spacing:-1.6px}
-  html:root .auth-page .auth-intro>p{font-size:15px}
+  html:root .auth-page .auth-intro>p{font-size:16px}
   html:root .auth-page .auth-card{padding:26px 22px 22px}
   html:root .auth-page .auth-card h2{font-size:25px}
 }
 @media(max-width:420px){
   html:root .auth-page .auth-brand-name{font-size:17px}
-  html:root .auth-page .auth-top-note{font-size:8px;letter-spacing:.6px}
-  html:root .auth-page .auth-mode-switch button{padding:9px 13px;font-size:12px}
+  html:root .auth-page .auth-brand{flex:none}
+  html:root .auth-page .auth-top-note{font-size:11px;letter-spacing:.4px;margin-left:12px}
+  html:root .auth-page .auth-mode-switch button{padding:9px 13px;font-size:16px}
   html:root .auth-page .auth-card{padding:22px 17px 18px}
-  html:root .auth-page .verify-button{padding:0 11px;font-size:12px}
+  html:root .auth-page .verify-button{padding:0 11px;font-size:16px}
 }

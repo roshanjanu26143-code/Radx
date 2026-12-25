@@ -1,8 +1,8 @@
 .desk-corner{position:fixed;left:20px;bottom:20px;z-index:4000;width:min(420px,calc(100vw - 40px))}
 .desk-layer{position:fixed;inset:0;z-index:4000;display:grid;place-items:center;padding:24px;background:rgba(10,12,14,.55)}
 .desk-layer .desk-card{width:min(480px,100%)}
-.desk-card{position:relative;max-height:calc(100vh - 48px);overflow:auto;padding:22px;background:var(--ax-surface);color:var(--ax-text);border:1px solid var(--ax-border);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:14px;line-height:1.5}
-.desk-card h2{margin:0 32px 4px 0;font-size:19px}
+.desk-card{position:relative;max-height:calc(100vh - 48px);overflow:auto;padding:22px;background:var(--ax-surface);color:var(--ax-text);border:1px solid var(--ax-border);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.22);font-size:16px;line-height:1.5}
+.desk-card h2{margin:0 32px 4px 0;font-size:21px}
 .desk-card p{margin:0 0 12px}
 .desk-muted{color:var(--ax-muted)}
 .desk-close{position:absolute;top:14px;right:14px;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--ax-muted);cursor:pointer}
@@ -24,5 +24,5 @@
 .desk-tester summary{cursor:pointer;font-weight:600}
 .desk-tester label{display:grid;gap:4px;margin:10px 0}
 .desk-tester select,.desk-tester input{min-height:38px;padding:6px 10px;border:1px solid var(--ax-border);border-radius:8px;background:var(--ax-field);color:var(--ax-text)}
-.desk-type{display:inline-block;margin-left:6px;padding:2px 10px;border:1px solid currentColor;border-radius:99px;font-size:13px;font-weight:600;vertical-align:2px;color:var(--ax-accent)}
+.desk-type{display:inline-block;margin-left:6px;padding:2px 10px;border:1px solid currentColor;border-radius:99px;font-size:16px;font-weight:600;vertical-align:2px;color:var(--ax-accent)}
 .desk-type.is-stable{color:var(--ax-success)}

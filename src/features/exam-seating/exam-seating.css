@@ -1,6 +1,6 @@
 /* Exam seating (School Design driven): screen chart, controls and print pages. Colours use --ax-* tokens. */
 .xs-module{display:grid;gap:14px;align-content:start}
-.xs-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11px;color:var(--ax-muted)}
+.xs-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--ax-muted)}
 .xs-legend span{display:inline-flex;align-items:center;gap:5px}
 .xs-legend em{display:inline-block;width:10px;height:10px;border-radius:50%}
 .xs-tone-0{background:#2563EB}.xs-tone-1{background:#D97706}.xs-tone-2{background:#059669}.xs-tone-3{background:#DB2777}.xs-tone-4{background:#7C3AED}.xs-tone-5{background:#0891B2}.xs-tone-6{background:#65A30D}.xs-tone-7{background:#DC2626}
@@ -34,5 +34,5 @@
   .xs-print-page.is-landscape{page:xs-landscape}
   .xs-print-page.is-portrait{page:xs-portrait}
 }
-.xs-pick{max-height:230px;overflow:auto}.xs-more{font-size:13px;color:var(--ax-muted)}.xs-more summary{cursor:pointer;margin-bottom:8px;width:max-content}.xs-short{color:var(--ax-danger)!important}.xs-module .xs-tabs{margin:6px 0 0}.xs-hint{font-size:13px;color:var(--ax-muted);margin:0;min-height:28px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.xs-hint b{color:var(--ax-text)}.xs-list{max-height:60vh}
+.xs-pick{max-height:230px;overflow:auto}.xs-more{font-size:16px;color:var(--ax-muted)}.xs-more summary{cursor:pointer;margin-bottom:8px;width:max-content}.xs-short{color:var(--ax-danger)!important}.xs-module .xs-tabs{margin:6px 0 0}.xs-hint{font-size:14px;color:var(--ax-muted);margin:0;min-height:28px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.xs-hint b{color:var(--ax-text)}.xs-list{max-height:60vh}
 .xs-module .pg-note,.xs-module .pg-actions,.xs-module .pg-head{margin:0}

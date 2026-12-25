@@ -23,14 +23,14 @@
 .nx-menu{flex:1;min-height:0;overflow-y:auto;padding:6px 10px;scrollbar-width:thin}
 .nx-menu hr{border:0;border-top:1px solid var(--ax-border);margin:8px 2px}
 .nx-foot{flex:none;padding:8px 10px;border-top:1px solid var(--ax-border)}
-.nx-item{width:100%;min-height:42px;display:flex;align-items:center;gap:12px;padding:6px 12px;border:0;border-radius:10px;background:none;color:var(--ax-muted);font-size:14.5px;font-weight:600;line-height:1.25;text-align:left}
+.nx-item{width:100%;min-height:42px;display:flex;align-items:center;gap:12px;padding:6px 12px;border:0;border-radius:10px;background:none;color:var(--ax-muted);font-size:16px;font-weight:600;line-height:1.25;text-align:left}
 .nx-item svg{flex:none}
 .nx-item:hover,.nx-group li button:hover{background:var(--ax-hover);color:var(--ax-text)}
 .nx-item.on,.nx-group li button.on{background:var(--ax-active);color:var(--ax-accent);font-weight:700}
 .nx-item .nx-chevron{margin-left:auto;opacity:.65;transition:transform .15s ease}
 .nx-item.open .nx-chevron{transform:rotate(90deg)}
 .nx-group ul{list-style:none;margin:2px 0 8px 21px;padding:0 0 0 8px;border-left:1px solid var(--ax-border)}
-.nx-group li button{width:100%;min-height:36px;padding:5px 12px;border:0;border-radius:8px;background:none;color:var(--ax-muted);font-size:14px;font-weight:500;line-height:1.25;text-align:left}
+.nx-group li button{width:100%;min-height:36px;padding:5px 12px;border:0;border-radius:8px;background:none;color:var(--ax-muted);font-size:16px;font-weight:500;line-height:1.25;text-align:left}
 .nx-resize{position:absolute;top:0;right:-4px;bottom:0;width:8px;cursor:col-resize;touch-action:none}
 .nx-resize:hover{background:var(--ax-active)}
 .nx-shell.sidebar-is-resizing{user-select:none}
@@ -39,34 +39,34 @@
 .nx-top{position:sticky;top:0;z-index:45;height:var(--nx-top);display:flex;align-items:center;gap:16px;padding:0 24px;background:var(--ax-surface);border-bottom:1px solid var(--ax-border)}
 .nx-school{display:flex;align-items:center;gap:10px;min-width:0;flex:0 1 auto;line-height:1.25}
 .nx-school>div{min-width:0}
-.nx-school b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nx-school small{display:block;font-size:12.5px;color:var(--ax-muted);white-space:nowrap}
+.nx-school b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nx-school small{display:block;font-size:14px;color:var(--ax-muted);white-space:nowrap}
 .nx-avatar{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--ax-active);color:var(--ax-accent);font-size:13px;font-weight:700}
 .nx-logo{border:1.5px solid var(--ax-active-border)}
 .nx-actions{display:flex;align-items:center;gap:10px;flex:none;margin-left:auto}
 .nx-icon{width:40px;height:40px;flex:none;display:inline-grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--ax-muted)}
 .nx-icon:hover{background:var(--ax-hover);color:var(--ax-text)}
-.nx-profile{display:flex;align-items:center;gap:9px;font-size:14px;white-space:nowrap}
+.nx-profile{display:flex;align-items:center;gap:9px;font-size:16px;white-space:nowrap}
 
 .nx-search{position:relative;flex:1 1 240px;max-width:440px;margin-inline:auto}
 .nx-search>svg{position:absolute;left:12px;top:11px;color:var(--ax-muted);pointer-events:none}
-.nx-search input{width:100%;height:40px;box-sizing:border-box;padding:0 38px 0 40px;border:1px solid var(--ax-border);border-radius:10px;background:var(--ax-field);color:var(--ax-text);font:500 14px 'DM Sans',system-ui,sans-serif}
+.nx-search input{width:100%;height:40px;box-sizing:border-box;padding:0 38px 0 40px;border:1px solid var(--ax-border);border-radius:10px;background:var(--ax-field);color:var(--ax-text);font:500 16px 'DM Sans',system-ui,sans-serif}
 .nx-search input:focus{outline:3px solid var(--ax-focus-ring);border-color:var(--ax-focus)}
-.nx-search kbd{position:absolute;right:10px;top:9px;padding:1px 7px;border:1px solid var(--ax-border);border-bottom-width:2px;border-radius:5px;color:var(--ax-muted);font:500 12px 'DM Sans',system-ui,sans-serif}
+.nx-search kbd{position:absolute;right:10px;top:9px;padding:1px 7px;border:1px solid var(--ax-border);border-bottom-width:2px;border-radius:5px;color:var(--ax-muted);font:500 14px 'DM Sans',system-ui,sans-serif}
 .nx-results{position:absolute;z-index:5;top:46px;left:0;right:0;max-height:min(440px,65vh);overflow-y:auto;padding:6px;background:var(--ax-surface);border:1px solid var(--ax-border);border-radius:14px;box-shadow:0 14px 36px rgba(0,0,0,.18)}
 .nx-results ul{list-style:none;margin:0;padding:0}
 .nx-results li{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px;border-radius:9px;cursor:pointer}
 .nx-results li.on{background:var(--ax-hover)}
-.nx-results b{display:block;font-size:14px;font-weight:600}.nx-results small{display:block;font-size:12.5px;color:var(--ax-muted)}
-.nx-results p{margin:0;padding:12px;font-size:13.5px;color:var(--ax-muted)}
+.nx-results b{display:block;font-size:16px;font-weight:600}.nx-results small{display:block;font-size:14px;color:var(--ax-muted)}
+.nx-results p{margin:0;padding:12px;font-size:16px;color:var(--ax-muted)}
 
 /* ---------- Where you are ---------- */
-.nx-crumbs{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:13.5px;color:var(--ax-muted)}
+.nx-crumbs{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:14px;color:var(--ax-muted)}
 .nx-crumbs button{padding:0;border:0;border-radius:4px;background:none;color:inherit;font-size:inherit}
 .nx-crumbs button:hover{color:var(--ax-accent);text-decoration:underline}
 .nx-crumbs span{color:var(--ax-text);font-weight:600}
 .nx-chips{display:none}
-.nx-chip{flex:none;min-height:36px;padding:4px 13px;border:1px solid var(--ax-border);border-radius:18px;background:var(--ax-surface);color:var(--ax-text);font-size:13.5px;font-weight:500}
+.nx-chip{flex:none;min-height:36px;padding:4px 13px;border:1px solid var(--ax-border);border-radius:18px;background:var(--ax-surface);color:var(--ax-text);font-size:14px;font-weight:500}
 .nx-chip.on{background:var(--ax-active);border-color:var(--ax-active-border);color:var(--ax-accent);font-weight:700}
 
 /* ---------- Phone bottom bar and All pages sheet ---------- */
@@ -75,11 +75,11 @@
 .nx-sheet::backdrop{background:rgba(10,12,14,.5)}
 .nx-sheet-body{display:flex;flex-direction:column;gap:16px;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
 .nx-sheet header{display:flex;align-items:center;justify-content:space-between}
-.nx-sheet h2{margin:0;font-size:19px}
-.nx-sheet h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14.5px}
+.nx-sheet h2{margin:0;font-size:21px}
+.nx-sheet h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:18px}
 .nx-sheet section>div{display:flex;flex-wrap:wrap;gap:8px}
 .nx-sheet .nx-search{width:100%;flex:none;max-width:none}
-.nx-sheet-school{margin:-10px 0 0;font-size:13px;color:var(--ax-muted)}
+.nx-sheet-school{margin:-10px 0 0;font-size:16px;color:var(--ax-muted)}
 
 /* ---------- Icon rail ---------- */
 @media(max-width:1000px){

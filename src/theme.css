@@ -150,4 +150,4 @@ th,td,tr{border-color:var(--ax-border)}
 .school-avatar,.vertical-sidebar .school-avatar,.user-avatar,.vertical-sidebar .user-avatar{background:var(--ax-active)!important;color:var(--ax-accent)!important}
 .sidebar-signout{background:var(--ax-secondary)!important;color:var(--ax-on-secondary)!important;border-color:var(--ax-border)!important}
 .sidebar-signout:hover{background:color-mix(in srgb,var(--ax-danger) 12%,transparent)!important;color:var(--ax-danger)!important;border-color:color-mix(in srgb,var(--ax-danger) 40%,transparent)!important}
-.theme-toggle{font-size:11px!important;font-weight:650}
+.theme-toggle{font-size:16px!important;font-weight:650}
