@@ -6,7 +6,7 @@ import { tableDoc } from '../documents'
 import type { PushNotice } from './AdminSettings'
 
 type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Promise<Tenant | null>; pushNotice: PushNotice }
-const MODULES = ['School Profile', 'Common Setup', 'Users & Passwords', 'Data & Storage', 'Plan & Subscription', 'School Design', 'Settings']
+const MODULES = ['School Profile', 'Common Setup', 'Users & Passwords', 'Data & Storage', 'Plan & Subscription', 'School Design', 'Hostel', 'Settings']
 const PAGE = 100, LIMIT = 5000
 
 const ACTION_LABEL: Record<string, string> = {
@@ -28,6 +28,7 @@ const ACTION_LABEL: Record<string, string> = {
   'registration_request.submitted': 'Registration number change request submitted', 'registration_request.withdrawn': 'Registration number request withdrawn',
   'registration_request.under_review': 'Registration number request under review', 'registration_request.approved': 'Registration number change approved',
   'registration_request.rejected': 'Registration number change rejected', 'school_design.modified': 'School Design settings modified',
+  'hostel.student_added': 'Student added to the hostel', 'hostel.student_removed': 'Student removed from the hostel', 'hostel.room_changed': 'Hostel room changed', 'hostel.leave_marked': 'Hostel leave marked', 'hostel.student_back': 'Student back in the hostel', 'hostel.visitor_entry': 'Hostel visitor entry', 'hostel.visitor_exit': 'Hostel visitor exit',
   'data.backup_exported': 'Data backup downloaded', 'audit_log.exported': 'Audit log exported',
 }
 export const actionLabel = (action: string) => ACTION_LABEL[action] || action.replace(/[._]/g, ' ')

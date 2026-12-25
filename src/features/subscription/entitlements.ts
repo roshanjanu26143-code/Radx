@@ -44,6 +44,7 @@ const PAGE_FEATURE: Record<string, string> = {
   'Academic/Standards': 'academic.standards', 'Academic/Subjects': 'academic.subjects', 'Academic/Timetable': 'academic.timetable', 'Academic/Exam Schedule': 'academic.exams', 'Academic/Attendance Reports': 'academic.attendance_reports',
   'Academic/Seat Allotment': 'academic.seat_allotment', 'Academic/Student Performance': 'academic.performance', 'Academic/Marks Entry': 'academic.marks',
   'Transport/Live tracking': 'transport.live_tracking', 'Transport/Bus Devices': 'transport.live_tracking', 'Peoples/Parent Access': 'peoples.parent_book', 'Transport/Routes': 'transport.management', 'Transport/Students': 'transport.management', 'Transport/Buses': 'transport.management',
+  'Hostel/Hostel Students': 'peoples.records', 'Hostel/Hostel Visitors': 'peoples.records',
   'Peoples/Students': 'peoples.records', 'Peoples/Teachers': 'peoples.records', 'Peoples/Staff': 'peoples.records', 'Peoples/Driver & Cleaner': 'peoples.records', 'Academic/Teacher Allotment': 'peoples.teacher_allotment',
   'Academic/Announcements': 'peoples.announcements', 'Peoples/Parent Book': 'peoples.parent_book', 'Academic/Attendance': 'academic.attendance',
   'Finance/Fees Structure': 'finance.fee_structures', 'Finance/Finance': 'finance.fees', 'Finance/Fees': 'finance.fees', 'Finance/Pending Fees': 'finance.fees',

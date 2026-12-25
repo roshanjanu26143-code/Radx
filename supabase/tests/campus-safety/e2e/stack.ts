@@ -18,6 +18,9 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const bearer = (r: Request) => (r.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
 const psql = async (sql: string) => { const o = await new Deno.Command("psql", { args: ["-d", env("DB"), "-qAtc", sql] }).output(); if (!o.success) console.error(new TextDecoder().decode(o.stderr)); };
+const lit = (v: string) => `'${v.replaceAll("'", "''")}'`;
+const asUser = async (sub: string, sql: string) => { const o = await new Deno.Command("psql", { args: ["-d", env("DB"), "-v", "ON_ERROR_STOP=1", "-qAt", "-c", "set role authenticated", "-c", `select set_config('request.jwt.claims', ${lit(JSON.stringify({ sub, role: "authenticated", aal: "aal2" }))}, false)`, "-c", sql] }).output(); return { ok: o.success, text: new TextDecoder().decode(o.stdout).trim().split("\n").pop() ?? "" }; };
+const seen = async (sub: string | undefined, bucket: string, name: string) => !!sub && (await asUser(sub, `select count(*) from storage.objects where bucket_id=${lit(bucket)} and name=${lit(name)}`)).text === "1";
 const userObj = (id: string, email: string) => ({ id, email, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, identities: [], created_at: "2026-01-01T00:00:00Z", email_confirmed_at: "2026-01-01T00:00:00Z" });
 
 Deno.serve({ port: Number(new URL(SELF).port), hostname: "127.0.0.1" }, async (req) => {
@@ -53,10 +56,32 @@ Deno.serve({ port: Number(new URL(SELF).port), hostname: "127.0.0.1" }, async (r
       await psql(`insert into storage.objects(bucket_id,name,metadata) values ('${bucket}','${name.join("/")}','{"size":${body.length}}')`);
       return json({ Key: m[1] });
     }
-    if ((m = rest.match(/^sign\/(.+)$/))) {
-      if (req.method === "POST") return svc ? json({ signedURL: `/object/sign/${m[1]}?token=${await sign({ get: m[1], exp: Date.now() / 1000 + ((await req.json()).expiresIn) })}` }) : json({ error: "denied" }, 403);
+    if ((m = rest.match(/^sign\/([^/]+\/.+)$/))) {
+      if (req.method === "POST") {
+        const { expiresIn } = await req.json(), [bucket, ...name] = m[1].split("/");
+        return svc || await seen((await read(bearer(req)))?.sub, bucket, name.join("/")) ? json({ signedURL: `/object/sign/${m[1]}?token=${await sign({ get: m[1], exp: Date.now() / 1000 + expiresIn })}` }) : json({ error: "denied" }, 403);
+      }
       if ((await read(u.searchParams.get("token") ?? ""))?.get !== m[1]) return json({ error: "denied" }, 403);
       return new Response(await Deno.readFile(`${FILES}/${m[1].replaceAll("/", "_")}`), { headers: { ...cors, "Content-Type": m[1].endsWith("mp4") ? "video/mp4" : "image/jpeg" } });
+    }
+    // A signed-in user: the real storage policies of the database decide.
+    const user = await read(bearer(req));
+    if (user?.sub && req.method === "POST") {
+      if ((m = rest.match(/^sign\/([^/]+)$/))) {
+        const b = await req.json(); const out = [];
+        for (const path of b.paths as string[]) out.push(await seen(user.sub, m[1], path) ? { path, signedURL: `/object/sign/${m[1]}/${path}?token=${await sign({ get: `${m[1]}/${path}`, exp: Date.now() / 1000 + b.expiresIn })}`, error: null } : { path, signedURL: null, error: "not found" });
+        return json(out);
+      }
+      if (!rest.startsWith("sign/")) {
+        const [bucket, ...parts] = rest.split("/"), name = parts.join("/"), type = req.headers.get("content-type") ?? "";
+        let body = new Uint8Array(await req.arrayBuffer());
+        if (type.includes("form-data")) {   // the file is the last part, and its name is empty, which formData() drops
+          const text = new TextDecoder("latin1").decode(body), edge = "\r\n--" + type.split("boundary=")[1], end = text.lastIndexOf(edge), part = text.lastIndexOf(edge, end - 1);
+          body = body.slice(text.indexOf("\r\n\r\n", part) + 4, end);
+        }
+        if (!(await asUser(user.sub, `insert into storage.objects(bucket_id,name,metadata) values (${lit(bucket)},${lit(name)},'{"size":${body.length}}')`)).ok) return json({ statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" }, 403);
+        await Deno.writeFile(`${FILES}/${rest.replaceAll("/", "_")}`, body); return json({ Key: rest, Id: name });
+      }
     }
     if (req.method === "DELETE" && svc) {
       for (const x of (await req.json()).prefixes) { await Deno.remove(`${FILES}/${rest}_${x.replaceAll("/", "_")}`).catch(() => {}); await psql(`delete from storage.objects where bucket_id='${rest}' and name='${x}'`); }

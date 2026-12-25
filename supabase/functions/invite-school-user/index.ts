@@ -17,7 +17,7 @@ const allowedPages = new Set([
   "Exam Schedules", "Marks Entry", "Student Results", "Performance", "Attendance Reports",
   "Live tracking", "Routes", "Students", "Buses", "Teachers", "Staff", "Driver & Cleaner",
   "Parent Book", "Announcements", "Finance", "Fees", "Fees Structure", "Pending Fees",
-  "OpenCV", "GPS - Bus", "WhatsApp", "SMS",
+  "Hostel Students", "Hostel Visitors", "OpenCV", "GPS - Bus", "WhatsApp", "SMS",
 ]);
 
 Deno.serve(async (req: Request) => {
