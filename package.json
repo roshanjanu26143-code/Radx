@@ -9,12 +9,17 @@
     "preview": "vite preview",
     "test:receipt": "esbuild tests/receipt.test.ts --bundle --platform=node --format=esm --external:jspdf --log-level=warning --define:import.meta.env.VITE_SUPABASE_URL='\"http://localhost\"' --define:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY='\"test\"' --outfile=node_modules/.cache/receipt.test.mjs && node node_modules/.cache/receipt.test.mjs",
     "test:walk": "esbuild tests/walk.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/walk.test.mjs && node node_modules/.cache/walk.test.mjs",
+    "test:parent": "esbuild tests/parent-words.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/parent-words.test.mjs && node node_modules/.cache/parent-words.test.mjs",
     "test:seating": "esbuild tests/exam-seating.test.ts --bundle --platform=node --format=esm --log-level=warning --define:import.meta.env.VITE_SUPABASE_URL='\"http://localhost\"' --define:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY='\"test\"' --outfile=node_modules/.cache/exam-seating.test.mjs && node node_modules/.cache/exam-seating.test.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/anek-latin": "^6.0.0",
+    "@fontsource-variable/anek-tamil": "^6.0.0",
+    "@fontsource-variable/anek-telugu": "^6.0.0",
     "@fontsource-variable/overpass": "^5.3.1",
     "@react-three/drei": "^10.0.7",
     "@react-three/fiber": "^9.1.2",
+    "@simplewebauthn/browser": "^14.2.0",
     "@supabase/realtime-js": "^2.121.0",
     "@supabase/supabase-js": "^2.57.0",
     "@tauri-apps/api": "^2.13.0",

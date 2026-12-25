@@ -1,0 +1,43 @@
+// Every sentence of the parent portal must exist in Tamil and Telugu, messages of the server included.  npm run test:parent
+import { readdirSync, readFileSync } from 'node:fs'
+import { ta } from '../src/parent/ta'
+import { te } from '../src/parent/te'
+import { say, type Language } from '../supabase/functions/_shared/parent/messages'
+import { summary, type Exam, type Paper } from '../src/parent/results'
+
+let bad = 0
+const ok = (v: boolean, what: string) => { if (!v) { bad++; console.log('FAIL', what) } }
+const read = (f: string) => readFileSync(f, 'utf8'), all = (s: string, r: RegExp) => [...s.matchAll(r)].map(m => m[1] ?? m[2])
+const words = new Set<string>()
+for (const f of readdirSync('src/parent')) if (/\.tsx?$/.test(f) && !/^t[ae]\.ts$/.test(f)) {
+  const s = read('src/parent/' + f)
+  for (const x of all(s, /\bt\((?:[^()'"]*\? )?'((?:[^'\\]|\\.)+)'/g)) words.add(x.replace(/\\'/g, "'"))
+  for (const x of all(s, /\bt\([^()'"]*\? '[^']+' : '([^']+)'/g)) words.add(x)
+  for (const x of all(s, /(?:setProblem|new Error)\([^'()]*'([^']+\.)'/g)) words.add(x)
+  for (const x of all(s, /new Error\([^'()]*\([^'()]*\) \? '[^']+' : '([^']+)'/g)) words.add(x)
+}
+for (const x of ['Home', 'Bus', 'Report', 'Account', 'Pass', 'Fail', 'So far', 'Active', 'Male', 'Female', 'Morning', 'Afternoon', 'Special morning class', 'Special evening class', 'This is not the parent portal code of a school.', 'It was not confirmed on the phone, so nothing has changed.']) words.add(x)
+for (const x of all(read('src/transport2/shared/Scanner.tsx'), /'([A-Z][^']+\.)'/g)) words.add(x)
+for (const x of ['Camera view', 'Choose a picture instead', 'Hold the phone so that the code fills the frame.']) words.add(x)
+for (const x of all(read('src/transport2/shared/api.ts'), /'([A-Z][^']+\.)'/g)) words.add(x)
+// what the server says to parents: in the migration of the portal, and in the parent part of the edge function
+for (const x of all(read('supabase/migrations/20270103090000_parent_portal_2.sql'), /tp_fail\(\d+, '([^']+)'\)|"?error"?'?[:,] ?["']([^"']+)["']/g)) words.add(x)
+const edge = read('supabase/functions/transport-api/index.ts'); for (const x of all(edge, /new Refused\(\d+, "([^"]+)"\)|error: "([^"]+)"/g)) if (!/Forbidden|Unknown action|Method not|too large|cannot be read/.test(x)) words.add(x)
+
+const holes = (s: string) => (s.match(/\{\w+\}/g) || []).sort().join()
+for (const [name, dict] of Object.entries({ ta, te })) {
+  for (const w of words) { ok(!!dict[w], `${name} is missing: ${w}`); if (dict[w]) ok(holes(dict[w]) === holes(w), `${name} has other places to fill: ${w}`) }
+  for (const w of Object.keys(dict)) ok(words.has(w), `${name} has a sentence nobody uses: ${w}`)
+}
+const facts = { bus: 'Bus 7', at: '2027-01-04T02:16:00Z', stop: 'Gandhi Nagar', eta: '2027-01-04T02:20:00Z', minutes: 12, exam: 'Half Yearly', names: 'Asha' }
+for (const l of ['en', 'ta', 'te'] as Language[]) for (const direction of ['morning', 'evening'] as const) for (const k of ['trip_started', 'near', 'stop_reached', 'delayed', 'trip_completed', 'results']) { const m = say(l, k, { ...facts, direction }); ok(!!m && !/undefined|null/.test(m.title + m.body), `${l} ${k}`) }
+ok(say('en', 'near', { bus: 'Bus 7', at: facts.at }) === null, 'nothing is said without the facts')
+
+// results
+const paper = (o: Partial<Paper>): Paper => ({ id: 'x', subject: 'Maths', date: '', max: 100, pass: 35, ready: true, mark: 80, absent: false, missing: false, remark: null, ...o }), exam = (papers: Paper[]) => summary({ papers } as Exam)
+let s = exam([paper({}), paper({ mark: 61 })]); ok(s.complete && s.got === 141 && s.percent === 70.5 && s.grade === 'B1' && s.status === 'Pass', 'a complete result')
+s = exam([paper({}), paper({ mark: 34 })]); ok(s.status === 'Fail' && s.grade !== '', 'one paper below the pass mark')
+s = exam([paper({}), paper({ mark: null, absent: true })]); ok(s.percent === 40 && s.status === 'Fail', 'absent counts as 0 of the maximum')
+s = exam([paper({}), paper({ mark: null, missing: true })]); ok(s.status === 'Incomplete' && s.grade === '' && s.max === 100, 'a missing mark is not invented')
+s = exam([paper({}), paper({ mark: null, ready: false })]); ok(s.status === 'Incomplete' && s.max === 100 && s.open === 1, 'nor one that is not published')
+console.log(bad ? `${bad} problems` : `${words.size} sentences in Tamil and Telugu, results right`); process.exit(bad ? 1 : 0)

@@ -12,8 +12,8 @@ async function makeReader(): Promise<(source: HTMLVideoElement | ImageBitmap, w:
   return async (s, w, h) => { const k = Math.min(1, 900 / Math.max(w, h)); canvas.width = w * k; canvas.height = h * k; ctx.drawImage(s, 0, 0, canvas.width, canvas.height); const i = ctx.getImageData(0, 0, canvas.width, canvas.height); return jsQR(i.data, i.width, i.height)?.data || null }
 }
 
-/** `onRead` returns a message when the code is not the expected one, so that scanning goes on. */
-export default function Scanner({ onRead }: { onRead: (text: string) => string | void }) {
+/** `onRead` returns a message when the code is not the expected one, so that scanning goes on. `say` translates the words of this part. */
+export default function Scanner({ onRead, say = s => s }: { onRead: (text: string) => string | void; say?: (text: string) => string }) {
   const video = useRef<HTMLVideoElement>(null), read = useRef(onRead), [problem, setProblem] = useState(''), [wrong, setWrong] = useState('')
   read.current = onRead
   useEffect(() => {
@@ -42,8 +42,8 @@ export default function Scanner({ onRead }: { onRead: (text: string) => string |
     try { const b = await createImageBitmap(f), text = await (await makeReader())(b, b.width, b.height); setWrong(text ? read.current(text) || '' : 'No QR code was found in this picture.') } catch { setWrong('This picture cannot be read.') }
   }
   return <div className="stack-s">
-    <div className="scan">{problem ? <p>{problem}</p> : <><video ref={video} muted playsInline aria-label="Camera view"/><span className="frame" aria-hidden/></>}</div>
-    <p className="small" role="status" style={{ color: wrong ? 'var(--bad)' : 'var(--soft)' }}>{wrong || (problem ? '' : 'Hold the phone so that the code fills the frame.')}</p>
-    <label className="text-btn row" style={{ cursor: 'pointer' }}><ImageUp size={20} aria-hidden/>Choose a picture instead<input className="sr" type="file" accept="image/*" onChange={e => { void file(e.target.files?.[0]); e.target.value = '' }}/></label>
+    <div className="scan">{problem ? <p>{say(problem)}</p> : <><video ref={video} muted playsInline aria-label={say('Camera view')}/><span className="frame" aria-hidden/></>}</div>
+    <p className="small" role="status" style={{ color: wrong ? 'var(--bad)' : 'var(--soft)' }}>{say(wrong) || (problem ? '' : say('Hold the phone so that the code fills the frame.'))}</p>
+    <label className="text-btn row" style={{ cursor: 'pointer' }}><ImageUp size={20} aria-hidden/>{say('Choose a picture instead')}<input className="sr" type="file" accept="image/*" onChange={e => { void file(e.target.files?.[0]); e.target.value = '' }}/></label>
   </div>
 }

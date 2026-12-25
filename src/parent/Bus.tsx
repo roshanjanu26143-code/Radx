@@ -1,0 +1,61 @@
+import { lazy, Suspense } from 'react'
+import { BusFront, Check, MapPin, Phone, Satellite, UserRound } from 'lucide-react'
+import type { TripStop } from '../transport2/shared/types'
+import { useNow } from '../transport2/shared/ui'
+import { busIn } from '../../supabase/functions/_shared/parent/messages.ts'
+import { useBus, type BusView, type Child, type Home, type Person, type Stage } from './data'
+import { ago, clock, languageNow, metres, planned, t, when } from './i18n'
+import { Children, Head, Stale, Wait } from './parts'
+
+const BusMap = lazy(() => import('../transport2/shared/BusMap'))
+const ORDER: Stage[] = ['scheduled', 'started', 'on_route', 'approaching', 'reached', 'completed']
+/** The same limit as on the server: an older position is never treated as the present place of the bus. */
+const FRESH = 180_000
+
+/** The stops in the order of this trip. Without a trip nothing is marked as reached. */
+function stopsOf(b: BusView): TripStop[] {
+  if (b.trip) return b.trip.stops
+  const blank = { planned_at: null, arrived_at: null, departed_at: null, passed: false, eta: null, basis: null } as const
+  const school: TripStop[] = b.place ? [{ key: 'school', name: t('School'), ...b.place, ...blank }] : [], stops = b.stops.map(s => ({ key: s.key, name: s.name, lat: s.lat, lng: s.lng, ...blank }))
+  return b.direction === 'evening' ? [...school, ...stops.reverse()] : [...stops, ...school]
+}
+
+export default function Bus({ home, child, choose }: { home: Home; child: Child; choose: (id: string) => void }) {
+  const { data, problem, offline, load } = useBus(child.id), kids = <Children list={home.children} value={child.id} onChange={choose}/>
+  if (!data) return <><Head title={t('Bus')}/>{kids}<Wait problem={problem} offline={offline} retry={load} shape="map"/></>
+  if (!data.on || !data.bus) return <><Head title={t('Bus')}/>{kids}<div className="empty enter"><BusFront size={34} aria-hidden/><b>{data.on ? t('No school bus for {name}', { name: child.name }) : t('Bus tracking is not available')}</b><p>{data.on ? t('The school has not assigned a bus. Please ask the school office if this is not right.') : t('Your school does not use live bus tracking at the moment.')}</p></div></>
+  return <View key={child.id} b={data} kids={kids} offline={offline}/>
+}
+
+function View({ b, kids, offline }: { b: BusView; kids: React.ReactNode; offline: boolean }) {
+  const now = useNow(5000), stops = stopsOf(b), mine = stops.find(s => s.key === b.stop_key) || null, trip = b.trip, evening = b.direction === 'evening', bus = busIn(languageNow(), b.bus!.name)
+  const seen = b.position?.at || null, live = !!seen && !trip!.gps_lost && now - Date.parse(seen) < FRESH && !offline, eta = live ? mine?.eta || null : null
+  const stage = b.stage, reached = !!mine && (!!mine.arrived_at || mine.passed)
+  const said: Record<Stage, string> = { scheduled: b.next ? t('Next trip: {when}', { when: when(b.next.at, now) }) : '', started: t('The bus has started'), on_route: t('The bus is on the way'), approaching: t('The bus is near your stop'), reached: mine?.passed && !mine.arrived_at ? t('The bus has passed your stop') : t('The bus reached your stop'), completed: b.last ? (evening ? t('The trip has ended') : t('The trip to school has ended')) : t('The trip has ended') }
+  const title = stage ? stage === 'scheduled' ? (evening ? t('Evening trip') : t('Morning trip')) : stage === 'completed' && b.last ? (b.last.direction === 'evening' ? t('The trip has ended') : b.last.end_reason === 'arrived' ? t('The bus reached school') : t('The trip has ended')) : said[stage] : t('No trip is planned')
+  const line = stage === 'scheduled' ? said.scheduled : stage === 'completed' && b.last?.ended_at ? when(b.last.ended_at, now) : stage === 'reached' && mine?.arrived_at ? t('At {time}. The trip goes on to {place}.', { time: clock(mine.arrived_at), place: evening ? t('the next stops') : t('school') }) : trip ? (evening ? t('Evening trip, from school') : t('Morning trip, to school')) : t('The school has not planned a trip for this bus yet.')
+  const words = { map: t('Map with the bus'), yours: t('Your stop'), follow: t('Follow the bus'), failed: t('The street map could not be loaded. The bus and the stops are still shown.') }
+  return <><h1 className="sr">{t('Bus')}</h1><div className="bus-map"><Suspense fallback={<div className="bones map"><i/></div>}><BusMap position={b.position} stops={stops} path={b.road || null} mine={b.stop_key} stale={!live} label={bus} radius={b.radius} order words={words} pad={64} top={96}/></Suspense><div className="bus-kids">{kids}</div></div>
+    <div className="bus-sheet enter"><Stale on={offline}/>
+      <section className={'card pad now-card' + (stage && ['approaching', 'reached'].includes(stage) ? ' hot' : '')} aria-live="polite"><div className="plate-row"><span className="plate">{b.bus!.registration}</span>{b.bus!.number && <span className="soft">{bus}</span>}</div>
+        <h2 className="now-title">{title}</h2><p className="soft">{line}</p>
+        {trip && <div className="now-cells">{!reached && <span><small>{t('At your stop')}</small><b className="num">{eta ? clock(eta) : '–'}</b><small>{eta ? t('expected, in {n} min', { n: Math.max(0, Math.round((Date.parse(eta) - now) / 60_000)) }) : t('no estimate yet')}</small></span>}
+          {!reached && <span><small>{t('Distance')}</small><b className="num">{live && b.distance ? metres(b.distance.metres) : '–'}</b><small>{live && b.distance ? b.distance.basis === 'road' ? t('along the road') : t('in a straight line') : t('not known')}</small></span>}</div>}
+        {trip && <p className={'gps ' + (live ? 'good' : 'bad')}><Satellite size={18} aria-hidden/><span>{live ? <>{t('GPS connected')}<small>{t('Updated {ago}', { ago: ago(seen!, now) })}</small></> : <>{seen ? t('Location temporarily unavailable') : t('Waiting for the first GPS position')}{seen && <small>{t('Last update: {when}', { when: when(seen, now) })}</small>}</>}</span>{live && <i className="beat" aria-hidden/>}</p>}
+        {trip && (trip.delay_minutes ?? 0) >= 5 && live && <p className="note warn">{t('About {n} minutes behind the timetable.', { n: trip.delay_minutes! })}</p>}
+        {stage && <Timeline b={b} stage={stage} mine={mine} now={now}/>}</section>
+      <section className="card"><h2 className="pad-head">{t('Bus and crew')}</h2><dl className="facts">{([[t('Route'), b.bus!.route], [t('Your stop'), b.stops.find(s => s.key === b.stop_key)?.name || t('Not set by the school')], [t('Pickup, by timetable'), time(b, 'pickup')], [t('Drop-off, by timetable'), time(b, 'drop')]] as [string, string | null][]).filter(f => f[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <ul className="list"><Crew role={t('Driver')} who={b.driver}/><Crew role={t('Cleaner')} who={b.cleaner}/></ul></section>
+      <section className="card pad"><h2>{t('Stops')}</h2><ol className="stops">{stops.map(s => { const done = !!s.arrived_at || s.passed, plan = b.stops.find(x => x.key === s.key)?.[evening ? 'drop' : 'pickup']; return <li key={s.key} className={(done ? 'done' : '') + (s.key === b.stop_key ? ' mine' : '')}><i aria-hidden>{done && <Check size={12} strokeWidth={4}/>}</i><span><b>{s.key === 'school' ? t('School') : s.name}</b>{s.key === b.stop_key && <em>{t('Your stop')}</em>}</span><time className="num">{s.arrived_at ? clock(s.arrived_at) : s.passed ? t('not recorded') : live && s.eta ? t('about {time}', { time: clock(s.eta) }) : s.planned_at ? clock(s.planned_at) : plan ? planned(plan) : ''}<span className="sr">{done ? t('completed') : t('upcoming')}</span></time></li> })}</ol>
+        <p className="soft small"><MapPin size={15} aria-hidden/> {t('A stop counts as reached when the bus is within {n} m of it.', { n: b.radius })}</p></section></div></>
+}
+const time = (b: BusView, k: 'pickup' | 'drop') => { const v = b.stops.find(s => s.key === b.stop_key)?.[k]; return v ? planned(v) : null }
+
+function Timeline({ b, stage, mine, now }: { b: BusView; stage: Stage; mine: TripStop | null; now: number }) {
+  const trip = b.trip || (stage === 'completed' ? b.last : null), own = trip?.stops.find(s => s.key === mine?.key), at = ORDER.indexOf(stage)
+  const steps: [Stage, string, string | null | undefined][] = [['scheduled', t('Scheduled'), !trip && b.next ? b.next.at : null], ['started', t('Trip started'), trip?.started_at], ['on_route', t('On route'), null], ...(b.stop_key ? [['approaching', t('Approaching your stop'), null], ['reached', b.direction === 'evening' ? t('Reached the drop-off stop') : t('Reached the pickup stop'), own?.arrived_at]] as [Stage, string, string | null][] : []), ['completed', t('Journey completed'), stage === 'completed' ? trip?.ended_at : null]]
+  // a finished trip that never recorded this stop does not get a tick there
+  const done = (k: Stage) => k === 'reached' || k === 'approaching' ? !!own?.arrived_at || (stage !== 'completed' && ORDER.indexOf(k) < at) : ORDER.indexOf(k) < at || (k === 'completed' && stage === k)
+  return <ol className="timeline" aria-label={t('Trip status')}>{steps.map(([k, label, when0]) => { const d = done(k), here = k === stage && stage !== 'completed'; return <li key={k} className={here ? 'here' : d ? 'done' : ''} aria-current={here ? 'step' : undefined}><i aria-hidden>{d && !here && <Check size={13} strokeWidth={4}/>}</i><span>{label}</span><time className="num">{when0 ? (k === 'scheduled' ? when(when0, now) : clock(when0)) : ''}</time></li> })}</ol>
+}
+const Crew = ({ role, who }: { role: string; who: Person }) => <li className="line-row"><span className="notice-mark" aria-hidden><UserRound size={20}/></span><span><small>{role}</small><b>{who ? who.name : t('Not assigned')}</b>{who && !who.phone && <small>{t('The school has not shared a number.')}</small>}</span>{who?.phone && <a className="btn call" href={'tel:' + who.phone.replace(/[^\d+]/g, '')} aria-label={t('Call {name}', { name: who.name })}><Phone size={18} aria-hidden/>{t('Call')}</a>}</li>
