@@ -447,12 +447,12 @@ async function studentPerformance(ctx: DataContext, input: Input) {
 }
 
 // ---------- Finance ----------
-type FeeStructure = { id: string; academic_year: string; standard_name: string; fee_name: string; amount: number; due_date: string | null };
+type FeeStructure = { id: string; academic_year: string; standard_name: string; fee_name: string; amount: number; due_date: string | null; student_person_id: string | null };
 type Payment = { fee_structure_id: string | null; student_person_id: string; academic_year: string; paid_amount: number; payment_method: string; paid_on: string; receipt_number: string };
 
 async function feeLedger(ctx: DataContext, input: Input) {
   return cached(ctx, `ledger|${optStr(input, "academic_year")}`, async () => {
-    const structures = await rows<FeeStructure>(ctx, "school_fee_structures", "id,academic_year,standard_name,fee_name,amount,due_date", "Fee structures (Finance)", (q) => q.eq("is_active", true));
+    const structures = await rows<FeeStructure>(ctx, "school_fee_structures", "id,academic_year,standard_name,fee_name,amount,due_date,student_person_id", "Fee structures (Finance)", (q) => q.eq("is_active", true));
     const years = [...new Set(structures.map((x) => x.academic_year))].sort();
     const year = optStr(input, "academic_year") || years.at(-1) || "";
     const yearStructures = structures.filter((x) => x.academic_year === year);
@@ -462,7 +462,7 @@ async function feeLedger(ctx: DataContext, input: Input) {
     const discountBy = groupBy(discounts, (d) => d.student_person_id);
     const paidBy = groupBy(payments, (p) => p.student_person_id);
     const ledger = students.map((st) => {
-      const applicable = yearStructures.filter((f) => f.standard_name === "All Standards" || sameStandard(f.standard_name, st.standard));
+      const applicable = yearStructures.filter((f) => f.student_person_id ? f.student_person_id === st.id : f.standard_name === "All Standards" || sameStandard(f.standard_name, st.standard));
       const expected = sum(applicable, (f) => Number(f.amount));
       const paid = sum(paidBy.get(st.id) || [], (p) => Number(p.paid_amount));
       const discount = sum((discountBy.get(st.id) || []).filter((d) => applicable.some((f) => f.id === d.fee_structure_id)), (d) => Number(d.discount_amount));
@@ -482,7 +482,7 @@ async function feeSummary(ctx: ToolContext, input: Input) {
   const byMonth = [...groupBy(l.payments, (p) => p.paid_on.slice(0, 7)).entries()].sort().map(([m, list]) => ({ month: m, collected: money(sum(list, (p) => Number(p.paid_amount))), receipts: list.length }));
   return {
     academic_year: l.academic_year, other_years: l.available_years.filter((y) => y !== l.academic_year),
-    definition: "Expected = sum of active fee structures for each student's standard. Collected = recorded payments for the year. Pending = expected − approved discounts − paid per student (never below zero).",
+    definition: "Expected = sum of active fee structures for each student's standard, plus charges made to that student alone such as hostel fees. Collected = recorded payments for the year. Pending = expected − approved discounts − paid per student (never below zero).",
     totals: { students: l.students.length, expected: money(expected), discounts: money(sum(l.students, (x) => x.discount)), collected: money(collected), pending: money(pending), collection_rate_percent: pct(collected, expected), receipts: l.payments.length },
     by_standard: [...groupBy(l.students, (x) => x.standard || "(no standard)").entries()].sort((a, b) => standardOrder(a[0]) - standardOrder(b[0])).map(([k, list]) => ({
       standard: k, students: list.length, expected: money(sum(list, (x) => x.expected)), paid: money(sum(list, (x) => x.paid)), pending: money(sum(list, (x) => x.pending)), collection_rate_percent: pct(sum(list, (x) => x.paid), sum(list, (x) => x.expected)),
@@ -490,7 +490,7 @@ async function feeSummary(ctx: ToolContext, input: Input) {
     by_month: byMonth,
     this_month_vs_last: { this_month: byMonth.find((x) => x.month === monthKey) || { month: monthKey, collected: 0, receipts: 0 }, last_month: byMonth.find((x) => x.month === prevMonth) || { month: prevMonth, collected: 0, receipts: 0 } },
     by_method: Object.fromEntries([...groupBy(l.payments, (p) => p.payment_method || "unspecified").entries()].map(([k, v]) => [k, money(sum(v, (p) => Number(p.paid_amount)))])),
-    fee_heads: l.structures.map((f) => ({ standard: f.standard_name, fee: f.fee_name, amount: Number(f.amount), due_date: f.due_date })),
+    fee_heads: l.structures.filter((f) => !f.student_person_id).map((f) => ({ standard: f.standard_name, fee: f.fee_name, amount: Number(f.amount), due_date: f.due_date })),
   };
 }
 

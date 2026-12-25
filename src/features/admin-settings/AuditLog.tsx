@@ -6,7 +6,7 @@ import { tableDoc } from '../documents'
 import type { PushNotice } from './AdminSettings'
 
 type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Promise<Tenant | null>; pushNotice: PushNotice }
-const MODULES = ['School Profile', 'Common Setup', 'Users & Passwords', 'Data & Storage', 'Plan & Subscription', 'School Design', 'Settings']
+const MODULES = ['School Profile', 'Common Setup', 'Users & Passwords', 'Data & Storage', 'Plan & Subscription', 'School Design', 'Hostel', 'Settings']
 const PAGE = 100, LIMIT = 5000
 
 const ACTION_LABEL: Record<string, string> = {
@@ -26,6 +26,7 @@ const ACTION_LABEL: Record<string, string> = {
   'registration_request.submitted': 'Registration number change request submitted', 'registration_request.withdrawn': 'Registration number request withdrawn',
   'registration_request.under_review': 'Registration number request under review', 'registration_request.approved': 'Registration number change approved',
   'registration_request.rejected': 'Registration number change rejected', 'school_design.modified': 'School Design settings modified',
+  'hostel.settings_changed': 'Hostel settings changed', 'hostel.building_created': 'Hostel building added', 'hostel.building_changed': 'Hostel building changed', 'hostel.building_deleted': 'Hostel building deleted', 'hostel.room_created': 'Hostel rooms added', 'hostel.room_changed': 'Hostel room changed', 'hostel.room_deleted': 'Hostel room deleted', 'hostel.allocated': 'Hostel bed allocated', 'hostel.transferred': 'Hostel bed transfer', 'hostel.vacated': 'Student left the hostel', 'hostel.attendance_saved': 'Hostel attendance saved', 'hostel.visitor_registered': 'Hostel visitor registered', 'hostel.visitor_approved': 'Hostel visitor approved', 'hostel.visitor_rejected': 'Hostel visitor refused', 'hostel.visitor_entry': 'Hostel visitor entered', 'hostel.visitor_exit': 'Hostel visitor left', 'hostel.leave_requested': 'Hostel leave requested', 'hostel.leave_reviewed': 'Hostel leave reviewed', 'hostel.leave_approved': 'Hostel leave approved', 'hostel.leave_rejected': 'Hostel leave rejected', 'hostel.leave_cancelled': 'Hostel leave cancelled', 'hostel.leave_departed': 'Student went out on leave', 'hostel.leave_returned': 'Student came back from leave', 'hostel.staff_changed': 'Hostel staff changed', 'hostel.fee_plan_saved': 'Hostel fee saved', 'hostel.fees_raised': 'Hostel fee charged', 'hostel.charge_added': 'Hostel charge added', 'hostel.charge_cancelled': 'Hostel charge cancelled', 'hostel.concession_given': 'Hostel concession given', 'hostel.concession_ended': 'Hostel concession ended',
   'data.backup_exported': 'Data backup downloaded', 'audit_log.exported': 'Audit log exported',
 }
 export const actionLabel = (action: string) => ACTION_LABEL[action] || action.replace(/[._]/g, ' ')

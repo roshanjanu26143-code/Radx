@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { FileSpreadsheet, FileText, FileType2, ListFilter, LoaderCircle, Printer, RotateCcw, X } from 'lucide-react'
+import { FileSpreadsheet, FileText, FileType2, ListFilter, LoaderCircle, Printer, RotateCcw, Sheet, X } from 'lucide-react'
 import { deliver, type Format, type SchoolDoc } from '../documents'
 import './common.css'
 
@@ -19,7 +19,7 @@ export type PanelDocument = {
   formats?: Format[]; scopes?: ('filtered' | 'all')[]
 }
 const FORMATS: { id: Format; label: string; icon: typeof Printer }[] = [
-  { id: 'print', label: 'Print', icon: Printer }, { id: 'pdf', label: 'PDF', icon: FileText }, { id: 'xlsx', label: 'Excel', icon: FileSpreadsheet }, { id: 'docx', label: 'Word', icon: FileType2 },
+  { id: 'print', label: 'Print', icon: Printer }, { id: 'pdf', label: 'PDF', icon: FileText }, { id: 'xlsx', label: 'Excel', icon: FileSpreadsheet }, { id: 'docx', label: 'Word', icon: FileType2 }, { id: 'csv', label: 'CSV', icon: Sheet },
 ]
 export const isActive = (f: FilterField) => !f.required && f.type !== undefined && f.type !== 'select' ? !!f.value : !f.required && !!f.options?.length && f.value !== optionValue(f.options[0])
 const optionValue = (o: string | { value: string }) => typeof o === 'string' ? o : o.value
@@ -74,7 +74,7 @@ export default function FilterPanel({ schoolId, fields = [], documents = [], onE
         {documents.length > 1 && <label><span>Document</span><select value={doc.id} onChange={e => { setDocId(e.target.value); setError('') }}>{documents.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}</select></label>}
         {documents.length === 1 && fields.length > 0 && <b className="fp-doc">{doc.label}</b>}
         {scopes.length > 1 && fields.length > 0 && <div className="fp-scope" role="radiogroup" aria-label="What to include">{(['filtered', 'all'] as const).map(s => <label key={s} className={currentScope === s ? 'is-on' : ''}><input type="radio" name="fp-scope" checked={currentScope === s} onChange={() => setScope(s)}/>{s === 'filtered' ? 'As filtered' : 'Everything'}</label>)}</div>}
-        <div className="fp-formats">{FORMATS.filter(f => !doc.formats || doc.formats.includes(f.id)).map(f => <button key={f.id} type="button" disabled={!!busy} onClick={() => void run(f.id)}>{busy === f.id ? <LoaderCircle size={17} className="fp-spin"/> : <f.icon size={17}/>}<span>{f.label}</span></button>)}</div>
+        <div className="fp-formats">{FORMATS.filter(f => doc.formats ? doc.formats.includes(f.id) : f.id !== 'csv').map(f => <button key={f.id} type="button" disabled={!!busy} onClick={() => void run(f.id)}>{busy === f.id ? <LoaderCircle size={17} className="fp-spin"/> : <f.icon size={17}/>}<span>{f.label}</span></button>)}</div>
         {error && <p className="fp-error" role="alert">{error}</p>}
       </div>}
     </div>, document.body)}

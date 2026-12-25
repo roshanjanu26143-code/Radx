@@ -10,7 +10,7 @@ import {
 type PersonRow = { record_type: string; details: Record<string, unknown> | null }
 type AttendanceSession = { id: string; attendance_date: string }
 type AttendanceMark = { session_id: string; attendance_status: string }
-type FeeStructure = { standard_name: string; amount: number | string; is_active: boolean; academic_year: string }
+type FeeStructure = { student_person_id: string | null; standard_name: string; amount: number | string; is_active: boolean; academic_year: string }
 type Payment = { paid_amount: number | string; paid_on: string; academic_year: string }
 type BusRow = { status: string }
 type ExamRow = { id: string; exam_date: string; is_published: boolean }
@@ -77,7 +77,7 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
       read<PersonRow>((from, to) => supabase.from('school_people').select('record_type,details').eq('school_id', schoolId).order('id').range(from, to)),
       supabase.from('school_attendance_sessions').select('id,attendance_date').eq('school_id', schoolId).eq('attendance_date', day),
       supabase.from('school_teacher_attendance').select('id').eq('school_id', schoolId).eq('attendance_date', day),
-      supabase.from('school_fee_structures').select('id,standard_name,amount,is_active,academic_year').eq('school_id', schoolId).eq('academic_year', academicYear),
+      supabase.from('school_fee_structures').select('id,student_person_id,standard_name,amount,is_active,academic_year').eq('school_id', schoolId).eq('academic_year', academicYear),
       read<Payment>((from, to) => supabase.from('school_fee_payments').select('paid_amount,paid_on,academic_year').eq('school_id', schoolId).eq('academic_year', academicYear).order('id').range(from, to)),
       supabase.from('school_transport_buses').select('status').eq('school_id', schoolId),
       supabase.from('school_transport_routes').select('id').eq('school_id', schoolId).eq('is_active', true),
@@ -133,6 +133,7 @@ export default function OverviewDashboard({ schoolId, schoolName, academicYear, 
   const collected = payments.reduce((sum, row) => sum + Number(row.paid_amount || 0), 0)
   const activeStructures = feeStructures.filter(row => row.is_active)
   const expected = activeStructures.reduce((sum, fee) => {
+    if (fee.student_person_id) return sum + Number(fee.amount || 0)
     const enrolled = people.filter(person => {
       if (person.record_type !== 'Student') return false
       const details = person.details || {}

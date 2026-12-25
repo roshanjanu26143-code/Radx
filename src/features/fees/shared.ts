@@ -4,7 +4,7 @@ import { readDetails, type Person } from '../peoples/types'
 
 export const ALL = 'All Standards'
 export const METHODS = ['Cash', 'UPI', 'Bank Transfer', 'Card', 'Cheque']
-export type Structure = { id: string; academic_year: string; standard_name: string; fee_name: string; amount: number; due_date: string | null; is_active: boolean; notes: string | null }
+export type Structure = { id: string; academic_year: string; standard_name: string; fee_name: string; amount: number; due_date: string | null; is_active: boolean; notes: string | null; /** set for a charge of one student, such as a hostel fee */ student_person_id: string | null }
 export type Payment = { id: string; fee_structure_id: string; student_person_id: string; academic_year: string; receipt_number: string; paid_amount: number; payment_method: string; transaction_reference: string | null; paid_on: string; notes: string | null; receipt_id: string | null }
 export type Line = { fee_structure_id: string; fee_name: string; fee_amount: number; due_before: number; discount: number; payable: number; paid: number; balance: number }
 export type Receipt = {
@@ -26,7 +26,7 @@ export const admissionNo = (s: Person) => s.details.admission_number || s.id
 export async function loadFees(schoolId: string): Promise<FeeData> {
   const all = <T,>(table: string, columns: string, order: string) => pageAll<T>((a, b) => supabase.from(table).select(columns).eq('school_id', schoolId).order(order, { ascending: false }).order('id').range(a, b))
   const [structures, payments, receipts, discounts, people] = await Promise.all([
-    all<Structure>('school_fee_structures', 'id,academic_year,standard_name,fee_name,amount,due_date,is_active,notes', 'created_at'),
+    all<Structure>('school_fee_structures', 'id,academic_year,standard_name,fee_name,amount,due_date,is_active,notes,student_person_id', 'created_at'),
     all<Payment>('school_fee_payments', 'id,fee_structure_id,student_person_id,academic_year,receipt_number,paid_amount,payment_method,transaction_reference,paid_on,notes,receipt_id', 'paid_on'),
     all<Receipt>('school_fee_receipts', 'id,receipt_number,academic_year,student_person_id,fee_total,discount_total,paid_total,balance_after,payment_method,transaction_reference,paid_on,notes,cashier_name,created_at,snapshot', 'created_at'),
     all<Discount>('school_fee_discounts', 'id,receipt_id,fee_structure_id,student_person_id,original_amount,discount_amount,reason,recommended_by_name,status,approved_at,revoked_at,revoke_reason', 'approved_at'),
@@ -38,15 +38,20 @@ export async function loadFees(schoolId: string): Promise<FeeData> {
   return { structures: num(structures, 'amount'), payments: num(payments, 'paid_amount'), receipts: num(receipts, 'fee_total', 'discount_total', 'paid_total', 'balance_after'), discounts: num(discounts, 'original_amount', 'discount_amount'), staff: list.staff, students: list.students.map(s => ({ id: s.id, name: s.name, type: 'Student', details: readDetails(s.details) })) }
 }
 
+let nextStudent: string | null = null
+/** The student chosen on another page (pending fees, hostel fees). The collection page opens with this student once. */
+export const startCollecting = (studentId: string) => { nextStudent = studentId }
+export const takeCollecting = () => { const s = nextStudent; nextStudent = null; return s }
+
 export type Due = { fee: Structure; student: Person; paid: number; discount: number; due: number }
 /** Every active fee of every student with what was paid and waived. The same rule is applied by the server when money is collected. */
 export function duesOf(d: Pick<FeeData, 'structures' | 'payments' | 'discounts' | 'students'>): Due[] {
   const paid = new Map<string, number>(), waived = new Map<string, number>(), add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) || 0) + cents(v))
   for (const p of d.payments) add(paid, p.fee_structure_id + '|' + p.student_person_id, p.paid_amount)
   for (const x of d.discounts) if (x.status === 'approved') add(waived, x.fee_structure_id + '|' + x.student_person_id, x.discount_amount)
-  const byStandard = new Map<string, Person[]>()
+  const byStandard = new Map<string, Person[]>(), byId = new Map(d.students.map(s => [s.id, s]))
   for (const s of d.students) byStandard.set(standardOf(s), [...(byStandard.get(standardOf(s)) || []), s])
-  return d.structures.filter(f => f.is_active).flatMap(fee => (fee.standard_name === ALL ? d.students : byStandard.get(fee.standard_name) || []).map(student => {
+  return d.structures.filter(f => f.is_active).flatMap(fee => (fee.student_person_id ? [byId.get(fee.student_person_id)].filter(s => !!s) : fee.standard_name === ALL ? d.students : byStandard.get(fee.standard_name) || []).map(student => {
     const k = fee.id + '|' + student.id, p = paid.get(k) || 0, w = waived.get(k) || 0
     return { fee, student, paid: p / 100, discount: w / 100, due: Math.max(0, cents(fee.amount) - p - w) / 100 }
   }))

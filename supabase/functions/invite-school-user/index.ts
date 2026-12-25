@@ -17,7 +17,9 @@ const allowedPages = new Set([
   "Exam Schedules", "Marks Entry", "Student Results", "Performance", "Attendance Reports",
   "Live tracking", "Routes", "Students", "Buses", "Teachers", "Staff", "Driver & Cleaner",
   "Parent Book", "Announcements", "Finance", "Fees", "Fees Structure", "Pending Fees",
+  "Standards", "Exam Schedule", "Student Performance", "Bus Students", "Bus Devices", "Parent Access",
   "OpenCV", "GPS - Bus", "WhatsApp", "SMS",
+  "Hostel Overview", "Hostel Buildings", "Rooms & Beds", "Hostel Allocation", "Hostel Attendance", "Hostel Visitors", "Food & Mess", "Hostel Complaints", "Hostel Fees", "Hostel Leave", "Hostel Staff", "Hostel Reports", "Hostel Settings",
 ]);
 
 Deno.serve(async (req: Request) => {
@@ -44,7 +46,7 @@ Deno.serve(async (req: Request) => {
   const role = typeof body?.role === "string" ? body.role : "";
   const pages = Array.isArray(body?.allowed_pages) ? body.allowed_pages : [];
   if (!schoolId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !allowedRoles.has(role)) return json({ error: "Enter a valid email and supported school role." }, 400);
-  if (pages.length > 40 || pages.some((page: unknown) => typeof page !== "string" || !allowedPages.has(page))) return json({ error: "One or more selected pages are not permitted." }, 400);
+  if (pages.length > 100 || pages.some((page: unknown) => typeof page !== "string" || !allowedPages.has(page))) return json({ error: "One or more selected pages are not permitted." }, 400);
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: school, error: schoolError } = await admin.from("school_tenants")
