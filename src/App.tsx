@@ -19,7 +19,6 @@ import { CONNECTOR_FEATURE, featureForPage, isLocked, useEntitlements } from './
 import PlanChooser from './features/subscription/PlanChooser'
 import DepthHero from './features/depth3d/DepthHero'
 import AppShell, { type NavGroup, type NavPerson } from './features/navigation/AppShell'
-import { startCollecting } from './features/fees/shared'
 import { directoryPage } from './features/navigation/WorkspaceSearch'
 import { pageLabel } from './features/navigation/labels'
 import { SETTINGS_SECTIONS } from './features/admin-settings/sections'
@@ -49,6 +48,7 @@ const AiSettings = lazy(() => import('./features/ai-assistant/AiSettings'))
 const ConnectorsHub = lazy(() => import('./features/connectors/ConnectorsHub'))
 const PeopleDirectory = lazy(() => import('./features/peoples/PeopleDirectory'))
 const ParentBook = lazy(() => import('./features/peoples/ParentBook'))
+const ParentAccess = lazy(() => import('./features/peoples/ParentAccess'))
 const RadxSupport = lazy(() => import('./features/support/RadxSupport'))
 const AiLauncher = lazy(() => import('./features/ai-assistant/AiLauncher'))
 const AdminSettings = lazy(() => import('./features/admin-settings/AdminSettings'))
@@ -61,9 +61,9 @@ const schoolNavigation: NavGroup[] = [
  {label:'Overview',icon:LayoutDashboard,children:['Dashboard']},
  {label:'Admission',icon:GraduationCap,children:['Create Student','Create Teacher','Create Staff','Create Driver & Cleaner','Documentation']},
  {label:'Academic',icon:BookOpen,children:['Standards','Subjects','Teacher Allotment','Timetable','Attendance','Attendance Reports','Exam Schedule','Seat Allotment','Marks Entry','Student Performance','Announcements']},
- {label:'Transport',icon:Bus,children:['Routes','Buses','Students','Live tracking','Bus Devices','Parent Access']},
- {label:'Hostel',icon:BedDouble,children:['Hostel Overview','Hostel Buildings','Rooms & Beds','Hostel Allocation','Hostel Attendance','Hostel Visitors','Food & Mess','Hostel Complaints','Hostel Fees','Hostel Leave','Hostel Staff','Hostel Reports','Hostel Settings']},
- {label:'Peoples',icon:Users,children:['Students','Teachers','Staff','Driver & Cleaner','Parent Book']},
+ {label:'Transport',icon:Bus,children:['Routes','Buses','Students','Live tracking','Bus Devices']},
+ {label:'Hostel',icon:BedDouble,children:['Hostel Students','Hostel Visitors']},
+ {label:'Peoples',icon:Users,children:['Students','Teachers','Staff','Driver & Cleaner','Parent Book','Parent Access']},
  {label:'Finance',icon:Wallet,children:['Finance','Fees','Pending Fees','Fees Structure']},
  {label:'Campus Safety',icon:ShieldCheck,children:SAFETY_PAGES},
  {label:'School Plan',icon:Armchair,children:['School Design','3D Exam Seating']},
@@ -72,6 +72,7 @@ const schoolNavigation: NavGroup[] = [
 ]
 /** Pages that moved. Saved links, bookmarks and links inside the app keep working. */
 const MOVED_PAGES:Record<string,[string,string,string?]> = {
+ 'Transport/Parent Access':['Peoples','Parent Access'],
  'Peoples/Teacher Allotment':['Academic','Teacher Allotment'],'Peoples/Announcements':['Academic','Announcements'],'Peoples/Attendance':['Academic','Attendance'],
  'Connectors/WhatsApp':['Settings','Connectors','whatsapp'],'Connectors/SMS':['Settings','Connectors','sms'],'Connectors/OpenCV':['Settings','Connectors','camera'],'Connectors/GPS - Bus':['Settings','Connectors','gps'],
  'AI/AI Assistant':['Overview','Dashboard'],'Settings/AI Assistant Settings':['Settings','Connectors','ai'],'Settings/School Profile':['Settings','School Information'],'Settings/Common Setup':['Settings','School Information'],
@@ -378,12 +379,13 @@ const notify=(message:string)=>showToast(message,/could not|failed|error|invalid
   if(activeParent==='Admission'&&activeChild==='Documentation')return <AdmissionDocuments schoolId={schoolId} notify={notify}/>
   if(activeParent==='Admission')return <ModulePlaceholder title={activeChild} subtitle="School admission and people registration." icon={<Users/>} details={['Select a creation tab to register a person']}/>
   if(activeParent==='Finance')return <Fees key={activeChild} schoolId={schoolId} academicYear={academicYear} page={activeChild} canRevoke={userRole==='Admin'} notify={notify} openCollect={visibleNavigation.some(g=>g.label==='Finance'&&g.children.includes('Fees'))?()=>navigateTo('Finance','Fees'):undefined}/>
-  if(activeParent==='Academic'&&activeChild==='Announcements')return <Announcements schoolId={schoolId} academicYear={academicYear} standards={standards} notify={notify}/>
+  if(activeParent==='Academic'&&activeChild==='Announcements')return <Announcements schoolId={schoolId} academicYear={academicYear} standards={standards} records={peopleRecords} notify={notify}/>
   if(activeParent==='Peoples'&&activeChild==='Parent Book')return <ParentBook schoolId={schoolId} academicYear={academicYear} records={peopleRecords} notify={notify} onOpenStudent={userRole==='Admin'||allowedPages.includes('Students')?id=>{navigateTo('Peoples','Students');setOpenPersonId(id)}:undefined} onChanged={(ids,changes)=>setPeopleRecords(items=>items.map(item=>ids.includes(item.id)?{...item,details:{...item.details,...changes}}:item))}/>
+  if(activeParent==='Peoples'&&activeChild==='Parent Access')return <ParentAccess schoolId={schoolId} academicYear={academicYear} notify={notify}/>
   if(activeParent==='Peoples'){const kind=activeChild as 'Students'|'Teachers'|'Staff'|'Driver & Cleaner';return <PeopleDirectory key={kind} schoolId={schoolId} academicYear={academicYear} kind={kind} openId={openPersonId} onOpen={setOpenPersonId} notify={notify} canEditPhoto={userRole==='Admin'||allowedPages.includes(kind)}
    onPhoto={(id,path)=>setPeopleRecords(items=>items.map(item=>item.id===id?{...item,photo:path}:item))} records={peopleRecords.filter(record=>record.type===({Students:'Student',Teachers:'Teacher',Staff:'Staff'} as Record<string,string>)[kind]||(kind==='Driver & Cleaner'&&record.type===kind))}/>}
   if(activeParent==='Transport')return <Transport key={activeChild} schoolId={schoolId} academicYear={academicYear} records={peopleRecords} page={activeChild} notify={notify} openSetup={userRole==='Admin'?()=>navigateTo('Settings','Connectors','gps'):undefined}/>;
-  if(activeParent==='Hostel')return <Hostel schoolId={schoolId} academicYear={academicYear} page={activeChild} notify={notify} pages={visibleNavigation.find(g=>g.label==='Hostel')?.children||[]} onPage={page=>navigateTo('Hostel',page)} openCollect={visibleNavigation.some(g=>g.label==='Finance'&&g.children.includes('Fees'))?id=>{startCollecting(id);navigateTo('Finance','Fees')}:undefined}/>;
+  if(activeParent==='Hostel')return <Hostel key={activeChild} schoolId={schoolId} academicYear={academicYear} page={activeChild} notify={notify}/>;
   if(activeParent==='Campus Safety')return <CampusSafety schoolId={schoolId} schoolName={schoolName} academicYear={academicYear} page={activeChild} isAdmin={userRole==='Admin'} planName={entitlements?.plan_name||'current'} onPage={page=>navigateTo('Campus Safety',page)} onDesign={()=>navigateTo('School Plan','School Design')} onPlans={openPlans} onSupport={()=>navigateTo('RADX Support','RADX Support')}/>
   if(activeParent==='RADX Support')return <RadxSupport schoolId={schoolId} isAdmin={userRole==='Admin'} notify={notify} pages={visibleNavigation.flatMap(group=>group.children.map(child=>group.label+'/'+child))}/>
   if(activeParent==='Settings')return <AdminSettings schoolId={schoolId} schoolName={schoolName} section={activeChild} userRole={userRole} notify={notify} onNavigate={section=>navigateTo('Settings',section)}

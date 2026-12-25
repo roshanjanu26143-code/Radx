@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local end-to-end stack for the hostel module: real Postgres + PostgREST. Nothing here touches the live project.
+# Local end-to-end stack for the hostel pages: real Postgres + PostgREST. Nothing here touches the live project.
 # Needs PGHOST/PGUSER/PGPASSWORD of a local Postgres and TOOLS, a folder with deno and postgrest.   TOOLS=/opt/t e2e/up.sh   stays in the foreground
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../../.." && pwd)"; T="${TOOLS:?}"; W="${WORK:-/tmp/hostel-e2e}"

@@ -39,7 +39,7 @@ export type SchoolDoc = {
 export type SchoolIdentity = {
   schoolId: string; name: string; address: string; contact: string; logo: string | null; logoRatio: number
 }
-export type Format = 'print' | 'pdf' | 'xlsx' | 'docx' | 'csv'
+export type Format = 'print' | 'pdf' | 'xlsx' | 'docx'
 
 export const cellText = (v: Cell) => v === null || v === undefined ? '' : String(v)
 /** Wide tables and bench maps read better in landscape. */

@@ -5,9 +5,9 @@ Two apps on the existing address, fed by the existing buses, routes, drivers and
 | Address | Who | Sign-in |
 |---|---|---|
 | `/bus-device` | the Android phone that stays in a bus | once, with an activation QR from Transport, Bus devices |
-| `/parent-transport` | parents of bus students | school QR, mobile number from admission, one-time code, then a password |
+| `/parent/` | parents, see [parent-portal.md](parent-portal.md); `/parent-transport` leads there | school QR, mobile number from admission, one access code per phone |
 
-The portal has two new pages under Transport: **Bus devices** and **Parent access**. They are separate pages in role permissions and belong to the plan feature `transport.live_tracking`.
+**Bus devices** is its own page in role permissions and belongs to the plan feature `transport.live_tracking`. Parents are managed under Peoples, **Parent portal**.
 
 ## Setting up a school
 
@@ -15,7 +15,7 @@ The portal has two new pages under Transport: **Bus devices** and **Parent acces
 2. Transport, Bus devices, Tracking rules: place the school.
 3. Transport, Buses: set the bus to active, with driver and, if there is one, the painted bus number.
 4. Bus devices, View: plan the trips, then show the activation QR and scan it with the phone of the bus.
-5. Parent access: choose parents, make codes, print the slips.
+5. Peoples, Parent portal: choose parents, make codes, print the slips.
 
 ## How it works
 
@@ -29,7 +29,7 @@ The portal has two new pages under Transport: **Bus devices** and **Parent acces
 ## Security
 
 - Phones and parents have no database login. They hold a random 256-bit token; only its SHA-256 hash is stored. The `transport_api_*` functions can be called only with the service role, which only `transport-api` has.
-- Parent codes and passwords are stored with bcrypt. Codes work once, for 14 days. Five wrong tries lock the number for 15 minutes; addresses and numbers are also limited per hour.
+- Access codes and PINs of parents are stored with bcrypt; how they work is in [parent-portal.md](parent-portal.md).
 - A number alone never gives access. A wrong number and a wrong code get the same answer.
 - A parent sees only children whose admission record has their number, and only the bus of those children, and its position only during a trip.
 - The new tables have row level security and no rights for `anon` or `authenticated`. The portal uses `transport_*` functions that check the page, the school and the plan.

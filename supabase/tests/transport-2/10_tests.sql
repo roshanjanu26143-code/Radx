@@ -74,29 +74,26 @@ select tt.no('a second device needs Replace', format('select public.transport_cr
 
 -- ---------- parents ----------
 select public.transport_parents_overview(:'s1')->>'qr_token' as qr \gset
-select tt.no('no code for a number without a bus student', format('select public.transport_create_parent_codes(%L, array[%L])', :'s1', '+919999999999'), 'belongs to no student');
+select tt.no('no code for a number that belongs to no student', format('select public.transport_create_parent_codes(%L, array[%L])', :'s1', '+919999999999'), 'belongs to no student');
 select public.transport_create_parent_codes(:'s1', array['+919876500001'])->0->>'code' as pc \gset
 select public.transport_create_parent_codes(:'s1', array['+919876500003'])->0->>'code' as pc3 \gset
 set role service_role; select tt.me('') \g /dev/null
 select tt.ok('the school QR names the school', public.transport_api_school(:'qr')->>'id' = :'s1');
 select tt.no('an unknown school QR is refused', $$select public.transport_api_school('zzz')$$, 'not valid');
-select tt.ok('the number alone is not enough', not (public.transport_api_parent_code(:'s1','9876500001','')->>'ok')::boolean);
-select tt.ok('a wrong number and a wrong code get the same answer', public.transport_api_parent_code(:'s1','9876500001','AAAA-AAAA') = public.transport_api_parent_code(:'s1','9111111111','AAAA-AAAA'));
-select tt.ok('the code of another parent does not work', not (public.transport_api_parent_code(:'s1','9876500001',:'pc3')->>'ok')::boolean);
-select tt.ok('the code works at its own school only', not (public.transport_api_parent_code(:'s2','9876500001',:'pc')->>'ok')::boolean);
-select tt.ok('the right code is accepted, in any writing', (public.transport_api_parent_code(:'s1','+91 98765 00001',lower(replace(:'pc','-',' ')))->>'ok')::boolean);
-select tt.ok('a short password is refused', public.transport_api_parent_code(:'s1','9876500001',:'pc','short','x','')->>'error' like 'Choose a password%');
-select tt.ok('activation signs the parent in', (public.transport_api_parent_code(:'s1','9876500001',:'pc','longpassword',tt.sha('p1'),'ua')->>'ok')::boolean);
-select tt.ok('the code is used up', not (public.transport_api_parent_code(:'s1','9876500001',:'pc','otherpassword',tt.sha('px'),'ua')->>'ok')::boolean);
+select tt.ok('the number alone is not enough', not (public.transport_api_parent_activate(:'s1','9876500001','')->>'ok')::boolean);
+select tt.ok('a wrong number and a wrong code get the same answer', public.transport_api_parent_activate(:'s1','9876500001','AAAA-AAAA') = public.transport_api_parent_activate(:'s1','9111111111','AAAA-AAAA'));
+select tt.ok('the code of another parent does not work', not (public.transport_api_parent_activate(:'s1','9876500001',:'pc3')->>'ok')::boolean);
+select tt.ok('the code works at its own school only', not (public.transport_api_parent_activate(:'s2','9876500001',:'pc')->>'ok')::boolean);
+select tt.ok('the right code is accepted, in any writing', (public.transport_api_parent_activate(:'s1','+91 98765 00001',lower(replace(:'pc','-',' ')))->>'ok')::boolean);
+select tt.ok('activation signs the phone in', (public.transport_api_parent_activate(:'s1','9876500001',:'pc',tt.sha('p1'),'ua')->>'ok')::boolean);
+select tt.ok('the code is used up', not (public.transport_api_parent_activate(:'s1','9876500001',:'pc',tt.sha('px'),'ua')->>'ok')::boolean);
 select tt.ok('both children are found, from father and mother numbers', (select jsonb_agg(c->>'name') from jsonb_array_elements(public.transport_api_parent_home(tt.sha('p1'))->'children') c) = '["Asha","Bala"]');
 select tt.ok('each with the right bus', (select jsonb_agg(c->'transport'->>'registration') from jsonb_array_elements(public.transport_api_parent_home(tt.sha('p1'))->'children') c) = '["TN 23 A 1","TN 23 A 2"]');
-select tt.ok('the driver number is not shared unless the school says so', public.transport_api_parent_home(tt.sha('p1'))::text not like '%9000000009%');
+select tt.ok('the driver number is shared unless the school switches it off', public.transport_api_parent_home(tt.sha('p1'))::text like '%9000000009%');
 select tt.no('another child is refused', format('select public.transport_api_parent_live(tt.sha(%L), %L)', 'p1', 'ST3'), 'not linked');
 select tt.no('its history too', format('select public.transport_api_parent_history(tt.sha(%L), %L)', 'p1', 'ST3'), 'not linked');
-select tt.ok('sign in with the password', (public.transport_api_parent_login(:'s1','9876500001','longpassword',tt.sha('p2'),'ua')->>'ok')::boolean);
-select tt.ok('five wrong passwords lock the account', (select bool_and(not (public.transport_api_parent_login(:'s1','9876500001','bad'||g,tt.sha('z'||g),'ua')->>'ok')::boolean) from generate_series(1,5) g) and public.transport_api_parent_login(:'s1','9876500001','longpassword',tt.sha('zz'),'ua')->>'status' = '429');
-select tt.ok('the lock does not sign out phones already in use', public.transport_api_parent_home(tt.sha('p1')) is not null);
-select tt.ok('activate the third parent', (public.transport_api_parent_code(:'s1','9876500003',:'pc3','longpassword',tt.sha('p3'),'ua')->>'ok')::boolean);
+select tt.ok('passwords are over', public.transport_api_parent_login(:'s1','9876500001','longpassword',tt.sha('p2'),'ua')->>'error' like '%new code%');
+select tt.ok('activate the third parent', (public.transport_api_parent_activate(:'s1','9876500003',:'pc3',tt.sha('p3'),'ua')->>'ok')::boolean);
 select tt.ok('rate limit counts', (select array_agg(public.transport_api_rate('k', 2, 3600)) from generate_series(1,3)) = array[true,true,false]);
 
 -- ---------- drives. drive(token, start, metres per step, seconds per step, steps, offset north in metres) ----------
@@ -189,11 +186,11 @@ set role authenticated; select tt.me('a1') \g /dev/null
 select public.transport_create_parent_codes(:'s1', array['+919876500001'])->0->>'code' as pc4 \gset
 select public.transport_revoke_parent(:'s1','+919876500001') \g /dev/null
 set role service_role; select tt.me('') \g /dev/null
-select tt.no('a revoked parent is signed out', $$select public.transport_api_parent_home(tt.sha('p1'))$$, 'sign in');
-select tt.ok('and an open code of theirs is void', not (public.transport_api_parent_code(:'s1','9876500001',:'pc4')->>'ok')::boolean);
+select tt.no('a revoked parent is signed out', $$select public.transport_api_parent_home(tt.sha('p1'))$$, 'not activated');
+select tt.ok('and an open code of theirs is void', not (public.transport_api_parent_activate(:'s1','9876500001',:'pc4')->>'ok')::boolean);
 reset role;
 update public.school_people set details = details||'{"father_phone":"9876511111"}' where school_id = :'s1' and person_id = 'ST3';
 select tt.ok('a number taken out of the admission record loses the child at once', jsonb_array_length(public.transport_api_parent_home(tt.sha('p3'))->'children') = 0);
 update public.school_tenants set account_status = 'suspended' where school_id = :'s1';
 select tt.no('a suspended school is closed to parents', $$select public.transport_api_parent_home(tt.sha('p3'))$$, 'paused');
-select tt.ok('the audit log has it all, without codes', (select count(distinct action) >= 7 from public.school_audit_logs where module = 'Transport') and not exists (select 1 from public.school_audit_logs where details::text like '%'||:'c3'||'%'));
+select tt.ok('the audit log has it all, without codes', (select count(distinct action) >= 7 from public.school_audit_logs where module in ('Transport','Parent Portal')) and not exists (select 1 from public.school_audit_logs where details::text like '%'||:'c3'||'%'));

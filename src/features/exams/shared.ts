@@ -22,8 +22,7 @@ export const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('
 export const weekday = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' })
 export const isoDate = (d: Date) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
 
-export const GRADES: [number, string][] = [[90, 'A1'], [80, 'A2'], [70, 'B1'], [60, 'B2'], [50, 'C1'], [40, 'C2'], [35, 'D'], [0, 'E']]
-export const gradeOf = (percent: number) => GRADES.find(([min]) => percent >= min)?.[1] || 'E'
+export { GRADES, gradeOf } from './grades'
 
 export const loadExams = (schoolId: string) => pageAll<Exam>((a, b) => supabase.from('school_exams').select('id,academic_year,exam_name,exam_type,start_date,end_date,classes,instructions,status,published_at,reopen_reason').eq('school_id', schoolId).order('start_date', { ascending: false }).order('id').range(a, b))
 export const loadPapers = async (schoolId: string, examIds?: string[]) => (await pageAll<Paper>((a, b) => {

@@ -10,16 +10,9 @@ export async function deliver(doc: SchoolDoc, format: Format, schoolId: string) 
   if (format === 'print') { await printBlob(await (await import('./pdf')).buildPdf(doc, school)); return true }
   const blob = format === 'pdf' ? await (await import('./pdf')).buildPdf(doc, school)
     : format === 'docx' ? await (await import('./word')).buildWord(doc, school)
-    : format === 'csv' ? buildCsv(doc)
     : (await import('./excel')).buildExcel(doc, school)
   save(blob, safeFileName(doc.fileName) + '.' + format)
   return true
-}
-/** The tables of a document as plain values. A cell that a spreadsheet would run as a formula is kept as text. */
-export function buildCsv(doc: SchoolDoc): Blob {
-  const cell = (v: string | number | null | undefined) => { const t = v === null || v === undefined ? '' : String(v), s = typeof v === 'string' && /^[=+\-@\t\r]/.test(t) && !/^[+-]?[\d ,.]+$/.test(t) ? "'" + t : t; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s }
-  const tables = doc.sections.flatMap(s => s.blocks.filter(b => b.kind === 'table'))
-  return new Blob(['\uFEFF' + tables.map(t => [t.head, ...t.rows].map(r => r.map(cell).join(',')).join('\r\n')).join('\r\n\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' })
 }
 export function save(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob), a = document.createElement('a')

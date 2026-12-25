@@ -1,0 +1,18 @@
+{
+ "id": "/parent/",
+ "name": "Acadamix Parent",
+ "short_name": "Parent",
+ "description": "Your child's school on your phone: announcements, school bus, attendance and results.",
+ "start_url": "/parent/",
+ "scope": "/parent/",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#17181C",
+ "theme_color": "#17181C",
+ "lang": "en",
+ "icons": [
+  { "src": "/transport/portal-192.png", "sizes": "192x192", "type": "image/png" },
+  { "src": "/transport/portal-512.png", "sizes": "512x512", "type": "image/png" },
+  { "src": "/transport/portal-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+ ]
+}

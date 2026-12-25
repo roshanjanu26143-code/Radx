@@ -20,7 +20,7 @@ export function Trend({ title, items }: { title: string; items: Point[] }) {
     {at !== null && <line x1={x(at)} x2={x(at)} y1={T} y2={H - B} className="ch-cross"/>}
     <polyline points={items.map((i, k) => x(k) + ',' + y(i.value)).join(' ')} className="ch-line"/>
     {items.map((i, k) => <circle key={k} cx={x(k)} cy={y(i.value)} r={at === k ? 6 : 4.5} className="ch-dot"/>)}
-    {items.map((i, k) => k % every === 0 && (k === 0 || items.length - 1 - k >= every * .7) || k === items.length - 1 ? <text key={k} x={x(k)} y={H - 9} textAnchor={items.length > 1 && k === 0 ? 'start' : items.length > 1 && k === items.length - 1 ? 'end' : 'middle'}>{short(i.label)}</text> : null)}
+    {items.map((i, k) => k % every === 0 || k === items.length - 1 ? <text key={k} x={x(k)} y={H - 9} textAnchor={items.length > 1 && k === 0 ? 'start' : items.length > 1 && k === items.length - 1 ? 'end' : 'middle'}>{short(i.label)}</text> : null)}
     {at === null && <text x={x(items.length - 1)} y={y(items[items.length - 1].value) - 11} textAnchor={items.length > 1 ? 'end' : 'middle'} className="ch-last">{pct(items[items.length - 1].value)}</text>}
   </svg>{tip && at !== null && <div className="ch-tip" style={{ left: Math.max(16, Math.min(84, x(at) / W * 100)) + '%', top: y(tip.value) / H * 100 + '%' }}><b>{pct(tip.value)}</b><span>{tip.label}</span>{tip.detail && <span>{tip.detail}</span>}</div>}</div> : <p className="ch-none">No results yet</p>}</figure>
 }
