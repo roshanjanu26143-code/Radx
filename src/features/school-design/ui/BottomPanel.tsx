@@ -1,12 +1,12 @@
-import {useMemo, useState} from 'react'
+import {memo, useEffect, useMemo, useState} from 'react'
 import {AlertTriangle, Building2, ChevronDown, ChevronRight, ChevronUp, DoorOpen, Info, Layers, LayoutTemplate, ListTree, OctagonAlert, Table2, Trees} from 'lucide-react'
 import {applyTemplate, templateTargets} from '../actions'
 import {assetOf} from '../assets'
-import {roomCapacity} from '../examSync'
+import {seatsInRoom} from '../derived'
 import {floorElevation, levelOf, roomCode, roomTypeLabel, ROOM_TYPES, sortedFloors} from '../geometry'
 import {useDesign} from '../store'
-import type {Selection} from '../types'
-import {validateDesign} from '../validation'
+import type {SchoolDesign, Selection} from '../types'
+import {validateDesign, type Warning} from '../validation'
 
 type Tab = 'hierarchy' | 'rooms' | 'templates' | 'warnings'
 
@@ -80,7 +80,7 @@ function RoomsTable({strengths}: {strengths: Map<string, number>}) {
   const rows = useMemo(() => design.rooms.map(r => {
     const b = design.buildings.find(x => x.id === r.buildingId)
     const floor = b?.floors.find(x => x.id === r.floorId)
-    return {r, b, floor, code: roomCode(design, r), cap: roomCapacity(design, r), students: r.standard ? strengths.get(r.standard + '|' + r.section) ?? 0 : null}
+    return {r, b, floor, code: roomCode(design, r), cap: seatsInRoom(design, r), students: r.standard ? strengths.get(r.standard + '|' + r.section) ?? 0 : null}
   }).filter(x => (!f.building || x.b?.id === f.building) && (!f.floor || String(x.floor?.level) === f.floor) && (!f.standard || x.r.standard === f.standard) && (!f.section || x.r.section === f.section) && (!f.type || x.r.type === f.type))
     .sort((a, b) => a.code.localeCompare(b.code, undefined, {numeric: true})), [design, strengths, f])
   const levels = [...new Set(design.buildings.flatMap(b => b.floors.map(x => x.level)))].sort((a, b) => a - b)
@@ -130,10 +130,8 @@ function Templates() {
   })}</div>
 }
 
-function Warnings() {
-  const design = useDesign(s => s.design)
+function Warnings({list}: {list: Warning[]}) {
   const focus = useFocusSelection()
-  const list = useMemo(() => validateDesign(design), [design])
   if (!list.length) return <p className="sd-empty">No design warnings. Room IDs are unique and every room sits inside its building.</p>
   return <ul className="sd-warnings">{list.map((w, i) => <li key={i} className={'is-' + w.level}>
     {w.level === 'error' ? <OctagonAlert size={14}/> : w.level === 'warning' ? <AlertTriangle size={14}/> : <Info size={14}/>}
@@ -141,16 +139,28 @@ function Warnings() {
   </li>)}</ul>
 }
 
-export default function BottomPanel({strengths}: {strengths: Map<string, number>}) {
+/** The design once it has been left alone for a moment. Checking all of it on every step of a move would hold up the keys. */
+function useSettledDesign(): SchoolDesign {
+  const design = useDesign(s => s.design), [settled, setSettled] = useState(design)
+  useEffect(() => {
+    if (design === settled) return
+    const t = window.setTimeout(() => setSettled(design), 250)
+    return () => window.clearTimeout(t)
+  }, [design, settled])
+  return settled
+}
+
+export default memo(function BottomPanel({strengths}: {strengths: Map<string, number>}) {
   const [tab, setTab] = useState<Tab>('rooms')
   const [open, setOpen] = useState(false)
-  const design = useDesign(s => s.design)
+  const rooms = useDesign(s => s.design.rooms.length), templates = useDesign(s => s.design.templates.length)
+  const design = useSettledDesign()
   const warnings = useMemo(() => validateDesign(design), [design])
   const errors = warnings.filter(w => w.level === 'error').length
   const tabs: {id: Tab; label: string; icon: typeof ListTree; badge?: number}[] = [
     {id: 'hierarchy', label: 'Scene hierarchy', icon: ListTree},
-    {id: 'rooms', label: 'Rooms', icon: Table2, badge: design.rooms.length},
-    {id: 'templates', label: 'Templates', icon: LayoutTemplate, badge: design.templates.length},
+    {id: 'rooms', label: 'Rooms', icon: Table2, badge: rooms},
+    {id: 'templates', label: 'Templates', icon: LayoutTemplate, badge: templates},
     {id: 'warnings', label: 'Warnings', icon: AlertTriangle, badge: warnings.length},
   ]
   return <section className={'sd-bottom' + (open ? '' : ' is-collapsed')} aria-label="Design details">
@@ -165,7 +175,7 @@ export default function BottomPanel({strengths}: {strengths: Map<string, number>
       {tab === 'hierarchy' && <Hierarchy/>}
       {tab === 'rooms' && <RoomsTable strengths={strengths}/>}
       {tab === 'templates' && <Templates/>}
-      {tab === 'warnings' && <Warnings/>}
+      {tab === 'warnings' && <Warnings list={warnings}/>}
     </div>}
   </section>
-}
+})

@@ -23,6 +23,18 @@ if (cctv) {
   d.rooms.slice(0, 2).forEach(r => { r.windowSide = 'south'; d.objects.push(...furnishClassroom(r)); makeOpeningsEditable(d, r) })
   d.objects.push(makeObject('stairs', 18.6, -3, {buildingId: a.id, floorId: a.floors[0].id, height: a.floors[0].height, width: 1.6}), makeObject('tree', -8, 18), makeObject('tree', 9, 16), makeObject('car', 14, 14, {rotation: 90}))
 }
+// ?perf: a design the size of a real school (3 blocks, 19 furnished rooms, about 670 objects) inside the app frame, for timing key presses
+const perf = location.search.includes('perf')
+if (perf) {
+  d.buildings = []; d.rooms = []; d.objects = []
+  ;[8, 8, 3].forEach((count, n) => {
+    const b = makeBuilding(d, 0, n * 26, 44, 20, 1); b.plainWalls = true; d.buildings.push(b)
+    for (let i = 0; i < count; i++) {
+      const r = makeRoom(d, b, b.floors[0].id, String((n + 1) * 100 + i + 1), 'classroom', -16.2 + (i % 4) * 10.8, b.z + (i < 4 ? -4.9 : 4.9), 10.8, 9.6)
+      r.examAvailable = true; d.rooms.push(r); d.objects.push(...furnishClassroom(r)); makeOpeningsEditable(d, r)
+    }
+  })
+}
 const cam = (id: string, code: string, name: string, location: object) => ({id, code, name, is_simulated: false, is_enabled: true, status: 'offline', status_code: 'not_connected', connection_id: null, connection_kind: null, channel: null, ai_enabled: false, ai_status: 'off', recording: 'none', can_view: true, open_incidents: 0, top_priority: null, location})
 const here = (floor: number, room: number | null, x: number, z: number, rotation: number, fov = 90) => ({state: 'ok', building_id: a.id, floor_id: a.floors[floor].id, room_id: room === null ? null : d.rooms[room].id, level: floor, place: room === null ? 'corridor' : 'room', place_label: '', building_name: a.name, floor_name: ['Ground Floor', 'First Floor'][floor], place_name: room === null ? 'Corridor' : d.rooms[room].name, x, z, rotation, fov, range_m: 10, mount_height: 2.6})
 const cameras: any[] = [cam('c1', 'CAM-001', 'Room 101', here(0, 0, -16.8, -4.3, 130)), cam('c2', 'CAM-002', 'Long corridor', here(0, null, -19.5, 5.7, 90, 120))]
@@ -101,8 +113,16 @@ localStorage.setItem('sd-debug', '1')
 if (cctv) { const {useSafety} = await import('../../src/features/campus-safety/store'); useSafety.setState({schoolId: SCHOOL, loaded: true, access: {available: true, entitled: true, active: true, role: 'Admin', permissions: ['edit_locations', 'register_cameras', 'view_overview', 'view_feeds']} as any}) }
 if (location.search.includes('dark')) document.documentElement.dataset.theme = 'dark'
 const standards = ['Std 8', 'Std 9', 'Std 10'].map(name => ({name, sections: ['A']}))
+const {default: AppShell} = await import('../../src/features/navigation/AppShell')
+const {CalendarDays, School} = await import('lucide-react')
+const groups = [{label: 'Academic', icon: CalendarDays, children: ['Exam Schedule', 'Marks Entry']}, {label: 'School Plan', icon: School, children: ['School Design', 'Exam Seating']}]
+const people = students.map(s => ({id: s.person_id, type: s.record_type, name: s.full_name, details: s.details}))
+function Framed({children}: {children: React.ReactNode}) {
+  return <AppShell groups={groups} activeGroup="School Plan" activePage="School Design" onNavigate={() => {}} people={people} onOpenPerson={() => {}} schoolName="Harness Public School" schoolId={SCHOOL} academicYear="2026-2027" userRole="Admin" theme="light" onToggleTheme={() => {}} onSignOut={() => {}}>{children}</AppShell>
+}
 function Page() {
   const [seating, setSeating] = useState(!location.search.includes('editor'))
+  if (perf) return <Framed><SchoolDesign seatingPage={seating} onSeatingPage={setSeating} standards={standards} schoolId={SCHOOL} schoolName="Harness Public School"/></Framed>
   return <div style={{padding: 12, height: '100vh', boxSizing: 'border-box'}}><SchoolDesign seatingPage={seating} onSeatingPage={setSeating} standards={standards} schoolId={SCHOOL} schoolName="Harness Public School"/></div>
 }
 createRoot(document.getElementById('root')!).render(<Page/>)

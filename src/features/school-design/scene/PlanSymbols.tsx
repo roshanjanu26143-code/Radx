@@ -2,8 +2,8 @@ import {memo} from 'react'
 import {assetOf, isSeatingBench} from '../assets'
 import {benchCapacity, isTeachingBoard} from '../examSync'
 import {ROOM_TYPES, seatOffsets, type Rect} from '../geometry'
-import {SIDES, facadeHoles, openingsOnFloor, roomSideHoles, roomWall, sideAxes, wallObjectHoles, type Hole} from '../openings'
-import type {Building, DesignObject, Floor, Room, SchoolDesign} from '../types'
+import {SIDES, facadeHoles, roomSideHoles, roomWall, sideAxes, wallObjectHoles, type Hole} from '../openings'
+import type {Building, DesignObject, Floor, Room} from '../types'
 
 /**
  * Architectural drawing symbols for the 2D plan, in metres (x right = east, y down = south).
@@ -191,12 +191,10 @@ export const ObjectSymbol = memo(function ObjectSymbol(p: SymbolProps) {
 const TYPE_COLOR = new Map(ROOM_TYPES.map(t => [t.value, t.color]))
 export const roomFill = (r: Pick<Room, 'type'>) => TYPE_COLOR.get(r.type) ?? '#EEE'
 
-export function RoomShell({d, room, openings}: {d: SchoolDesign; room: Room; openings?: DesignObject[]}) {
-  const list = openings ?? openingsOnFloor(d, room.floorId)
+export function RoomShell({room, openings: list}: {room: Room; openings: DesignObject[]}) {
   return <WallRing rect={room} thickness={roomWall(room)} holes={SIDES.map(s => roomSideHoles(room, s, list))} builtIn partition/>
 }
-export function BuildingShell({d, b, floor, openings}: {d: SchoolDesign; b: Building; floor: Floor; openings?: DesignObject[]}) {
-  const list = openings ?? openingsOnFloor(d, floor.id)
+export function BuildingShell({b, floor, openings: list}: {b: Building; floor: Floor; openings: DesignObject[]}) {
   return <WallRing rect={b} thickness={b.wallThickness} holes={SIDES.map(s => facadeHoles(b, s, floor, list))} builtIn/>
 }
 export const holesFor = (o: DesignObject, openings: DesignObject[]) => o.asset === 'wall' ? wallObjectHoles(o, openings) : undefined

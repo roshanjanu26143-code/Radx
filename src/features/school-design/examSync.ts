@@ -24,7 +24,9 @@ export interface ExamRoomMeta {
 }
 
 export const roomBenchesOf = (d: SchoolDesign, roomId: string) =>
-  d.objects.filter(o => o.roomId === roomId && isSeatingBench(o.asset)).sort((a, b) => a.z - b.z || a.x - b.x)
+  sortBenches(d.objects.filter(o => o.roomId === roomId && isSeatingBench(o.asset)))
+/** Front to back, then left to right (sorts in place). */
+export const sortBenches = (benches: DesignObject[]) => benches.sort((a, b) => a.z - b.z || a.x - b.x)
 
 /** Benches that cannot be trusted for seating: on top of another bench (the lower number wins) or through a wall. */
 export function misplacedBenches(d: SchoolDesign, room: Room): Set<string> {
@@ -37,7 +39,10 @@ export function misplacedBenches(d: SchoolDesign, room: Room): Set<string> {
 
 /** Stable bench numbers for a room: existing numbers are kept (first one wins on duplicates), new benches get the next free number. */
 export function benchNumbersFor(d: SchoolDesign, roomId: string): Map<string, number> {
-  const benches = roomBenchesOf(d, roomId)
+  return numberBenches(roomBenchesOf(d, roomId))
+}
+/** The same for benches that are already sorted. */
+export function numberBenches(benches: DesignObject[]): Map<string, number> {
   const out = new Map<string, number>()
   const used = new Set<number>()
   benches.forEach(b => { const n = Math.floor(Number(b.benchNumber)); if (n > 0 && !used.has(n)) { used.add(n); out.set(b.id, n) } })

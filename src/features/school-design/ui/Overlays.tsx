@@ -9,7 +9,7 @@ import type {SchoolDesign} from '../types'
 
 export function ContextMenu() {
   const menu = useDesign(s => s.menu)
-  const design = useDesign(s => s.design)
+  const design = useDesign(s => s.menu ? s.design : null)
   const mode = useDesign(s => s.mode)
   const {set, change, select, notify, focusOn} = useDesign.getState()
   useEffect(() => {
@@ -19,7 +19,7 @@ export function ContextMenu() {
     window.addEventListener('keydown', close)
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', close) }
   }, [menu, set])
-  if (!menu || mode !== 'design') return null
+  if (!menu || !design || mode !== 'design') return null
   const t = menu.target
   const level = Math.max(0, useDesign.getState().level)
   const items: {label: string; icon: typeof Copy; run: () => void; danger?: boolean}[] = []

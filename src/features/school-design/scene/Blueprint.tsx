@@ -1,13 +1,14 @@
 import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react'
 import {drawRoom, drawWall, placeAsset} from '../actions'
 import {assetOf, isSeatingBench} from '../assets'
-import {benchNumbersFor, roomCapacity} from '../examSync'
+import {roomFacts, seatsInRoom, useSameItems} from '../derived'
 import {floorAtLevel, floorName, roomCode, snapTo, type Rect} from '../geometry'
-import {openingsOnFloor} from '../openings'
+import {cutsWall} from '../openings'
+import {sameItems} from '../share'
 import {smartPlace} from '../snapping'
 import {makeObject} from '../defaults'
 import {useDesign} from '../store'
-import type {DesignObject, Room, SchoolDesign, Selection} from '../types'
+import type {Building, DesignObject, Floor, Room, SchoolDesign, Selection} from '../types'
 import {focusEntity, pressEntity, requestMenu, setHandleHover} from './drag'
 import {selectedBox, startResize, startRotate} from './Handles'
 import {bridgePlan, groundFromScreen} from './Interaction'
@@ -66,66 +67,104 @@ function edgeSnap(d: SchoolDesign, level: number, x: number, z: number, reach: n
   return {x: bx, z: bz}
 }
 
+/** One object on the plan. Redrawn only when the object itself, its number or its seats change. */
+const PlanObject = memo(function PlanObject({o, selected, faded, benchNo, detail, openings, views, onSeat}: {o: DesignObject; selected: boolean; faded: boolean; benchNo?: string; detail: number; /** only for walls, which are cut open by them */ openings?: DesignObject[]; views?: SeatMap; onSeat?: (o: DesignObject, seat: number) => void}) {
+  return <g data-id={o.id} className={'bp-obj' + (selected ? ' is-selected' : '')} opacity={faded ? 0.35 : 1}
+    onPointerDown={press({kind: 'object', id: o.id})} onContextMenu={openMenu({kind: 'object', id: o.id})}>
+    <ObjectSymbol o={o} benchNo={benchNo} detail={detail} holes={openings && holesFor(o, openings)} views={views} onSeat={onSeat}/>
+  </g>
+})
+
+interface ObjectListProps { objects: DesignObject[]; openings?: DesignObject[]; selected: Set<string>; numbers: Map<string, string>; detail: number; overlay?: SeatOverlay; onSeat?: (o: DesignObject, seat: number) => void }
+const PlanObjects = ({objects, openings, selected, numbers, detail, overlay, onSeat}: ObjectListProps) => <>{objects.map(o => {
+  const inUse = !overlay || (!!o.roomId && overlay.roomIds.has(o.roomId)), bench = isSeatingBench(o.asset)
+  return <PlanObject key={o.id} o={o} selected={selected.has(o.id)} faded={bench && !inUse} benchNo={bench ? numbers.get(o.id) : undefined} detail={detail} openings={o.asset === 'wall' ? openings : undefined}
+    views={overlay && inUse && bench ? overlay.views : undefined} onSeat={inUse && bench ? onSeat : undefined}/>
+})}</>
+
+const PlanRoom = memo(function PlanRoom({r, selected, dim, openings}: {r: Room; selected: boolean; dim: boolean; openings: DesignObject[]}) {
+  return <g data-id={r.id} className={'bp-room' + (selected ? ' is-selected' : '') + (dim ? ' is-dim' : '')} onContextMenu={openMenu({kind: 'room', id: r.id})}
+    onDoubleClick={() => focusEntity({kind: 'room', id: r.id})}>
+    <rect className="bp-floor" style={{'--room': roomFill(r)} as React.CSSProperties} x={r.x - r.width / 2} y={r.z - r.depth / 2} width={r.width} height={r.depth} onPointerDown={pressFloor({kind: 'room', id: r.id})}/>
+    <g onPointerDown={press({kind: 'room', id: r.id})}><RoomShell room={r} openings={openings}/></g>
+  </g>
+})
+
+/** Outline of a building on the open floor. */
+const PlanShell = memo(function PlanShell({b, floor, selected, openings}: {b: Building; floor: Floor; selected: boolean; openings: DesignObject[]}) {
+  return <>
+    <g onPointerDown={pressFloor({kind: 'building', id: b.id})} onContextMenu={openMenu({kind: 'building', id: b.id})}>
+      <rect className={'bp-slab' + (selected ? ' is-selected' : '')} x={b.x - b.width / 2} y={b.z - b.depth / 2} width={b.width} height={b.depth}/>
+    </g>
+    <g data-id={b.id} onPointerDown={press({kind: 'building', id: b.id})} onContextMenu={openMenu({kind: 'building', id: b.id})}><BuildingShell b={b} floor={floor} openings={openings}/></g>
+  </>
+})
+
+interface FloorProps extends Omit<ObjectListProps, 'openings'> { b: Building; floor: Floor; rooms: Room[] }
+/** One building on the open floor. Skipped as a whole while nothing in it changes. */
+const PlanFloor = memo(function PlanFloor({b, floor, rooms, objects, selected, numbers, detail, overlay, onSeat}: FloorProps) {
+  const openings = useSameItems(useMemo(() => objectsOpening(objects), [objects]))
+  const drawn = useMemo(() => objects.filter(o => !o.hidden).sort((p, q) => drawOrder(p) - drawOrder(q)), [objects])
+  return <g>
+    <PlanShell b={b} floor={floor} selected={selected.has(b.id)} openings={openings}/>
+    {rooms.map(r => <PlanRoom key={r.id} r={r} selected={selected.has(r.id)} dim={!!overlay && !overlay.roomIds.has(r.id)} openings={openings}/>)}
+    <PlanObjects objects={drawn} openings={openings} selected={selected} numbers={numbers} detail={detail} overlay={overlay} onSeat={onSeat}/>
+  </g>
+}, (a, b) => a.b === b.b && a.floor === b.floor && sameItems(a.rooms, b.rooms) && sameItems(a.objects, b.objects) && a.numbers === b.numbers && a.detail === b.detail && a.overlay === b.overlay && a.onSeat === b.onSeat
+  && (a.selected === b.selected || [a.b, ...a.rooms, ...a.objects].every(x => a.selected.has(x.id) === b.selected.has(x.id))))
+const objectsOpening = (objects: DesignObject[]) => objects.filter(o => cutsWall(o.asset))
+
 interface ContentProps { design: SchoolDesign; level: number; selected: string; detail: number; ghost: boolean; overlay?: SeatOverlay; seatClicks: boolean }
 
 /** Everything that does not depend on pan and zoom. */
 const PlanContent = memo(function PlanContent({design: d, level, selected, detail, ghost, overlay, seatClicks}: ContentProps) {
   const sel = useMemo(() => new Set(selected.split(',')), [selected])
-  const numbers = useMemo(() => {
+  const fresh = useMemo(() => {
     const m = new Map<string, string>()
-    d.rooms.forEach(r => benchNumbersFor(d, r.id).forEach((n, id) => m.set(id, String(n))))
+    d.rooms.forEach(r => roomFacts(d, r.id).numbers.forEach((n, id) => m.set(id, String(n))))
     d.objects.forEach(o => { if (o.benchLabel) m.set(o.id, o.benchLabel) })
     return m
   }, [d])
+  // the same numbers as before keep the same map, so a moved bench does not redraw the other buildings
+  const kept = useRef(fresh)
+  if (kept.current !== fresh && (kept.current.size !== fresh.size || [...fresh].some(([id, n]) => kept.current.get(id) !== n))) kept.current = fresh
+  const numbers = kept.current
   const click = overlay?.onSeat
-  const onSeat = useCallback((o: DesignObject, seat: number) => { if (o.roomId) click?.(o.id, seat, o.roomId) }, [click])
-  const draw = (o: DesignObject, openings: DesignObject[]) => {
-    const inUse = !overlay || (!!o.roomId && overlay.roomIds.has(o.roomId))
-    const bench = isSeatingBench(o.asset)
-    return <g key={o.id} data-id={o.id} className={'bp-obj' + (sel.has(o.id) ? ' is-selected' : '')} opacity={inUse || !bench ? 1 : 0.35}
-      onPointerDown={press({kind: 'object', id: o.id})} onContextMenu={openMenu({kind: 'object', id: o.id})}>
-      <ObjectSymbol o={o} benchNo={bench ? numbers.get(o.id) : undefined} detail={detail} holes={holesFor(o, openings)}
-        views={overlay && inUse && bench ? overlay.views : undefined} onSeat={seatClicks && inUse && bench ? onSeat : undefined}/>
-    </g>
-  }
-  const site = d.objects.filter(o => !o.buildingId && !o.hidden).sort((a, b) => drawOrder(a) - drawOrder(b))
+  const pickSeat = useCallback((o: DesignObject, seat: number) => { if (o.roomId) click?.(o.id, seat, o.roomId) }, [click])
+  const onSeat = seatClicks ? pickSeat : undefined
+  const {site, byFloor} = useMemo(() => {
+    const site: DesignObject[] = [], byFloor = new Map<string, DesignObject[]>()
+    for (const o of d.objects) {
+      if (!o.buildingId && !o.hidden) site.push(o)
+      if (o.floorId) { const list = byFloor.get(o.floorId); if (list) list.push(o); else byFloor.set(o.floorId, [o]) }
+    }
+    return {site: site.sort((a, b) => drawOrder(a) - drawOrder(b)), byFloor}
+  }, [d.objects])
+  const onSite = <PlanObjects objects={site} openings={NO_OBJECTS} selected={sel} numbers={numbers} detail={detail} overlay={overlay} onSeat={onSeat}/>
   if (level < 0) return <g>
     <rect className="bp-campus" x={-d.campus.width / 2} y={-d.campus.depth / 2} width={d.campus.width} height={d.campus.depth}/>
-    {site.map(o => draw(o, []))}
+    {onSite}
     {d.buildings.map(b => <g key={b.id} data-id={b.id} className={'bp-block' + (sel.has(b.id) ? ' is-selected' : '')} onPointerDown={press({kind: 'building', id: b.id})} onContextMenu={openMenu({kind: 'building', id: b.id})}>
       <rect x={b.x - b.width / 2} y={b.z - b.depth / 2} width={b.width} height={b.depth}/>
       {d.rooms.filter(r => r.floorId === b.floors[0]?.id).map(r => <rect key={r.id} className="bp-thin" x={r.x - r.width / 2} y={r.z - r.depth / 2} width={r.width} height={r.depth}/>)}
     </g>)}
   </g>
   return <g>
-    {level === 0 && <g opacity={0.55}>{site.map(o => draw(o, []))}</g>}
+    {level === 0 && <g opacity={0.55}>{onSite}</g>}
     {d.buildings.map(b => {
       const floor = floorAtLevel(b, level)
       if (!floor) return ghost ? <rect key={b.id} className="bp-ghost" x={b.x - b.width / 2} y={b.z - b.depth / 2} width={b.width} height={b.depth}/> : null
-      const openings = openingsOnFloor(d, floor.id)
-      const rooms = d.rooms.filter(r => r.floorId === floor.id)
-      const objects = d.objects.filter(o => o.floorId === floor.id && !o.hidden).sort((p, q) => drawOrder(p) - drawOrder(q))
-      return <g key={b.id}>
-        <g onPointerDown={pressFloor({kind: 'building', id: b.id})} onContextMenu={openMenu({kind: 'building', id: b.id})}>
-          <rect className={'bp-slab' + (sel.has(b.id) ? ' is-selected' : '')} x={b.x - b.width / 2} y={b.z - b.depth / 2} width={b.width} height={b.depth}/>
-        </g>
-        <g data-id={b.id} onPointerDown={press({kind: 'building', id: b.id})} onContextMenu={openMenu({kind: 'building', id: b.id})}><BuildingShell d={d} b={b} floor={floor} openings={openings}/></g>
-        {rooms.map(r => <g key={r.id} data-id={r.id} className={'bp-room' + (sel.has(r.id) ? ' is-selected' : '') + (overlay && !overlay.roomIds.has(r.id) ? ' is-dim' : '')} onContextMenu={openMenu({kind: 'room', id: r.id})}
-          onDoubleClick={() => focusEntity({kind: 'room', id: r.id})}>
-          <rect className="bp-floor" style={{'--room': roomFill(r)} as React.CSSProperties} x={r.x - r.width / 2} y={r.z - r.depth / 2} width={r.width} height={r.depth} onPointerDown={pressFloor({kind: 'room', id: r.id})}/>
-          <g onPointerDown={press({kind: 'room', id: r.id})}><RoomShell d={d} room={r} openings={openings}/></g>
-        </g>)}
-        {objects.map(o => draw(o, openings))}
-      </g>
+      return <PlanFloor key={b.id} b={b} floor={floor} rooms={d.rooms.filter(r => r.floorId === floor.id)} objects={byFloor.get(floor.id) ?? NO_OBJECTS} selected={sel} numbers={numbers} detail={detail} overlay={overlay} onSeat={onSeat}/>
     })}
   </g>
 })
+const NO_OBJECTS: DesignObject[] = []
 
 /** Step of the ruler labels for a scale, in metres. */
 const rulerStep = (s: number) => [0.5, 1, 2, 5, 10, 20, 50, 100].find(v => v * s >= 46) ?? 200
 
 /** `layer` draws on top of the plan in plan metres; it receives the size of one screen pixel. */
-export default function Blueprint({overlay, layer}: {overlay?: SeatOverlay; layer?: (px: number) => ReactNode}) {
+export default memo(function Blueprint({overlay, layer}: {overlay?: SeatOverlay; layer?: (px: number) => ReactNode}) {
   const design = useDesign(s => s.design), level = useDesign(s => s.level), selection = useDesign(s => s.selection)
   const tool = useDesign(s => s.tool), placing = useDesign(s => s.placing), grid = useDesign(s => s.grid), mode = useDesign(s => s.mode)
   const benchEdit = useDesign(s => s.benchEdit), labels = useDesign(s => s.labels), dimensions = useDesign(s => s.dimensions), ghost = useDesign(s => s.ghost)
@@ -334,8 +373,8 @@ export default function Blueprint({overlay, layer}: {overlay?: SeatOverlay; laye
     if (!labels || level < 0) return []
     const floors = new Set(design.buildings.flatMap(b => b.floors.filter(f => f.level === level).map(f => f.id)))
     return design.rooms.filter(r => floors.has(r.floorId)).map(r => {
-      const cap = roomCapacity(design, r)
-      return {r, code: roomCode(design, r), busy: design.objects.some(o => o.roomId === r.id && assetOf(o.asset).category === 'Furniture' && !isWall(o)),
+      const cap = seatsInRoom(design, r)
+      return {r, code: roomCode(design, r), busy: roomFacts(design, r.id).furnished,
         lines: [r.name, r.width.toFixed(1) + ' × ' + r.depth.toFixed(1) + ' m · ' + (r.width * r.depth).toFixed(1) + ' m²', overlay ? overlay.roomNote(r) : [cap ? cap + ' seats' : 'no seats yet', [r.standard, r.section].filter(Boolean).join(' ')].filter(Boolean).join(' · ')].filter(Boolean)}
     })
   }, [design, level, labels, overlay])
@@ -409,9 +448,8 @@ export default function Blueprint({overlay, layer}: {overlay?: SeatOverlay; laye
     </svg>
     <ScaleBar s={s}/>
   </div>
-}
+})
 
-const isWall = (o: DesignObject) => ['blackboard', 'whiteboard', 'smartboard'].includes(o.asset) || o.y >= 2
 const resizeCursor = (sx: number, sz: number, rot: number) => {
   if (!sx && !sz) return 'pointer'
   const deg = ((Math.atan2(sz, sx) * 180 / Math.PI - rot) % 180 + 180) % 180

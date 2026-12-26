@@ -1,4 +1,5 @@
-import {useEffect} from 'react'
+import {memo, useEffect} from 'react'
+import {useShallow} from 'zustand/react/shallow'
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Eye, Grid3x3, Home, Magnet, Maximize, Minus, Plus, RotateCw, Ruler, ShieldAlert, Sparkles, X} from 'lucide-react'
 import {create} from 'zustand'
 import {roomCode} from '../geometry'
@@ -7,8 +8,8 @@ import {cameraApi} from '../scene/Viewport'
 import {useSeating} from '../seating'
 import {focusEntity} from '../scene/drag'
 import {useDesign, type AppMode} from '../store'
+import type {SchoolDesign, Selection, ViewPreset} from '../types'
 import {walkInside} from './commands'
-import type {ViewPreset} from '../types'
 
 /** Ground point under the mouse, shown in the status bar. */
 export const useCursorPoint = create<{x: number | null; z: number | null; set: (x: number | null, z: number | null) => void}>(set => ({x: null, z: null, set: (x, z) => set({x, z})}))
@@ -24,13 +25,15 @@ const VIEWS: {p: ViewPreset; label: string}[] = [
 ]
 
 /** Floating camera controls in the top-right corner of the canvas. */
-export function NavControls() {
+export const NavControls = memo(function NavControls() {
   const view = useDesign(s => s.view)
   const preset = useDesign(s => s.preset)
   const set = useDesign(s => s.set)
   const selection = useDesign(s => s.selection)
-  const design = useDesign(s => s.design), focusRoom = useSeating(s => s.focusRoomId)
-  const room = design.rooms.find(r => selection.some(s => s.id === r.id || design.objects.some(o => o.id === s.id && o.roomId === r.id))) ?? design.rooms.find(r => r.id === focusRoom)
+  const focusRoom = useSeating(s => s.focusRoomId)
+  // only the 3D view offers to walk into the room, so the plan does not look for it
+  const room = useDesign(s => s.view === '3d' ? roomOfSelection(s.design, s.selection) ?? s.design.rooms.find(r => r.id === focusRoom) : undefined)
+  const code = useDesign(s => room ? roomCode(s.design, room) : '')
   const pick = (p: ViewPreset) => set({preset: p, presetNonce: Date.now()})
   const btn = (label: string, icon: React.ReactNode, run: () => void, shortcut?: string) =>
     <button type="button" onClick={run} title={label + (shortcut ? ' (' + shortcut + ')' : '')} aria-label={label}>{icon}</button>
@@ -50,17 +53,25 @@ export function NavControls() {
       {btn('Focus selection', <Crosshair size={14}/>, () => { if (selection[0]) focusEntity(selection[0]) }, 'F or double-click')}
       {btn(view === '2d' ? 'Fit the plan' : 'Reset camera', view === '2d' ? <Maximize size={14}/> : <Home size={14}/>, resetCamera, 'Home')}
     </div>
-    {view === '3d' && room && <button type="button" className="sd-walk-btn" onClick={() => walkInside(room)}><Eye size={14}/> Walk inside {roomCode(design, room)}</button>}
+    {view === '3d' && room && <button type="button" className="sd-walk-btn" onClick={() => walkInside(room)}><Eye size={14}/> Walk inside {code}</button>}
     {view === '3d' && <p className="sd-nav-help">Right-drag turns, middle-drag moves, wheel zooms</p>}
   </div>
+})
+
+/** First room that is selected or holds a selected object. */
+function roomOfSelection(d: SchoolDesign, selection: Selection[]) {
+  if (!selection.length) return undefined
+  const ids = new Set(selection.map(s => s.id))
+  d.objects.forEach(o => { if (o.roomId && ids.has(o.id)) ids.add(o.roomId) })
+  return d.rooms.find(r => ids.has(r.id))
 }
 
 /** Bottom toolbar: floor, grid and snapping, cursor coordinates, selection size. */
-export function StatusBar() {
-  const s = useDesign()
-  const cursor = useCursorPoint()
-  const sel = s.selection.length === 1 ? s.selection[0] : null
-  const ent = sel ? (sel.kind === 'building' ? s.design.buildings.find(x => x.id === sel.id) : sel.kind === 'room' ? s.design.rooms.find(x => x.id === sel.id) : s.design.objects.find(x => x.id === sel.id)) : null
+export const StatusBar = memo(function StatusBar() {
+  const s = useDesign(useShallow(({mode, view, snap, grid, smartSnap, collisions, rotSnap, dimensions, set}) => ({mode, view, snap, grid, smartSnap, collisions, rotSnap, dimensions, set})))
+  const sel = useDesign(st => st.selection.length === 1 ? st.selection[0] : null)
+  const many = useDesign(st => st.selection.length)
+  const ent = useDesign(st => !sel ? null : (sel.kind === 'building' ? st.design.buildings.find(x => x.id === sel.id) : sel.kind === 'room' ? st.design.rooms.find(x => x.id === sel.id) : st.design.objects.find(x => x.id === sel.id)))
   const size = ent ? ent.width.toFixed(2) + ' × ' + ent.depth.toFixed(2) + ('height' in ent && sel?.kind === 'object' ? ' × ' + (ent as {height: number}).height.toFixed(2) : '') + ' m' : ''
   return <div className="sd-statusbar" role="toolbar" aria-label="Floor, grid and measurements">
     {s.mode !== 'class' && <><button type="button" className={s.snap ? 'is-on' : ''} onClick={() => s.set({snap: !s.snap})} title="Snap to grid"><Magnet size={13}/> Grid snap</button>
@@ -74,9 +85,13 @@ export function StatusBar() {
     <span className="sd-spacer"/>
     {size && <span className="sd-sb-info" title="Selected size (width × depth × height)"><Box size={13}/> {size}</span>}
     {ent && sel?.kind !== 'object' && <span className="sd-sb-info">{(ent.width * ent.depth).toFixed(1)} m²</span>}
-    {s.selection.length > 1 && <span className="sd-sb-info">{s.selection.length} selected</span>}
-    <span className="sd-sb-coords" title="Cursor position on the ground (metres)">X {cursor.x === null ? '–' : cursor.x.toFixed(2)} · Z {cursor.z === null ? '–' : cursor.z.toFixed(2)}</span>
+    {many > 1 && <span className="sd-sb-info">{many} selected</span>}
+    <CursorPoint/>
   </div>
+})
+function CursorPoint() {
+  const cursor = useCursorPoint()
+  return <span className="sd-sb-coords" title="Cursor position on the ground (metres)">X {cursor.x === null ? '–' : cursor.x.toFixed(2)} · Z {cursor.z === null ? '–' : cursor.z.toFixed(2)}</span>
 }
 
 /** Controls while standing inside a room. */

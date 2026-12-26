@@ -116,7 +116,7 @@ function RoomPage({info, r, design, cohorts}: {info: ReportInfo; r: RoomReport; 
     <Head info={info} title={'Seating plan, room ' + r.code} facts={[['Building', r.building + ', ' + r.floor], ['Room size', room.width.toFixed(1) + ' × ' + room.depth.toFixed(1) + ' m'], ['Seats', r.capacity], ['Occupied', r.occupied], ['Available', Math.max(0, r.capacity - r.occupied)], ['Invigilator', r.invigilator || 'Not assigned']]}/>
     <svg className="bp" viewBox={[room.x - W / 2, room.z - H / 2, W, H].map(v => v.toFixed(3)).join(' ')} preserveAspectRatio="xMidYMid meet">
       <rect x={room.x - room.width / 2} y={room.z - room.depth / 2} width={room.width} height={room.depth} fill={roomFill(room)} opacity={0.35}/>
-      <RoomShell d={design} room={room} openings={openings}/>
+      <RoomShell room={room} openings={openings}/>
       {objects.map(o => <ObjectSymbol key={o.id} o={o} benchNo={o.benchLabel || (numbers.has(o.id) ? String(numbers.get(o.id)) : undefined)} detail={2} holes={holesFor(o, openings)} views={views}/>)}
       <text x={room.x} y={room.z - room.depth / 2 - 0.35} textAnchor="middle" fontSize={0.26} fontWeight={700} className="bp-muted">{room.width.toFixed(2)} m{roomFront(design, room) === 'north' ? ' · board side' : ''}</text>
       <text transform={`translate(${room.x - room.width / 2 - 0.35} ${room.z}) rotate(-90)`} textAnchor="middle" fontSize={0.26} fontWeight={700} className="bp-muted">{room.depth.toFixed(2)} m</text>

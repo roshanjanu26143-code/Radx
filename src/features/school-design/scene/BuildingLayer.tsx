@@ -1,9 +1,10 @@
-import {memo, useEffect, useMemo} from 'react'
+import {memo, useCallback, useEffect, useMemo} from 'react'
 import {BoxGeometry} from 'three'
 import type {ThreeEvent} from '@react-three/fiber'
-import {roomCapacity} from '../examSync'
+import {seatsInRoom, useSameItems} from '../derived'
+import {sameItems} from '../share'
 import {buildingHeight, cutRect, roomCode, sortedFloors, wallPoint, type Rect} from '../geometry'
-import {SIDES, facadeHoles, openingsOnFloor, roomSideHoles, roomWall, wallObjectHoles, type Hole} from '../openings'
+import {SIDES, cutsWall, facadeHoles, openingsOnFloor, roomSideHoles, roomWall, wallObjectHoles, type Hole} from '../openings'
 import {isInside, useDesign} from '../store'
 import {repeated} from '../textures'
 import type {Building, DesignObject, Floor, Room, SchoolDesign, Side} from '../types'
@@ -78,15 +79,16 @@ function Wall({rect, side, height, thickness, inset, elevation, holes, color, te
   </group>
 }
 
-interface FloorViewProps { b: Building; floor: Floor; elevation: number; mode: 'full' | 'ghost' | 'edit'; cutaway: number | null; rooms: Room[]; design: SchoolDesign; showLabels: boolean; selectedRoomIds: Set<string>; onRoom: (r: Room, e: ThreeEvent<MouseEvent>) => void; onRoomMenu: (r: Room, e: ThreeEvent<MouseEvent>) => void; onBuilding: (e: ThreeEvent<MouseEvent>) => void; onBuildingMenu: (e: ThreeEvent<MouseEvent>) => void; selected: boolean; showRooms: boolean; inside: boolean }
+interface FloorViewProps { b: Building; floor: Floor; elevation: number; mode: 'full' | 'ghost' | 'edit'; cutaway: number | null; rooms: Room[]; /** doors and windows on this floor */ openings: DesignObject[]; /** only while inside, for the stair openings */ design: SchoolDesign | null; selectedRoomIds: Set<string>; onRoom: (r: Room, e: ThreeEvent<MouseEvent>) => void; onRoomMenu: (r: Room, e: ThreeEvent<MouseEvent>) => void; onPickBuilding: (b: Building, e: ThreeEvent<MouseEvent>) => void; onMenuBuilding: (b: Building, e: ThreeEvent<MouseEvent>) => void; selected: boolean; showRooms: boolean; inside: boolean }
 
-const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, rooms, design, showLabels, selectedRoomIds, onRoom, onRoomMenu, onBuilding, onBuildingMenu, selected, showRooms, inside}: FloorViewProps) {
+const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, rooms, openings: latest, design, selectedRoomIds, onRoom, onRoomMenu, onPickBuilding, onMenuBuilding, selected, showRooms, inside}: FloorViewProps) {
   const ghost = mode === 'ghost'
   const wallH = cutaway ?? floor.height
-  const openings = useMemo(() => openingsOnFloor(design, floor.id), [design, floor.id])
+  const openings = useSameItems(latest)
+  const onBuilding = (e: ThreeEvent<MouseEvent>) => onPickBuilding(b, e), onBuildingMenu = (e: ThreeEvent<MouseEvent>) => onMenuBuilding(b, e)
   const exterior = useMemo(() => SIDES.map(side => ({side, holes: facadeHoles(b, side, floor, openings)})), [b, floor, openings])
   // seen from inside, the floor is open where the stairs come up
-  const wells = useMemo(() => inside ? stairWells(design, b, elevation) : [], [inside, design, b, elevation])
+  const wells = useMemo(() => design ? stairWells(design, b, elevation) : [], [design, b, elevation])
   const slabs = useMemo<Rect[]>(() => cutRect(b, wells), [b, wells])
   return <group>
     {slabs.map((p, i) => <mesh key={i} position={[p.x, elevation - 0.1, p.z]} receiveShadow={!ghost} castShadow={!ghost} onPointerDown={ghost ? undefined : onBuilding} onContextMenu={ghost ? undefined : onBuildingMenu} raycast={ghost ? () => null : undefined}>
@@ -116,7 +118,8 @@ const FloorView = memo(function FloorView({b, floor, elevation, mode, cutaway, r
       </mesh>
     })()}
   </group>
-})
+}, (a, b) => (Object.keys(b) as (keyof FloorViewProps)[]).every(k => k === 'rooms' || k === 'openings' ? sameItems<unknown>(a[k], b[k]) : k === 'selectedRoomIds' ? a[k] === b[k] || b.rooms.every(r => a[k].has(r.id) === b[k].has(r.id)) : a[k] === b[k]))
+
 
 function Roof({b, elevation, onClick, onMenu, selected}: {b: Building; elevation: number; onClick: (e: ThreeEvent<MouseEvent>) => void; onMenu: (e: ThreeEvent<MouseEvent>) => void; selected: boolean}) {
   return <group onPointerDown={onClick} onContextMenu={onMenu}>
@@ -133,17 +136,19 @@ function Roof({b, elevation, onClick, onMenu, selected}: {b: Building; elevation
 
 /** Free-standing walls, with their door and window openings cut out. */
 export function WallObjects({items, cut, onPick, onMenu}: {items: {o: DesignObject; elevation: number}[]; cut: number | null; onPick: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; onMenu: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void}) {
-  const design = useDesign(s => s.design)
-  return <>{items.map(({o, elevation}) => {
+  const objects = useDesign(s => s.design.objects)
+  const openings = useSameItems(useMemo(() => objects.filter(o => o.floorId && cutsWall(o.asset)), [objects]))
+  return <>{items.map(p => <WallObject key={p.o.id} o={p.o} elevation={p.elevation} cut={cut} openings={openings} onPick={onPick} onMenu={onMenu}/>)}</>
+}
+const WallObject = memo(function WallObject({o, elevation, cut, openings, onPick, onMenu}: {o: DesignObject; elevation: number; cut: number | null; openings: DesignObject[]; onPick: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; onMenu: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void}) {
     const h = Math.min(o.height, cut ?? Infinity)
-    const holes = wallObjectHoles(o, o.floorId ? openingsOnFloor(design, o.floorId) : [])
-    return <group key={o.id} position={[o.x, elevation + o.y, o.z]} rotation={[0, o.rotation * Math.PI / 180, 0]} onPointerDown={e => onPick(o, e)} onContextMenu={e => { e.stopPropagation(); e.nativeEvent.preventDefault(); onMenu(o, e) }}>
+    const holes = wallObjectHoles(o, openings.filter(x => x.floorId === o.floorId))
+    return <group position={[o.x, elevation + o.y, o.z]} rotation={[0, o.rotation * Math.PI / 180, 0]} onPointerDown={e => onPick(o, e)} onContextMenu={e => { e.stopPropagation(); e.nativeEvent.preventDefault(); onMenu(o, e) }}>
       {wallSolids(o.width, h, holes).map((s, i) => <mesh key={i} position={[(s.u0 + s.u1) / 2 - o.width / 2, (s.v0 + s.v1) / 2, 0]} castShadow receiveShadow>
         <WallBox s={s} length={o.width} height={h} thickness={o.depth}/><meshStandardMaterial color={o.color ?? '#EFE7D8'} map={o.texture ? repeated(o.texture, o.width, o.height, 2) : undefined} roughness={0.88}/>
       </mesh>)}
     </group>
-  })}</>
-}
+})
 
 /**
  * Draws every building for the active level:
@@ -176,7 +181,7 @@ export function BuildingLayer() {
       let elevation = 0
       for (const x of sortedFloors(b)) { if (x.level >= level) break; elevation += x.height }
       for (const r of design.rooms.filter(x => x.floorId === f.id)) {
-        const cap = roomCapacity(design, r)
+        const cap = seatsInRoom(design, r)
         out.push({id: 'r-' + r.id, kind: 'room', x: r.x, y: elevation + 1.7, z: r.z, title: roomCode(design, r), sub: r.name,
           note: [r.standard ? r.standard + (r.section ? ' · ' + r.section : '') : '', cap ? cap + ' seats' : ''].filter(Boolean).join(' · ') || undefined, active: selectedRoomIds.has(r.id)})
       }
@@ -184,12 +189,12 @@ export function BuildingLayer() {
     return out
   }, [design, level, labels, mode, inspect, inside, selectedRoomIds])
   usePublishLabels('buildings', labelList)
+  const onPickBuilding = useCallback((b: Building, e: ThreeEvent<MouseEvent>) => { if (pickable) pressEntity({kind: 'building', id: b.id}, e) }, [pickable])
+  const onMenuBuilding = useCallback((b: Building, e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); e.nativeEvent.preventDefault(); const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'building', id: b.id}); setState({menu: {x, y, target: {kind: 'building', id: b.id}}}) }) }, [select, setState])
+  const onRoom = useCallback((r: Room, e: ThreeEvent<MouseEvent>) => { if (pickable) pressEntity({kind: 'room', id: r.id}, e) }, [pickable])
+  const onRoomMenu = useCallback((r: Room, e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); e.nativeEvent.preventDefault(); const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'room', id: r.id}); setState({menu: {x, y, target: {kind: 'room', id: r.id}}}) }) }, [select, setState])
   return <group>{design.buildings.map(b => {
     const floors = sortedFloors(b)
-    const onBuilding = (e: ThreeEvent<MouseEvent>) => { if (!pickable) return; pressEntity({kind: 'building', id: b.id}, e) }
-    const onBuildingMenu = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); e.nativeEvent.preventDefault(); const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'building', id: b.id}); setState({menu: {x, y, target: {kind: 'building', id: b.id}}}) }) }
-    const onRoom = (r: Room, e: ThreeEvent<MouseEvent>) => { if (!pickable) return; pressEntity({kind: 'room', id: r.id}, e) }
-    const onRoomMenu = (r: Room, e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); e.nativeEvent.preventDefault(); const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'room', id: r.id}); setState({menu: {x, y, target: {kind: 'room', id: r.id}}}) }) }
     let y = 0
     const hasLevel = floors.some(f => f.level === level)
     const parts = floors.map(f => {
@@ -204,15 +209,15 @@ export function BuildingLayer() {
       if (fmode === 'hidden') return null
       const showRooms = fmode === 'edit' || mode !== 'design' || inside
       const cut = inspect ? null : fmode === 'edit' && cutawayOn && view === '3d' ? 1.3 : fmode === 'edit' && view === '2d' ? 1.3 : null
-      return <FloorView key={f.id} b={b} floor={f} elevation={elevation} mode={fmode === 'edit' ? 'edit' : fmode} cutaway={cut} design={design}
-        rooms={design.rooms.filter(r => r.floorId === f.id)} showLabels={labels && fmode === 'edit'} selectedRoomIds={selectedRoomIds}
-        onRoom={onRoom} onRoomMenu={onRoomMenu} onBuilding={onBuilding} onBuildingMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)} showRooms={showRooms} inside={inside}/>
+      return <FloorView key={f.id} b={b} floor={f} elevation={elevation} mode={fmode === 'edit' ? 'edit' : fmode} cutaway={cut} openings={openingsOnFloor(design, f.id)} design={inside ? design : null}
+        rooms={design.rooms.filter(r => r.floorId === f.id)} selectedRoomIds={selectedRoomIds}
+        onRoom={onRoom} onRoomMenu={onRoomMenu} onPickBuilding={onPickBuilding} onMenuBuilding={onMenuBuilding} selected={selectedBuildings.has(b.id)} showRooms={showRooms} inside={inside}/>
     })
     const showRoof = inside || level < 0 && mode === 'design'
     return <group key={b.id}>
       {parts}
       {inside && <Ceiling r={b} y={buildingHeight(b) - 0.005}/>}
-      {showRoof && <Roof b={b} elevation={buildingHeight(b)} onClick={onBuilding} onMenu={onBuildingMenu} selected={selectedBuildings.has(b.id)}/>}
+      {showRoof && <Roof b={b} elevation={buildingHeight(b)} onClick={e => onPickBuilding(b, e)} onMenu={e => onMenuBuilding(b, e)} selected={selectedBuildings.has(b.id)}/>}
     </group>
   })}</group>
 }

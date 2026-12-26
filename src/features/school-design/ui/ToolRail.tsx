@@ -1,3 +1,5 @@
+import {memo} from 'react'
+import {useShallow} from 'zustand/react/shallow'
 import {Archive, Armchair, BoxSelect, Cctv, DoorClosed, DoorOpen, Grid2x2, Hand, LayoutGrid, Minus, Monitor, MousePointer2, PanelsTopLeft, Plus, Presentation, RectangleEllipsis, Ruler, Shapes, Table} from 'lucide-react'
 import {addFloor} from '../actions'
 import {assetOf} from '../assets'
@@ -23,7 +25,7 @@ export function pickTool(tool: Tool) {
 }
 
 /** Narrow strip of drawing tools on the left of the plan. */
-export default function ToolRail({libraryOpen, onLibrary, onCamera}: {libraryOpen: boolean; onLibrary: () => void; onCamera?: () => void}) {
+export default memo(function ToolRail({libraryOpen, onLibrary, onCamera}: {libraryOpen: boolean; onLibrary: () => void; onCamera?: () => void}) {
   const tool = useDesign(s => s.tool), placing = useDesign(s => s.placing), view = useDesign(s => s.view)
   const place = (key: string) => {
     const st = useDesign.getState()
@@ -41,11 +43,11 @@ export default function ToolRail({libraryOpen, onLibrary, onCamera}: {libraryOpe
     <hr/>
     {button('more', 'More', 'All rooms, stairs, furniture and site objects', Shapes, libraryOpen, onLibrary)}
   </nav>
-}
+})
 
 /** Settings of the active drawing tool. */
-export function ToolOptions() {
-  const {tool, placing, roomType, wallThickness, set} = useDesign()
+export const ToolOptions = memo(function ToolOptions() {
+  const {tool, placing, roomType, wallThickness, set} = useDesign(useShallow(s => ({tool: s.tool, placing: s.placing, roomType: s.roomType, wallThickness: s.wallThickness, set: s.set})))
   if (tool === 'room') return <div className="sd-tool-options"><b>Draw room</b>
     <select aria-label="Room type" value={roomType} onChange={e => set({roomType: e.target.value as RoomType})}>{ROOM_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select><span>Drag from corner to corner</span></div>
   if (tool === 'wall') return <div className="sd-tool-options"><b>Draw wall</b>
@@ -53,13 +55,13 @@ export function ToolOptions() {
   if (tool === 'measure') return <div className="sd-tool-options"><b>Measure</b><span>Drag between two points, Esc clears</span></div>
   if (tool === 'place' && placing) return <div className="sd-tool-options"><b>{assetOf(placing).label}</b><span>Click to place, Shift places several, Esc stops</span></div>
   return null
-}
+})
 
 /** Floor switcher on the canvas. */
-export function FloorTabs({canAdd}: {canAdd: boolean}) {
-  const design = useDesign(s => s.design), level = useDesign(s => s.level), selection = useDesign(s => s.selection)
-  const levels = [...new Set([0, ...design.buildings.flatMap(b => b.floors.map(f => f.level))])].sort((a, b) => a - b)
-  const target = design.buildings.find(b => selection.some(s => s.id === b.id || design.rooms.some(r => r.id === s.id && r.buildingId === b.id))) ?? design.buildings[0]
+export const FloorTabs = memo(function FloorTabs({canAdd}: {canAdd: boolean}) {
+  const buildings = useDesign(s => s.design.buildings), rooms = useDesign(s => s.design.rooms), level = useDesign(s => s.level), selection = useDesign(s => s.selection)
+  const levels = [...new Set([0, ...buildings.flatMap(b => b.floors.map(f => f.level))])].sort((a, b) => a - b)
+  const target = buildings.find(b => selection.some(s => s.id === b.id || rooms.some(r => r.id === s.id && r.buildingId === b.id))) ?? buildings[0]
   const go = (l: number) => { const st = useDesign.getState(); st.set({level: l, selection: [], inspect: null}); if (l < 0 || level < 0) st.set({presetNonce: Date.now()}) }
   return <div className="sd-floors" role="tablist" aria-label="Floors">
     {canAdd && <button type="button" role="tab" aria-selected={level < 0} className={level < 0 ? 'is-active' : ''} onClick={() => go(-1)} title="Whole campus"><LayoutGrid size={13}/> Campus</button>}
@@ -69,4 +71,4 @@ export function FloorTabs({canAdd}: {canAdd: boolean}) {
       st.change(d => { l = addFloor(d, target.id) }); st.set({level: l, selection: []}); st.notify(floorName(l) + ' added to ' + target.name + '.')
     }}><Plus size={13}/></button>}
   </div>
-}
+})
