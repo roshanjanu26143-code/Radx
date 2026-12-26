@@ -1,0 +1,46 @@
+name: Portal builds
+
+# Builds the Parent Portal and the Bus Portal, each on its own, tries them in a real browser and hands them to RADX.
+# Nothing changes for schools: a build waits in the Control Center (Software Updates) until a Super Admin publishes it as a version.
+# RADX accepts builds only from this file on main, see supabase/functions/_shared/software/builds.ts.
+on:
+  push:
+    branches: [main]
+    paths: ['src/parent/**', 'src/transport2/**', 'supabase/functions/_shared/parent/**', 'parent.html', 'bus-device.html', 'vite.portals.config.ts', 'package.json', 'package-lock.json', 'scripts/portals/**', '.github/workflows/portal-builds.yml']
+  pull_request:
+    paths: ['src/parent/**', 'src/transport2/**', 'supabase/functions/_shared/parent/**', 'parent.html', 'bus-device.html', 'vite.portals.config.ts', 'package-lock.json', 'scripts/portals/**', '.github/workflows/portal-builds.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [parent_portal, bus_portal]
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PRODUCT: ${{ matrix.product }}
+      VITE_SUPABASE_URL: https://rofbsjdsxqwbccnoyvyp.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_KgShQ5e1PN7kV6XeftBVCg_RI8zTV3c
+      RADX_BUILDS_URL: https://rofbsjdsxqwbccnoyvyp.supabase.co/functions/v1/software-updates/builds
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: echo "BUILD=${GITHUB_SHA::7}-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Check types and build
+        run: npx tsc --noEmit && npx vite build -c vite.portals.config.ts
+      - name: Open it in a browser
+        run: npm install --no-save playwright-core@1 && node scripts/portals/smoke.mjs
+      - name: Hand the build to RADX
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: node scripts/portals/send.mjs

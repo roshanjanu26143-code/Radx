@@ -40,7 +40,7 @@ const ACCESS_TOKEN_MAX_AGE_S = 15 * 60;
 const KNOWN_FUNCTIONS = ["acadamix-ai", "complete-school-setup", "dispatch-announcement-deliveries", "gps-ingest", "invite-school-user",
   "manage-school-user-password", "parent-push-registration", "qr-attendance", "register-school", "sms-connector", "sms-delivery-webhook",
   "sms-queue-worker", "timetable-ai", "verify-school", "whatsapp-delivery-worker", "whatsapp-onboarding", "whatsapp-webhook",
-  "platform-admin", "platform-payments-webhook", "safety-gateway", "safety-media", "safety-worker", "radx-site"];
+  "platform-admin", "platform-payments-webhook", "safety-gateway", "safety-media", "safety-worker", "radx-site", "transport-api", "software-updates"];
 
 const service = createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 
@@ -151,6 +151,7 @@ const NESTED: Record<string, string[]> = {
     "months", "notes", "plan_code", "quantity", "reference", "status", "until", "valid_until", "value"],
   "releases.action": ["channel", "code", "description", "id", "is_active", "is_mandatory", "is_public", "is_unsafe", "label", "mandatory_reason", "min_windows", "notes",
     "product_id", "scheduled_for", "status_note", "summary", "tested_windows", "version"],
+  "software.action": ["build_id", "confirm", "id", "notes", "product", "scheduled_for", "summary", "target", "version", "withdraw"],
   "products.action": ["accent_color", "app_url", "customer_label", "launched_at", "name", "slug", "status", "tagline"],
   "website.action": ["address", "company_name", "contact_enabled", "content", "description", "features", "indexing_enabled", "is_public", "key", "name", "notice", "revision",
     "show_plans", "site_url", "slug", "summary", "support_email", "support_phone", "tagline", "title", "update_public_key"],
@@ -286,6 +287,9 @@ const RPC: Record<string, { fn: string; params: string[] }> = {
   "website.action": { fn: "cc_website_action", params: ["p_action", "p_params", "p_reason"] },
   "releases.list": { fn: "cc_releases", params: [] },
   "releases.action": { fn: "cc_release_action", params: ["p_action", "p_params", "p_reason"] },
+  "software.list": { fn: "cc_software", params: [] },
+  "software.update": { fn: "cc_software_update", params: ["p_id"] },
+  "software.action": { fn: "cc_software_action", params: ["p_action", "p_params", "p_reason"] },
   "releases.analytics": { fn: "cc_release_analytics", params: ["p_from", "p_to"] },
   "emails.overview": { fn: "cc_emails_overview", params: ["p_page"] },
   "emails.template_update": { fn: "cc_email_template_update", params: ["p_code", "p_subject", "p_body", "p_active", "p_reason"] },

@@ -1,9 +1,14 @@
 {
+  "regions": ["bom1"],
   "rewrites": [
-    { "source": "/bus-device", "destination": "/bus-device.html" },
-    { "source": "/parent", "destination": "/parent.html" },
-    { "source": "/parent/(.*)", "destination": "/parent.html" },
-    { "source": "/parent-transport", "destination": "/parent.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/bus-device", "destination": "/api/app?app=bus_portal" },
+    { "source": "/parent", "destination": "/api/app?app=parent_portal" },
+    { "source": "/parent/(.*)", "destination": "/api/app?app=parent_portal" },
+    { "source": "/parent-transport", "destination": "/api/app?app=parent_portal" },
+    { "source": "/assets/apps/:file*", "destination": "https://rofbsjdsxqwbccnoyvyp.supabase.co/storage/v1/object/public/radx-app-builds/:file*" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    { "source": "/assets/apps/(.*)", "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "1" }] }
   ]
 }

@@ -49,7 +49,7 @@ RADX is the company. RADX Acadamix is its first product. `public.release_product
 - Publishing needs: an installer read by the server, the same version inside the file, a correct update signature, the minimum Windows version, and a release note.
 - **Stable also needs a Windows publisher signature**, confirmed by the Super Admin on a Windows computer. The server sees that a file is signed and unchanged since; only Windows can judge the certificate. Unsigned builds can be Beta or Alpha and are labelled unsigned.
 - A version withdrawn as unsafe can never be restored.
-- Downloads are counted per day, version and channel. No address, name or device is stored.
+- Downloads are counted per day, version and channel. No address, name or device is stored. Installed copies report their version for [Software Updates](software-updates.md) after a school signs in: a random number of the computer, the school and the version, nothing about the person.
 
 ## Setting up signing (once)
 

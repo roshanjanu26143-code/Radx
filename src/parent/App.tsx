@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BusFront, CircleUserRound, ClipboardList, House } from 'lucide-react'
 import { ApiError, isOffline, messageOf, store } from '../transport2/shared/api'
+import { useNewVersion } from '../transport2/shared/version'
 import Account from './Account'
 import Activate from './Activate'
 import Bus from './Bus'
@@ -66,6 +67,9 @@ const tabOf = (p: Route['page']) => p === 'child' || p === 'group' || p === 'not
 
 function Portal({ speak, lock }: { speak: (l: Language) => void; lock: (signOut: boolean) => Promise<void> }) {
   const { data: home, problem, offline, load } = useAsk<HomeData>('portal_home', {}, 30_000), route = useRoute(), [chosen, setChosen] = useState(() => store.get<string>(CHILD)), told = useRef(false)
+  // a new version is loaded when the parent comes back to the app, never while something is being read
+  const outdated = useNewVersion()
+  useEffect(() => { if (!outdated) return; const f = () => { if (!document.hidden && navigator.onLine) outdated() }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [outdated])
   // the language chosen on another phone comes along once; after that this phone decides
   useEffect(() => { if (home && !told.current) { told.current = true; if (!store.get(LANGUAGE) && home.language !== languageNow()) speak(home.language) } }, [home, speak])
   useIdleLock(!!home?.device.pin, home?.device.minutes ?? 5, () => void lock(false).catch(() => undefined))

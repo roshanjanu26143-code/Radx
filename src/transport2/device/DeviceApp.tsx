@@ -4,6 +4,7 @@ import { api, ApiError, isOffline, messageOf, store } from '../shared/api'
 import { ago, atStop, clock, dayIn, directionName, nextStop, planTime, type Direction, type NextTrip, type School, type Trip } from '../shared/types'
 import { Crest, Dialog, Install, Loading, Problem, RouteLine, serverNow, setServerNow, ThemeChoice, useNow } from '../shared/ui'
 import Scanner from '../shared/Scanner'
+import { useNewVersion } from '../shared/version'
 import { deviceInfo, native, TOKEN, Tracker, type Gps, type Status } from './tracker'
 
 type Person = { name: string; phone: string | null } | null
@@ -74,6 +75,9 @@ function Dashboard({ token, fresh, onSeen, onEnded }: { token: string; fresh: bo
     const every = setInterval(load, 5 * 60_000), seen = () => { if (!document.hidden) void load() }; document.addEventListener('visibilitychange', seen); addEventListener('online', seen)
     return () => { clearInterval(every); document.removeEventListener('visibilitychange', seen); removeEventListener('online', seen); t.stop() }
   }, [token, load]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Positions that still wait are kept on the phone, so nothing is lost. A bus on its way is left alone.
+  const outdated = useNewVersion(), idle = !!s && !!state && !s.trip && !state.trip && s.online && !setup && !fresh
+  useEffect(() => { if (outdated && idle) outdated() }, [outdated, idle])
   const tripId = s?.trip?.id; useEffect(() => { if (s?.lastSync) void load() }, [tripId]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!state || !s) return problem ? <main className="center"><Problem>{problem}</Problem><button className="btn" onClick={() => void load()}>Try again</button></main> : <Loading label={s && !s.online ? 'Waiting for an internet connection' : 'Opening your bus'}/>
   const { bus, route } = state, trip = s.lastSync ? s.trip : state.trip, gps = GPS[s.gps], late = !s.lastSync || Date.now() - s.lastSync > 3 * 60_000
