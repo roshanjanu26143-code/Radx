@@ -20,13 +20,13 @@ function ChildToday({ child, list, now, choose }: { child: Child; list: Child[];
     {child.bus && <BusToday child={child} now={now} choose={choose}/>}<SchoolToday child={child}/></section>
 }
 function BusToday({ child, now, choose }: { child: Child; now: number; choose: (id: string) => void }) {
-  const { data: b, offline } = useAsk<BusView>('portal_bus', { student: child.id, path: false }, child.bus?.running ? 15_000 : 60_000), x = b?.on && b.bus ? says(b, now, offline) : null
+  const { data: b, offline } = useAsk<BusView>('portal_bus', { student: child.id, path: false }, child.bus?.running ? 15_000 : 60_000, 10_000), x = b?.on && b.bus ? says(b, now, offline) : null
   if (b && !x) return null
   const running = !!b?.trip
   return <a className={'today' + (running ? ' live' : '')} href={to('bus')} onClick={() => choose(child.id)}><BusFront size={24} aria-hidden/><span><b>{x ? x.title : t('Bus')}</b><small>{!x ? child.bus!.name : running ? x.eta ? t('At your stop') + ', ' + t('about {time}', { time: clock(x.eta) }) : x.live ? x.line : t('Location temporarily unavailable') : x.line}</small></span>{x && (x.minutes !== null || x.away) && <strong className="num">{x.minutes !== null ? t('{n} min', { n: x.minutes }) : x.away}</strong>}<ChevronRight size={20} aria-hidden/></a>
 }
 function SchoolToday({ child }: { child: Child }) {
-  const { data, problem } = useAsk<Student>('portal_student', { student: child.id }, 300_000), a = data?.attendance.find(x => x.year === child.year), exam = data?.exams[0], s = exam && summary(exam)
+  const { data, problem } = useAsk<Student>('portal_student', { student: child.id }, 300_000, 120_000), a = data?.attendance.find(x => x.year === child.year), exam = data?.exams[0], s = exam && summary(exam)
   if (!data) return problem ? null : <div className="today wait" aria-hidden><i/></div>
   return <>{a && a.sessions > 0 && <a className="today" href={to('child', child.id)}><CalendarCheck size={24} aria-hidden/><span><b>{t('Attendance')}</b><small>{t('Present in {n} of {all} sessions', { n: a.present, all: a.sessions })}</small></span><strong className="num">{share(a.present / a.sessions * 100)}</strong><ChevronRight size={20} aria-hidden/></a>}
     {exam && s && s.rows.length > 0 && <a className="today" href={to('child', child.id)}><ClipboardList size={24} aria-hidden/><span><b>{exam.name}</b><small>{s.complete ? `${t('Grade {g}', { g: s.grade })}, ${t(s.status)}` : t('So far')}</small></span><strong className="num">{share(s.percent)}</strong><ChevronRight size={20} aria-hidden/></a>}</>

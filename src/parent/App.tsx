@@ -6,7 +6,7 @@ import UpdateNotice from '../transport2/shared/UpdateNotice'
 import Account from './Account'
 import Activate from './Activate'
 import Bus from './Bus'
-import { ask, CHILD, dropPush, LANGUAGE, SESSION, signals, useAsk, type Gate, type Home as HomeData } from './data'
+import { ask, CHILD, dropPush, forget, LANGUAGE, SESSION, signals, useAsk, type Gate, type Home as HomeData } from './data'
 import GroupPage from './Groups'
 import Home from './Home'
 import { languageNow, setLanguage, t, type Language } from './i18n'
@@ -71,6 +71,7 @@ const tabOf = (p: Route['page']) => p === 'child' || p === 'group' || p === 'not
 
 function Portal({ speak, lock }: { speak: (l: Language) => void; lock: (signOut: boolean) => Promise<void> }) {
   useEffect(() => updatesFor(store.get<string>(SESSION)), [])
+  useEffect(() => forget, [])   // locked or signed out: nothing about the children stays behind
   const { data: home, problem, offline, load } = useAsk<HomeData>('portal_home', {}, 30_000), route = useRoute(), [chosen, setChosen] = useState(() => store.get<string>(CHILD)), told = useRef(false)
   // the language chosen on another phone comes along once; after that this phone decides
   useEffect(() => { if (home && !told.current) { told.current = true; if (!store.get(LANGUAGE) && home.language !== languageNow()) speak(home.language) } }, [home, speak])

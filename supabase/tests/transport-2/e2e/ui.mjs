@@ -100,7 +100,7 @@ try {
   for (const [u, t] of [['/teacher-attendance', /Classroom link or code/i], ['/parent-notifications', /notification/i], ['/qr-attendance?token=x', /Scan the classroom QR/i], ['/', /Log in|Sign in/i]]) { const old = await phone('old ' + u); await old.goto(APP + u); await old.getByText(t).first().waitFor(); ok(true, u + ' still opens') }
   for (const g of ['Routes', 'Buses', 'Students', 'Live tracking']) { await open(admin, g); await admin.locator('.workspace-panel h2').first().waitFor(); ok(await admin.getByText('Try again').count() === 0, 'Transport, ' + g + ' still works') }
   // offline start through the service worker
-  const off = await phone('offline'); await off.goto(APP + '/parent/'); await off.evaluate(() => navigator.serviceWorker.ready); await off.waitForTimeout(1500); await off.context().setOffline(true); await off.reload(); await off.getByText('Your child’s school, on your phone').waitFor(); ok(true, 'the installed app opens without internet')
+  const off = await phone('offline'); await off.goto(APP + '/parent/'); await off.evaluate(() => navigator.serviceWorker.ready); await off.waitForTimeout(1500); await off.reload(); await off.waitForTimeout(500); await off.context().setOffline(true); await off.reload(); await off.getByText('Your child’s school, on your phone').waitFor(); ok(true, 'the installed app opens without internet')
 } catch (e) { failed++; console.log('STOPPED', e.message.split('\n').slice(0, 6).join('\n'), e.stack.match(/ui\.mjs:\d+/)?.[0]) }
 await b.close(); for (const p of new Set(problems)) { failed++; console.log('PAGE ERROR', p) }
 console.log(failed ? `${failed} problems` : 'all good'); process.exit(failed ? 1 : 0)
