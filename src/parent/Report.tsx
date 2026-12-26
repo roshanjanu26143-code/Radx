@@ -17,7 +17,7 @@ export function ExamResult({ exam, subject = '' }: { exam: Exam; subject?: strin
   return <>{!subject && <div className="score"><span className="big num">{share(s.percent)}</span><span className="score-side"><Verdict s={s}/>{s.complete ? <b>{t('Grade {g}', { g: s.grade })}</b> : null}<span className="soft num">{s.got} / {s.max}</span></span></div>}
     {!subject && !s.complete && <p className="note">{t('{n} of {all} subjects have marks. Total and percentage cover only these. Grade and result follow when every mark is there.', { n: s.rows.length, all: exam.papers.length })}</p>}
     <ul className="marks">{rows.map(p => <li key={p.id}><span className="marks-name"><b>{p.subject}</b>{!p.ready ? <span className="soft">{t('Marks not published yet')}</span> : p.missing ? <span className="soft">{t('No mark entered')}</span> : p.absent ? <span className="verdict bad">{t('Absent')}</span> : <span className="num"><b>{p.mark}</b> / {p.max}{!passed(p) && <span className="verdict bad">{t('Below pass mark')}</span>}</span>}</span>
-      {p.ready && !p.missing && !p.absent && <Meter value={(p.mark ?? 0) / p.max * 100} label={t('{n} of {all} marks', { n: p.mark ?? 0, all: p.max })}/>}{p.remark && <span className="remark">{p.remark}</span>}</li>)}</ul></>
+      {p.ready && !p.missing && !p.absent && <Meter value={(p.mark ?? 0) / p.max * 100} label={t('{n} of {all} marks', { n: p.mark ?? 0, all: p.max })} low={!passed(p)}/>}{p.remark && <span className="remark">{p.remark}</span>}</li>)}</ul></>
 }
 
 export function CardButton({ data, exam, school }: { data: Student; exam: Exam; school: Home['school'] }) {
