@@ -1,32 +1,5 @@
 // Started by run.sh. The Super Admin clicks; the test looks at what the live website and a parent's phone really get.
-import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
-import { chromium } from 'playwright-core'
-const CC = 'http://127.0.0.1:4900/software-updates', SITE = 'http://127.0.0.1:4800', API = 'http://127.0.0.1:54400', S = process.env.SHOTS
-const ok = (c, t) => { if (!c) throw new Error(`FAIL ${t}`); console.log('ok', t) }
-const live = async path => (await fetch(SITE + path)).headers.get('x-radx-version')
-const both = async (parent, bus, t) => { const a = await live('/parent/'), b = await live('/bus-device'); ok(a === parent && b === bus, `${t} (parent ${a}, bus ${b})`) }
-const send = async (n, product, message) => {
-  const dir = `dist-portals/${n}/${product}`, page = product === 'parent_portal' ? 'parent.html' : 'bus-device.html', token = btoa(JSON.stringify({ sha: n + 'a'.repeat(39), run_number: String(n), run_id: String(n) }))
-  const call = async (method, path, body) => { const r = await fetch(`${API}/functions/v1/software-updates/builds/${product}${path}`, { method, body, headers: { authorization: `Bearer ${token}` } }); if (!r.ok) throw new Error(`${path} ${await r.text()}`) }
-  const files = readdirSync(dir).filter(f => f !== page).map(path => { const b = readFileSync(`${dir}/${path}`); return { path, size: b.length, sha256: createHash('sha256').update(b).digest('hex') } })
-  await call('POST', '', JSON.stringify({ html: readFileSync(`${dir}/${page}`, 'utf8'), files, message })); for (const f of files) await call('PUT', `/files/${f.path}`, readFileSync(`${dir}/${f.path}`)); await call('POST', '/finish')
-  return files
-}
-
-const b = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--no-sandbox'] })
-const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: 'light' }), p = await ctx.newPage(), problems = []
-p.setDefaultTimeout(20_000); p.on('pageerror', e => problems.push(e.message))
-const shot = (n, page = p) => S && page.screenshot({ path: `${S}/${n}.png`, fullPage: true })
-const card = name => p.getByRole('region', { name, exact: true }), parent = card('RADX Parent Portal'), bus = card('RADX Bus Portal'), desk = card('RADX Acadamix Desktop App'), dialog = () => p.getByRole('dialog').last()
-const confirm = async (label, typed) => { await dialog().getByLabel(/^Reason/).fill('Click-through test'); if (typed) await dialog().getByLabel(/to confirm/).fill(typed); await dialog().getByRole('button', { name: label, exact: true }).click() }
-const closed = () => p.getByRole('dialog').waitFor({ state: 'detached' })
-const go = () => p.goto(CC, { waitUntil: 'networkidle' })
-const publish = async (product, version, text) => {
-  await p.getByRole('button', { name: 'Publish new version' }).click(); await dialog().getByLabel(/^App/).selectOption(product); await dialog().getByLabel(/^Version number/).fill(version)
-  await dialog().getByLabel('Update description').fill(text); await dialog().getByLabel('Release note', { exact: true }).fill('Announcements open faster on slow phones')
-  await dialog().getByRole('button', { name: 'Add a note' }).click(); await dialog().getByLabel('Category').nth(1).selectOption('fixes'); await dialog().getByLabel('Release note', { exact: true }).nth(1).fill('The bus stays in the middle of the map'); await confirm('Publish version'); await closed()
-}
+import { API, b, both, bus, card, CC, closed, confirm, ctx, desk, dialog, go, live, ok, p, parent, problems, publish, send, shot, SITE } from './kit.mjs'
 
 await both('original', 'original', 'before anything is published both apps show the page that comes with the website')
 await go(); await parent.getByText('Up to date').waitFor(); ok(await parent.getByRole('button', { name: 'UPDATE NOW' }).isDisabled(), 'UPDATE NOW is off without a new version')
@@ -42,8 +15,9 @@ await parent.getByRole('button', { name: 'UPDATE NOW' }).click(); await dialog()
 await confirm('Update now', '1.0.0'); await dialog().locator('.alert-error').waitFor(); ok(await live('/parent/') === 'original', 'a wrong confirmation starts nothing')
 await confirm('Update now', '2.0.0'); await parent.getByRole('progressbar').waitFor(); ok(await parent.getByText(/was successful/).count() === 0, 'no success is shown while it runs'); await shot('3-running')
 await parent.getByText('Update to 2.0.0 was successful').waitFor(); await p.getByText('RADX Parent Portal: 2.0.0 is live and was checked').waitFor(); await both('2.0.0', 'original', 'only the Parent Portal was updated')
-await phone.waitForTimeout(500); await phone.evaluate(() => { dispatchEvent(new Event('online')) }); await phone.waitForTimeout(1000); ok(await phoneVersion() === 'original', 'the phone does not reload while it is being read')
-await phone.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await phone.waitForFunction(() => document.querySelector('meta[name=radx-version]')?.content === '2.0.0'); await phone.getByRole('navigation').waitFor(); ok(true, 'the phone loads the new version when the parent comes back to it, and stays signed in')
+await phone.evaluate(() => { dispatchEvent(new Event('online')) }); await phone.getByText('Release 2.0.0').waitFor(); ok(await phoneVersion() === 'original', 'the phone is told and does not change by itself')
+await phone.reload(); await phone.getByText('Release 2.0.0').waitFor(); ok(await phoneVersion() === 'original', 'not even when it is opened again')
+await phone.getByRole('button', { name: 'Update Now' }).click(); await phone.waitForFunction(() => document.querySelector('meta[name=radx-version]')?.content === '2.0.0'); await phone.getByRole('navigation').waitFor(); ok(true, 'UPDATE NOW on the phone loads the new version, and the parent stays signed in')
 ok((await phone.evaluate(() => performance.getEntriesByType('resource').map(r => r.name))).some(u => u.includes('/assets/apps/parent_portal/1aaaaaa-1/')), 'its program comes from the published build')
 
 // a check that fails
@@ -55,7 +29,7 @@ await fetch(`${API}/test/break`)
 
 // again, then back
 await parent.getByRole('button', { name: 'UPDATE NOW' }).click(); await confirm('Update now', '2.1.0'); await parent.getByText('Update to 2.1.0 was successful').waitFor(); await both('2.1.0', 'original', 'the second try works')
-await p.getByRole('tab', { name: /Older versions/ }).click(); await p.getByText('Sample Matriculation School').waitFor(); await p.getByText('2.0.0: 1').waitFor(); ok(true, 'the school whose phone still runs 2.0.0 is listed'); await shot('6-schools')
+await p.getByRole('tab', { name: /^Schools/ }).click(); await p.getByText('Sample Matriculation School').first().waitFor(); await p.getByText('2.0.0: 1').waitFor(); ok(true, 'the school whose phone still runs 2.0.0 is listed'); await shot('6-schools')
 await parent.getByRole('button', { name: 'Roll back' }).click(); await dialog().getByLabel(/^Go back to/).waitFor(); await shot('7-rollback'); await confirm('Roll back now', '2.0.0'); await parent.getByText('Rollback to 2.0.0 was successful').waitFor(); await both('2.0.0', 'original', 'the rollback changed only the Parent Portal')
 
 // planned

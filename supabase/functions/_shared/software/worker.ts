@@ -9,7 +9,7 @@ export type Listed = { path: string; sha256: string; size: number; type?: string
 type Files = { build: string; files: Listed[] } | null;
 export type Job = {
   id: string; lease: string; product: string; name: string; kind: "web" | "desktop"; path: string; update_kind: "update" | "rollback"; status: string; attempts: number; switched: boolean;
-  from: string; to: string; error: string | null; to_files: Files; from_files: Files; from_release: string | null; release: { id: string; channel: string; sha256: string; size: number; path: string } | null;
+  from: string; to: string; error: string | null; to_files: Files; from_files: Files; from_release: string | null; partial?: boolean; release: { id: string; channel: string; sha256: string; size: number; path: string } | null;
 };
 export type Deps = {
   rpc: (fn: string, args?: Record<string, unknown>) => Promise<{ data: Any; error: { message: string } | null }>;
@@ -42,9 +42,10 @@ export function worker(d: Deps) {
   const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await d.rpc(fn, args); if (error) throw new Error(error.message); return data; };
   const get = (url: string, init: RequestInit = {}) => d.fetch(url, { ...init, headers: { "User-Agent": "RADX-Software-Updates", ...init.headers }, signal: AbortSignal.timeout(20_000) });
 
-  /** What a visitor of the web app gets at this moment. Empty: this is the wanted version. */
+  /** What a visitor of the web app gets at this moment. Empty: this is the wanted version.
+      A version for some phones is asked for like such a phone does, because everybody else keeps the live one. */
   async function lookWeb(job: Job, version: string, files: Files) {
-    const r = await get(d.site + job.path);
+    const r = await get(d.site + job.path, job.partial && version === job.to ? { headers: { Cookie: `radx_app_${job.product}=${version}` } } : {});
     const html = await r.text();
     if (!r.ok) return `The live address answered with error ${r.status}.`;
     const seen = r.headers.get("x-radx-version") ?? "an unknown version";
@@ -119,10 +120,10 @@ export function worker(d: Deps) {
         } else await step(40, "The original version comes with the website");
         await rpc("software_worker_switch", { p_id: job.id, p_lease: job.lease });
         switched = true;
-        await step(55, "Switched", `Switched from ${job.from} to ${job.to}. The live address is checked now.`);
+        await step(55, "Switched", job.partial ? `${job.to} is offered to the chosen phones, everyone else keeps ${job.from}. The live address is checked now.` : `Switched from ${job.from} to ${job.to}. The live address is checked now.`);
       }
       await waitFor(job, job.to, job.to_files, 60, "Waiting for the live address");
-      await step(75, "The live address answers", `The live address shows ${job.to}.`);
+      await step(75, "The live address answers", job.partial ? `The live address gives ${job.to} to a phone that updates.` : `The live address shows ${job.to}.`);
       if (job.kind === "desktop") {
         await checkInstaller(job);
         await step(95, "Installer checked", "The installer was downloaded and its checksum is correct.");

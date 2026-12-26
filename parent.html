@@ -9,6 +9,24 @@
     <meta name="referrer" content="no-referrer-when-downgrade" />
     <meta name="robots" content="noindex" />
     <meta name="radx-version" content="original" />
+    <meta name="radx-updates" content="1" />
+    <script>
+      /* After an update: when the new version does not start, the version before it comes back. Kept small and without any library. */
+      (function (app) {
+        var key = 'radx-switch-' + app, s, at = document.querySelector('meta[name="radx-version"]').content
+        try { s = JSON.parse(localStorage.getItem(key)) } catch (e) {}
+        if (!s || s.failed || s.to !== at) return
+        function back() {
+          if (window.__radxStarted) return
+          s.failed = 'start'; localStorage.setItem(key, JSON.stringify(s))
+          document.cookie = 'radx_app_' + app + '=' + s.from + '; Path=/; Max-Age=34560000; SameSite=Lax; Secure'
+          location.reload()
+        }
+        addEventListener('error', function (e) { if (e.target === window || e.target.tagName === 'SCRIPT') setTimeout(back, 3000) }, true)
+        addEventListener('unhandledrejection', function () { setTimeout(back, 3000) })
+        setTimeout(back, 45000)
+      })('parent_portal')
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Parent" />

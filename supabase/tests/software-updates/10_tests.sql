@@ -11,7 +11,7 @@ create function tt.me(p text) returns void language sql security definer as $$ s
  set_config('request.headers', json_build_object('x-radx-gateway', (select decrypted_secret from vault.decrypted_secrets where name = 'radx_platform_gateway_secret'))::text, false) $$;
 create function tt.act(a text, p jsonb) returns jsonb language sql as $$ select public.cc_software_action(a, p, 'a test reason') $$;
 create function tt.build(p text, b text) returns uuid language plpgsql as $$ declare r jsonb; begin
- r := public.software_build_start(jsonb_build_object('product', p, 'build', b, 'commit', repeat('a',40), 'message', 'Change', 'run_url', 'https://github.com/x', 'html', repeat('<p>'||b||'</p>', 20), 'files', '[{"path":"a.js","sha256":"x","size":10,"type":"text/javascript"}]'::jsonb));
+ r := public.software_build_start(jsonb_build_object('product', p, 'build', b, 'commit', repeat('a',40), 'message', 'Change', 'run_url', 'https://github.com/x', 'html', '<meta name="radx-updates" content="1" />'||repeat('<p>'||b||'</p>', 20), 'files', '[{"path":"a.js","sha256":"x","size":10,"type":"text/javascript"}]'::jsonb));
  perform public.software_build_finish((r->>'id')::uuid); return (r->>'id')::uuid; end $$;
 create function tt.live(p text) returns text language sql as $$ select private.software_live_version(p) $$;
 create function tt.ver(p text, v text) returns text language sql as $$ select id::text from public.software_versions where product_code = p and version = v $$;

@@ -110,7 +110,7 @@ async function assertNotBreached(password: string) {
 // ---- strict payload validation (mass-assignment protection): unknown fields are rejected, types are checked
 type FieldType = "string" | "number" | "boolean" | "object" | "array" | "scalar";
 function fieldType(key: string): FieldType {
-  if (["p_params", "changes"].includes(key)) return "object";
+  if (["p_params", "p_filter", "changes"].includes(key)) return "object";
   if (["p_ids", "p_permissions", "apps"].includes(key)) return "array";
   if (["p_page", "p_limit", "p_offset", "p_lat", "p_lng", "rows", "amount_paise"].includes(key)) return "number";
   if (["p_all", "p_unread_only", "p_enabled", "p_active"].includes(key)) return "boolean";
@@ -151,7 +151,8 @@ const NESTED: Record<string, string[]> = {
     "months", "notes", "plan_code", "quantity", "reference", "status", "until", "valid_until", "value"],
   "releases.action": ["channel", "code", "description", "id", "is_active", "is_mandatory", "is_public", "is_unsafe", "label", "mandatory_reason", "min_windows", "notes",
     "product_id", "scheduled_for", "status_note", "summary", "tested_windows", "version"],
-  "software.action": ["build_id", "confirm", "id", "notes", "product", "scheduled_for", "summary", "target", "version", "withdraw"],
+  "software.action": ["audience", "build_id", "confirm", "everyone", "id", "notes", "product", "required_by", "rollout_percent", "scheduled_for", "schools", "summary", "target", "title", "update_type", "version", "withdraw"],
+  "software.version": ["audience", "paused", "product", "required_by", "rollout_percent", "schools", "target", "title", "update_type"],
   "products.action": ["accent_color", "app_url", "customer_label", "launched_at", "name", "slug", "status", "tagline"],
   "website.action": ["address", "company_name", "contact_enabled", "content", "description", "features", "indexing_enabled", "is_public", "key", "name", "notice", "revision",
     "show_plans", "site_url", "slug", "summary", "support_email", "support_phone", "tagline", "title", "update_public_key"],
@@ -290,6 +291,10 @@ const RPC: Record<string, { fn: string; params: string[] }> = {
   "software.list": { fn: "cc_software", params: [] },
   "software.update": { fn: "cc_software_update", params: ["p_id"] },
   "software.action": { fn: "cc_software_action", params: ["p_action", "p_params", "p_reason"] },
+  "software.version": { fn: "cc_software_version", params: ["p_action", "p_params", "p_reason"] },
+  "software.schools": { fn: "cc_software_schools", params: [] },
+  "software.phones": { fn: "cc_software_phones", params: ["p_filter", "p_page"] },
+  "software.activity": { fn: "cc_software_activity", params: [] },
   "releases.analytics": { fn: "cc_release_analytics", params: ["p_from", "p_to"] },
   "emails.overview": { fn: "cc_emails_overview", params: ["p_page"] },
   "emails.template_update": { fn: "cc_email_template_update", params: ["p_code", "p_subject", "p_body", "p_active", "p_reason"] },

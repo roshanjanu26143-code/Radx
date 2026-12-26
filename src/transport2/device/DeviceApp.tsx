@@ -4,7 +4,8 @@ import { api, ApiError, isOffline, messageOf, store } from '../shared/api'
 import { ago, atStop, clock, dayIn, directionName, nextStop, planTime, type Direction, type NextTrip, type School, type Trip } from '../shared/types'
 import { Crest, Dialog, Install, Loading, Problem, RouteLine, serverNow, setServerNow, ThemeChoice, useNow } from '../shared/ui'
 import Scanner from '../shared/Scanner'
-import { useNewVersion } from '../shared/version'
+import { started, updatesFor } from '../shared/update'
+import UpdateNotice, { AppVersion } from '../shared/UpdateNotice'
 import { deviceInfo, native, TOKEN, Tracker, type Gps, type Status } from './tracker'
 
 type Person = { name: string; phone: string | null } | null
@@ -18,6 +19,7 @@ const takeCode = () => { const c = codeIn(location.hash); if (location.hash) his
 export default function DeviceApp() {
   const [token, setToken] = useState(() => store.get<string>(TOKEN)), [fresh, setFresh] = useState(false), [ended, setEnded] = useState(''), [code, setCode] = useState(takeCode)
   // a phone that is already registered can be moved to another bus by scanning that bus's code
+  useEffect(started, [])
   useEffect(() => { const f = () => { const c = takeCode(); if (c) setCode(c) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   if (code || !token) return <Activate code={code} setCode={setCode} ended={ended} back={token ? () => setCode(null) : undefined} done={t => { store.set(TOKEN, t); store.set('transport-device-state', null); setToken(t); setCode(null); setEnded(''); setFresh(true) }}/>
   return <Dashboard key={token} token={token} fresh={fresh} onSeen={() => setFresh(false)} onEnded={r => { setEnded(r); setToken(null) }}/>
@@ -75,9 +77,9 @@ function Dashboard({ token, fresh, onSeen, onEnded }: { token: string; fresh: bo
     const every = setInterval(load, 5 * 60_000), seen = () => { if (!document.hidden) void load() }; document.addEventListener('visibilitychange', seen); addEventListener('online', seen)
     return () => { clearInterval(every); document.removeEventListener('visibilitychange', seen); removeEventListener('online', seen); t.stop() }
   }, [token, load]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Positions that still wait are kept on the phone, so nothing is lost. A bus on its way is left alone.
-  const outdated = useNewVersion(), idle = !!s && !!state && !s.trip && !state.trip && s.online && !setup && !fresh
-  useEffect(() => { if (outdated && idle) outdated() }, [outdated, idle])
+  // An update never meets a bus on its way: not during a trip, nor while the bus moves or the phone is offline. Positions that still wait are kept on the phone.
+  useEffect(() => updatesFor(token), [token])
+  const quiet = () => { const x = tracker.current?.status; return !!x && !!state && !x.trip && !state.trip && x.online && (!x.fix || Date.now() - x.fix.at > 60_000 || (x.fix.speed ?? 0) < 5) && !setup && !fresh }
   const tripId = s?.trip?.id; useEffect(() => { if (s?.lastSync) void load() }, [tripId]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!state || !s) return problem ? <main className="center"><Problem>{problem}</Problem><button className="btn" onClick={() => void load()}>Try again</button></main> : <Loading label={s && !s.online ? 'Waiting for an internet connection' : 'Opening your bus'}/>
   const { bus, route } = state, trip = s.lastSync ? s.trip : state.trip, gps = GPS[s.gps], late = !s.lastSync || Date.now() - s.lastSync > 3 * 60_000
@@ -109,10 +111,11 @@ function Dashboard({ token, fresh, onSeen, onEnded }: { token: string; fresh: bo
         {route.stops.length > 0 ? <ol className="line">{route.stops.map((x, i) => <li key={i}><span className="pin"/><b>{x.name}</b><span className="soft num small" style={{ textAlign: 'end' }}>{planTime(x.pickup)}{x.pickup && x.drop && <br/>}{planTime(x.drop)}</span></li>)}</ol> : <p className="soft">The school office adds stops under Transport, Routes.</p>}
         {route.stops.some(x => !x.placed) && <p className="soft small">Some stops have no place on the map yet, so arrivals there are not noticed.</p>}</section>}
     </main>
-    <Dialog open={setup} onClose={() => setSetup(false)} label="Settings"><div className="stack"><h2>Settings</h2><ThemeChoice/><Install name="Bus Device"/>
+    <Dialog open={setup} onClose={() => setSetup(false)} label="Settings"><div className="stack"><h2>Settings</h2><ThemeChoice/><Install name="Bus Device"/>{!trip && <AppVersion/>}
       <button className="btn quiet wide" onClick={() => { void tracker.current?.sync(true); void load(); setSetup(false) }}><RefreshCw size={20} aria-hidden/>Sync now</button>
       <p className="soft small">Activated {dayIn(state.device.activated_at, serverNow())}. {deviceInfo().model}, {deviceInfo().version}. Only the school office can remove or replace this device.</p>
       <button className="btn wide" onClick={() => setSetup(false)}>Close</button></div></Dialog>
+    <UpdateNotice auto quiet={quiet}/>
   </>
 }
 const Health = ({ icon, name, value, sub, good }: { icon: ReactNode; name: string; value: string; sub?: string; good: boolean }) => <div className={good ? '' : 'is-bad'}><dt>{icon}{name}</dt><dd><b className="num">{value}</b>{sub && <span className="soft small">{sub}</span>}</dd></div>
