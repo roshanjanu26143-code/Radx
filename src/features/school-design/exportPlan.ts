@@ -37,12 +37,12 @@ export function planSvg(d: SchoolDesign, level: number): {svg: string; width: nu
   } else buildings.forEach(b => {
     const floor = floorAtLevel(b, level)!, openings = openingsOnFloor(d, floor.id)
     const L = b.x - b.width / 2, T = b.z - b.depth / 2
-    parts.push(createElement('g', {key: b.id}, createElement('rect', {className: 'bp-slab', x: L, y: T, width: b.width, height: b.depth}), createElement(BuildingShell, {d, b, floor, openings}),
+    parts.push(createElement('g', {key: b.id}, createElement('rect', {className: 'bp-slab', x: L, y: T, width: b.width, height: b.depth}), createElement(BuildingShell, {b, floor, openings}),
       createElement(Dimension, {px, x1: L, x2: L + b.width, z1: T - 0.7, z2: T - 0.7}), createElement(Dimension, {px, x1: L - 0.7, x2: L - 0.7, z1: T + b.depth, z2: T}), text(b.x, T - 1.3, 13, b.name + ' (' + b.code + ')', 700)))
     const rooms = d.rooms.filter(r => r.floorId === floor.id), numbers = new Map<string, string>()
     rooms.forEach(r => {
       benchNumbersFor(d, r.id).forEach((n, id) => numbers.set(id, String(n)))
-      parts.push(createElement('g', {key: r.id}, createElement('rect', {x: r.x - r.width / 2, y: r.z - r.depth / 2, width: r.width, height: r.depth, fill: roomFill(r), opacity: 0.5}), createElement(RoomShell, {d, room: r, openings})))
+      parts.push(createElement('g', {key: r.id}, createElement('rect', {x: r.x - r.width / 2, y: r.z - r.depth / 2, width: r.width, height: r.depth, fill: roomFill(r), opacity: 0.5}), createElement(RoomShell, {room: r, openings})))
     })
     d.objects.filter(o => o.floorId === floor.id && !o.hidden).sort((p, q) => drawOrder(p) - drawOrder(q)).forEach(o => parts.push(draw(o, openings, o.benchLabel || numbers.get(o.id))))
     rooms.forEach(r => {

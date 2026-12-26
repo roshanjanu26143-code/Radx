@@ -1,5 +1,6 @@
 import {create} from 'zustand'
 import {newDesign} from './defaults'
+import {copyPlain, shareUnchanged} from './share'
 import type {WalkStart} from './walk'
 import type {DesignObject, GizmoMode, RoomType, SchoolDesign, Selection, Tool, ViewPreset} from './types'
 
@@ -76,7 +77,7 @@ interface DesignState {
   viewFrom: (ViewFrom & {back: '2d' | '3d'}) | null
 
   load: (design: SchoolDesign) => void
-  /** apply a change and record it for undo */
+  /** apply a change and record it for undo. Unchanged parts of the design keep their identity */
   change: (fn: (d: SchoolDesign) => SchoolDesign | void, opts?: {history?: boolean}) => void
   /** record the current design for undo before a live edit (gizmo drag) */
   checkpoint: () => void
@@ -131,8 +132,9 @@ export const useDesign = create<DesignState>((set, get) => ({
   load: design => set({design, walk: null, viewFrom: null, past: [], future: [], selection: [], revision: 0}),
   change: (fn, opts) => {
     const {design, past, revision} = get()
-    const draft: SchoolDesign = structuredClone(design)
-    const result = fn(draft) ?? draft
+    const draft = copyPlain(design)
+    const result = shareUnchanged(design, fn(draft) ?? draft)
+    if (result === design) return   // nothing changed: no undo step, no save
     result.updatedAt = new Date().toISOString()
     const record = opts?.history !== false
     set({
@@ -144,7 +146,7 @@ export const useDesign = create<DesignState>((set, get) => ({
   },
   checkpoint: () => {
     const {design, past} = get()
-    set({past: [...past, structuredClone(design)].slice(-HISTORY_LIMIT), future: []})
+    set({past: [...past, design].slice(-HISTORY_LIMIT), future: []})   // designs are never changed in place, so no copy is needed
   },
   undo: () => {
     const {past, design, future, revision} = get()
@@ -156,9 +158,13 @@ export const useDesign = create<DesignState>((set, get) => ({
     if (!future.length) return
     set({design: future[0], future: future.slice(1), past: [...past, design], revision: revision + 1, selection: []})
   },
-  set: patch => set(patch as Partial<DesignState>),
+  set: patch => {
+    // values that stay the same are left out, so pressing V twice does not redraw the workspace
+    const now = get(), news = Object.entries(patch).filter(([k, v]) => { const old = now[k as keyof DesignState]; return !Object.is(old, v) && !(Array.isArray(old) && Array.isArray(v) && !old.length && !v.length) })
+    if (news.length) set(Object.fromEntries(news) as Partial<DesignState>)
+  },
   select: (s, additive) => {
-    if (!s) { set({selection: []}); return }
+    if (!s) { get().set({selection: []}); return }
     const {selection, design} = get()
     // clicking a grouped object selects its whole group
     let targets: Selection[] = [s]

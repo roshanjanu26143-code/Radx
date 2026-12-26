@@ -1,9 +1,10 @@
-import {useLayoutEffect, useMemo, useRef} from 'react'
+import {memo, useCallback, useLayoutEffect, useMemo, useRef} from 'react'
 import {useThree, type ThreeEvent} from '@react-three/fiber'
 import {Edges} from '@react-three/drei'
 import {Color, Matrix4, type InstancedMesh} from 'three'
 import {assetOf, type AssetDef} from '../assets'
 import {floorElevation} from '../geometry'
+import {sameItems} from '../share'
 import {isInside, useDesign} from '../store'
 import {repeated, type TextureKind} from '../textures'
 import type {DesignObject, SchoolDesign} from '../types'
@@ -16,13 +17,21 @@ export interface PlacedObject { o: DesignObject; elevation: number }
 
 export function placedObjects(d: SchoolDesign, filter: (o: DesignObject) => boolean): PlacedObject[] {
   const byId = new Map(d.buildings.map(b => [b.id, b]))
-  return d.objects.filter(filter).map(o => ({o, elevation: floorElevation(byId.get(o.buildingId ?? ''), o.floorId)}))
+  return d.objects.filter(filter).map(o => {
+    // an object that did not change keeps its entry, so only the instances of the moved asset are written again
+    const elevation = floorElevation(byId.get(o.buildingId ?? ''), o.floorId), before = placed.get(o)
+    if (before?.elevation === elevation) return before
+    const p = {o, elevation}
+    placed.set(o, p)
+    return p
+  })
 }
+const placed = new WeakMap<DesignObject, PlacedObject>()
 
 const objectMatrix = new Matrix4(), local = new Matrix4(), world = new Matrix4(), white = new Color('#ffffff'), tint = new Color()
 
 /** One InstancedMesh per part of an asset; every copy of the asset is a single draw call per part. */
-function InstancedAsset({asset, items, onPick, onMenu, interactive, finish, map}: {asset: AssetDef; items: PlacedObject[]; onPick: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; onMenu: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; interactive: boolean; finish?: DesignObject['finish']; map?: DesignObject['texture']}) {
+const InstancedAsset = memo(function InstancedAsset({asset, items, onPick, onMenu, interactive, finish, map}: {asset: AssetDef; items: PlacedObject[]; onPick: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; onMenu: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; interactive: boolean; finish?: DesignObject['finish']; map?: DesignObject['texture']}) {
   const refs = useRef<(InstancedMesh | null)[]>([])
   const invalidate = useThree(s => s.invalidate)
   useLayoutEffect(() => {
@@ -54,7 +63,7 @@ function InstancedAsset({asset, items, onPick, onMenu, interactive, finish, map}
       onPointerDown={interactive ? pick : undefined} onContextMenu={interactive ? menu : undefined} raycast={interactive ? undefined : () => null}
       onPointerOver={interactive ? hoverOn : undefined} onPointerOut={interactive ? hoverOff : undefined}/>
   ))}</>
-}
+})
 
 const SURFACE_TILE: Record<string, number> = {grass: 4, asphalt: 6, paving: 3, soil: 4}
 
@@ -75,19 +84,21 @@ export function ObjectsLayer({items, interactive = true}: {items: PlacedObject[]
   const select = useDesign(s => s.select)
   const setState = useDesign(s => s.set)
   const tool = useDesign(s => s.tool)
+  const kept = useRef(new Map<string, PlacedObject[]>())
   const groups = useMemo(() => {
     const map = new Map<string, PlacedObject[]>()
-    items.forEach(p => { if (!assetOf(p.o.asset).surface && p.o.asset !== 'wall') { const k = p.o.asset + '|' + (p.o.finish ?? '') + '|' + (p.o.texture ?? ''); map.set(k, [...(map.get(k) ?? []), p]) } })
-    return [...map.entries()]
+    items.forEach(p => { if (!assetOf(p.o.asset).surface && p.o.asset !== 'wall') { const k = p.o.asset + '|' + (p.o.finish ?? '') + '|' + (p.o.texture ?? ''); const list = map.get(k); if (list) list.push(p); else map.set(k, [p]) } })
+    kept.current = new Map([...map].map(([k, list]) => { const before = kept.current.get(k); return [k, before && sameItems(before, list) ? before : list] }))
+    return [...kept.current.entries()]
   }, [items])
   const walls = useMemo(() => items.filter(p => p.o.asset === 'wall'), [items])
   const cut = useDesign(s => s.cutaway && s.level >= 0 && !s.inspect && !isInside(s) ? 1.3 : null)
   const surfaces = useMemo(() => items.filter(p => assetOf(p.o.asset).surface), [items])
-  const onPick = (o: DesignObject, e: ThreeEvent<MouseEvent>) => { if (tool === 'select') pressEntity({kind: 'object', id: o.id}, e) }
-  const onMenu = (o: DesignObject, e: ThreeEvent<MouseEvent>) => { const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'object', id: o.id}); setState({menu: {x, y, target: {kind: 'object', id: o.id}}}) }) }
+  const onPick = useCallback((o: DesignObject, e: ThreeEvent<MouseEvent>) => { if (interactive && tool === 'select') pressEntity({kind: 'object', id: o.id}, e) }, [interactive, tool])
+  const onMenu = useCallback((o: DesignObject, e: ThreeEvent<MouseEvent>) => { if (!interactive) return; const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'object', id: o.id}); setState({menu: {x, y, target: {kind: 'object', id: o.id}}}) }) }, [interactive, select, setState])
   return <group>
-    {surfaces.map((p, i) => <Surface key={p.o.id} p={p} index={i} onPick={interactive ? onPick : () => {}} onMenu={interactive ? onMenu : () => {}}/>)}
-    <WallObjects items={walls} cut={cut} onPick={interactive ? onPick : () => {}} onMenu={interactive ? onMenu : () => {}}/>
+    {surfaces.map((p, i) => <Surface key={p.o.id} p={p} index={i} onPick={onPick} onMenu={onMenu}/>)}
+    <WallObjects items={walls} cut={cut} onPick={onPick} onMenu={onMenu}/>
     {groups.map(([key, list]) => <InstancedAsset key={key} asset={assetOf(list[0].o.asset)} items={list} onPick={onPick} onMenu={onMenu} interactive={interactive} finish={list[0].o.finish} map={list[0].o.texture}/>)}
   </group>
 }

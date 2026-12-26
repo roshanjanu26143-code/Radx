@@ -83,11 +83,11 @@ export function clickSeat(benchId: string, seat: number, roomId: string) {
 
 /** The open session on the plan: status, name and paper colour of every seat in the rooms used. */
 export function useSeatingOverlay(active: boolean): SeatOverlay | undefined {
-  const design = useDesign(s => s.design)
+  const design = useDesign(s => active ? s.design : null)
   const {data, exam, session, excluded, roomIds, plan, picked, search} = useSeating()
   const onRoom = useCallback((id: string) => useSeating.getState().set({focusRoomId: id, seatSel: null}), [])
   return useMemo(() => {
-    if (!active || !data || !session) return undefined
+    if (!design || !data || !session) return undefined
     const cohorts = activeCohorts({data, exam, session, excluded})
     const taken = new Map(plan.map(p => [planSeatKey(p.benchId, p.seat), p])), views: SeatMap = new Map(), counts = new Map<string, [number, number]>()
     const rooms = design.rooms.filter(r => roomIds.includes(r.id))
@@ -103,7 +103,7 @@ export function useSeatingOverlay(active: boolean): SeatOverlay | undefined {
       counts.set(room.id, [used, all])
     }
     return {views, roomIds: new Set(roomIds), onSeat: clickSeat, onRoom, roomNote: r => counts.has(r.id) ? counts.get(r.id)![0] + ' of ' + counts.get(r.id)![1] + ' seats taken' : 'not used in this session'}
-  }, [active, design, data, exam, session, excluded, roomIds, plan, picked, search, onRoom])
+  }, [design, data, exam, session, excluded, roomIds, plan, picked, search, onRoom])
 }
 
 const confirmLeave = () => !useSeating.getState().dirty || window.confirm('You have unsaved seating for this session. Discard it?')

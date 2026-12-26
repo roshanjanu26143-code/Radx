@@ -1,8 +1,9 @@
-import {useState} from 'react'
+import {memo, useState} from 'react'
 import {AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Copy, Crosshair, DoorOpen, Eye, EyeOff, FlipVertical2, Lock, Unlock, Group, LayoutTemplate, Plus, RotateCw, Rows3, Trash2, Ungroup, Wand2} from 'lucide-react'
 import {addFloor, alignObjects, applyTemplate, arrangeRows, autoBenches, deleteEntities, duplicateBuilding, duplicateFloor, duplicateObjects, duplicateRoom, furnishRoom, removeTopFloor, moveEntity, rotateBuilding90, saveTemplate, updateTemplateFromRoom} from '../actions'
 import {assetOf, isSeatingBench} from '../assets'
-import {MAX_BENCH_SEATS, benchCapacity, benchNumbersFor, roomCapacity, roomBenchesOf} from '../examSync'
+import {roomFacts, seatsInRoom} from '../derived'
+import {MAX_BENCH_SEATS, benchCapacity, benchNumbersFor} from '../examSync'
 import {floorElevation, floorName, levelOf, locate, roomCode, roomTypeCanHostExams, ROOM_TYPES, sortedFloors} from '../geometry'
 import {fitBuilding, isDoor, makeOpeningsEditable, resizeRoom, roomWall} from '../openings'
 import {useDesign} from '../store'
@@ -30,7 +31,7 @@ function CampusInspector() {
   const design = useDesign(s => s.design)
   const {change} = useActions()
   const totals = {buildings: design.buildings.length, floors: design.buildings.reduce((s, b) => s + b.floors.length, 0), rooms: design.rooms.length,
-    classrooms: design.rooms.filter(r => r.type === 'classroom').length, seats: design.rooms.reduce((s, r) => s + roomCapacity(design, r), 0), objects: design.objects.length}
+    classrooms: design.rooms.filter(r => r.type === 'classroom').length, seats: design.rooms.reduce((s, r) => s + seatsInRoom(design, r), 0), objects: design.objects.length}
   return <>
     <Section title="Campus">
       <TextField label="Campus name" value={design.name} onChange={v => change(d => { d.name = v.trim() || d.name; d.campus.name = d.name })}/>
@@ -118,8 +119,8 @@ function RoomInspector({r, standards, strengths}: {r: Room; standards: StandardO
   const b = design.buildings.find(x => x.id === r.buildingId)
   const floor = b?.floors.find(f => f.id === r.floorId)
   const code = roomCode(design, r)
-  const cap = roomCapacity(design, r)
-  const benches = roomBenchesOf(design, r.id)
+  const cap = seatsInRoom(design, r)
+  const benches = roomFacts(design, r.id).benches
   const students = r.standard ? strengths.get(r.standard + '|' + r.section) ?? 0 : 0
   const sectionOptions = standards.find(s => s.name === r.standard)?.sections ?? []
   const template = design.templates.find(t => t.id === r.templateId)
@@ -332,7 +333,7 @@ function MultiInspector() {
   </>
 }
 
-export default function Inspector({standards, strengths}: {standards: StandardOption[]; strengths: Map<string, number>}) {
+export default memo(function Inspector({standards, strengths}: {standards: StandardOption[]; strengths: Map<string, number>}) {
   const selection = useDesign(s => s.selection)
   const design = useDesign(s => s.design)
   let body = <CampusInspector/>
@@ -344,4 +345,4 @@ export default function Inspector({standards, strengths}: {standards: StandardOp
     if (s.kind === 'object') { const o = design.objects.find(x => x.id === s.id); if (o) body = <ObjectInspector key={o.id} o={o}/> }
   }
   return <aside className="sd-inspector" aria-label="Property inspector"><div className="sd-panel-head"><h3>Properties</h3></div><div className="sd-inspector-scroll">{body}</div></aside>
-}
+})

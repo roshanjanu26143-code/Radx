@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, type ReactNode} from 'react'
+import {memo, useEffect, useMemo, useRef, type ReactNode} from 'react'
 import {Canvas, useThree} from '@react-three/fiber'
 import {Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, PerspectiveCamera, Sky} from '@react-three/drei'
 import {MOUSE, Spherical, Vector3} from 'three'
@@ -17,7 +17,7 @@ import {Doors, Inside} from './Inside'
 import type {SeatOverlay} from './Blueprint'
 import {DragGuides, ResizeHandles} from './Handles'
 
-function Ground() {
+const Ground = memo(function Ground() {
   const campus = useDesign(s => s.design.campus)
   return <group>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]} receiveShadow>
@@ -29,12 +29,12 @@ function Ground() {
       <meshStandardMaterial map={repeated('grass', campus.width, campus.depth, 5)} color={campus.groundColor === '#8DB071' ? '#ffffff' : campus.groundColor} roughness={1}/>
     </mesh>
   </group>
-}
+})
 
 /** Camera commands for the on-screen navigation buttons. */
 export const cameraApi: {zoom: (f: number) => void; orbit: (azimuth: number, polar: number) => void} = {zoom: () => {}, orbit: () => {}}
 
-function CameraRig() {
+const CameraRig = memo(function CameraRig() {
   const controls = useRef<OrbitControlsImpl>(null)
   const {camera, invalidate, size} = useThree()
   const view = useDesign(s => s.view)
@@ -102,9 +102,9 @@ function CameraRig() {
       maxPolarAngle={Math.PI * 0.495} minDistance={2} maxDistance={600} screenSpacePanning={view === '2d'}
       mouseButtons={{LEFT: none, MIDDLE: MOUSE.PAN, RIGHT: view === '2d' ? MOUSE.PAN : MOUSE.ROTATE}} zoomToCursor/>
   </>
-}
+})
 
-function Lights() {
+const Lights = memo(function Lights() {
   const campus = useDesign(s => s.design.campus)
   const half = Math.max(campus.width, campus.depth) * 0.6
   return <>
@@ -120,7 +120,7 @@ function Lights() {
       <Lightformer form="rect" intensity={0.35} color="#B9C7B0" scale={[80, 8, 1]} position={[-30, 2, -30]} target={[0, 0, 0]}/>
     </Environment>
   </>
-}
+})
 
 function Scene({overlay}: {overlay?: SeatOverlay}) {
   const inspect = useDesign(s => s.inspect), inside = useDesign(isInside)
@@ -169,7 +169,7 @@ function Scene({overlay}: {overlay?: SeatOverlay}) {
   </>
 }
 
-export default function Viewport({overlay, children}: {overlay?: SeatOverlay; children?: ReactNode}) {
+export default memo(function Viewport({overlay, children}: {overlay?: SeatOverlay; children?: ReactNode}) {
   const set = useDesign(s => s.set)
   return <Canvas shadows dpr={[1, 1.75]} frameloop="demand" gl={{antialias: true, preserveDrawingBuffer: true}}
     onPointerMissed={e => { const st = useDesign.getState(); if (e.button === 0 && st.tool === 'select' && !st.dragging && !(e.ctrlKey || e.shiftKey || e.metaKey)) set({selection: [], menu: null}) }}
@@ -177,4 +177,4 @@ export default function Viewport({overlay, children}: {overlay?: SeatOverlay; ch
     <Scene overlay={overlay}/>
     {children}
   </Canvas>
-}
+})

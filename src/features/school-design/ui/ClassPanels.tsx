@@ -22,8 +22,10 @@ function useSections({standards, students}: Props) {
 
 /** Seats of every allotted classroom; the open section is the one that can be changed. */
 export function useClassOverlay({standards, students}: Props, active: boolean): SeatOverlay | undefined {
-  const {design, sections, current} = useSections({standards, students})
-  const {picked, search} = useClass()
+  const design = useDesign(s => active ? s.design : null)
+  const sections = useMemo(() => design ? sectionList(design, standards, students) : [], [design, standards, students])
+  const {standard, section, picked, search} = useClass()
+  const current = sections.find(s => s.standard === standard && s.section === section)
   const onSeat = useCallback((benchId: string, seat: number, roomId: string) => {
     const st = useDesign.getState(), c = useClass.getState()
     const info = sectionList(st.design, standards, students).find(s => s.room?.id === roomId)
@@ -35,7 +37,7 @@ export function useClassOverlay({standards, students}: Props, active: boolean): 
   }, [standards, students])
   const onRoom = useCallback((roomId: string) => { const r = useDesign.getState().design.rooms.find(x => x.id === roomId); if (r?.standard) useClass.getState().set({standard: r.standard, section: r.section, picked: null}) }, [])
   return useMemo(() => {
-    if (!active) return undefined
+    if (!design) return undefined
     const views: SeatMap = new Map(), roomIds = new Set<string>()
     for (const info of sections) {
       if (!info.room) continue
@@ -48,7 +50,7 @@ export function useClassOverlay({standards, students}: Props, active: boolean): 
       }
     }
     return {views, roomIds, onSeat, onRoom, roomNote: r => { const info = sections.find(s => s.room?.id === r.id); return info ? info.standard + ' ' + info.section + ' · ' + info.students.length + ' / ' + info.capacity : r.type === 'classroom' ? 'Not allotted · ' + classCapacity(design, r) + ' seats' : '' }}
-  }, [active, design, sections, current, picked, search, onSeat, onRoom])
+  }, [design, sections, current, picked, search, onSeat, onRoom])
 }
 
 export function ClassSidebar(props: Props) {

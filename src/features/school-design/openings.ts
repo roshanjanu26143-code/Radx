@@ -176,6 +176,8 @@ const corners = (o: {x: number; z: number; width: number; depth: number; rotatio
 
 /** True when two rotated footprints really overlap (separating axis test, 2 cm tolerance). */
 export function footprintsOverlap(a: DesignObject, b: DesignObject, tol = 0.02): boolean {
+  // too far apart to touch at any angle
+  if (Math.hypot(a.x - b.x, a.z - b.z) > (Math.hypot(a.width, a.depth) + Math.hypot(b.width, b.depth)) / 2) return false
   const ca = corners(a), cb = corners(b)
   for (const rot of [a.rotation, a.rotation + 90, b.rotation, b.rotation + 90]) {
     const ax = rotateXZ(1, 0, rot)
