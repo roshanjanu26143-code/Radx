@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
@@ -10,7 +10,7 @@ import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, Kpi
 import { BarList, Chart } from '../../components/Chart'
 import { Field, intervalLabel, money, MoneyInput, schoolAction, endOfDay, INTERVALS, SubBadge, toast, useAsk } from './shared'
 
-const ProviderNote = ({ p }: { p: any }) => (p?.status === 'connected' ? null : <Note tone="warn">Razorpay is not connected, so schools cannot pay online yet. Add the three Razorpay keys as Supabase secrets. Until then you can record bank transfers from a school’s page.</Note>)
+const ProviderNote = ({ p, off }: { p: any; off?: boolean }) => (off || p?.status === 'connected' ? null : <Note tone="warn">Razorpay is not connected, so schools cannot pay online yet. Add the three Razorpay keys as Supabase secrets. Until then you can record bank transfers from a school’s page.</Note>)
 const REVIEW: Record<string, string> = { outdated_order: 'Paid an old order after the plan had changed', amount_mismatch: 'Amount differs from the order', duplicate_payment: 'Paid twice for the same order', unknown_order: 'No matching order' }
 const month = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' })
 const rate = (a: number, b: number) => (b ? `${pct(a, b)}%` : '—')
@@ -50,15 +50,32 @@ export function RevenueAnalytics() {
 }
 
 const schoolCol = { key: 'school_name', label: 'School', render: (r: any) => (r.school_id ? <Link to={`/p/acadamix/subscriptions/schools/${r.school_id}`}>{r.school_name ?? r.buyer?.name ?? r.school_id}</Link> : <span className="muted">Not linked</span>) }
+type Ways = { payment_gateway_enabled?: boolean; manual_payment_enabled?: boolean; manual_payment_details?: string }
+/** Two switches for the Super Owner. The database applies them; this card only shows and changes them. */
+function PaymentWays({ s, connected, reload }: { s: Ways; connected: boolean; reload: () => void }) {
+  const { me } = useAuth(); const owner = me?.role === 'super_owner'; const [ask, dialog] = useAsk()
+  const [details, setDetails] = useState(s.manual_payment_details ?? '')
+  useEffect(() => setDetails(s.manual_payment_details ?? ''), [s.manual_payment_details])
+  if (s.payment_gateway_enabled === undefined || s.manual_payment_enabled === undefined) return null // database without the switches
+  const save = async (p: Ways, r: string, done: string) => { await api('subscriptions.settings', { p_params: p, p_reason: r }); toast(done); reload() }
+  const flip = (key: 'payment_gateway_enabled' | 'manual_payment_enabled', name: string, off: string, other?: boolean) => { const on = !s[key]
+    ask({ title: `Switch ${on ? 'on' : 'off'} ${name}?`, danger: !on, confirmLabel: on ? 'Switch on' : 'Switch off', description: on ? 'Schools see this way to pay from now on.' : <>{off}{!other && <strong> The other way is off too, so schools will not be able to pay for a plan.</strong>}</>, run: (r) => save({ [key]: on }, r, `${name[0].toUpperCase()}${name.slice(1)} is ${on ? 'on' : 'off'}`) }) }
+  const row = (key: 'payment_gateway_enabled' | 'manual_payment_enabled', label: string, hint: string, run: () => void) => <div className="way"><div><strong>{label}</strong><small className="muted">{hint}</small></div><span className="small">{s[key] ? 'On' : 'Off'}</span><button type="button" role="switch" aria-checked={s[key]} aria-label={label} className="switch" disabled={!owner} onClick={run} /></div>
+  return <Card title="How schools can pay" subtitle={owner ? 'Applies to every school, for plans and add-ons.' : 'Only the Super Owner can change this.'}>
+    {row('payment_gateway_enabled', 'Payment gateway', connected ? 'Schools pay online through Razorpay and the plan starts at once.' : 'Schools pay online through Razorpay. It works once Razorpay is connected.', () => flip('payment_gateway_enabled', 'payment gateway', 'Schools cannot start a new online payment. Payments already made are still applied, and refunds still work.', s.manual_payment_enabled))}
+    {row('manual_payment_enabled', 'Manual payment', 'Schools pay by bank transfer, UPI, cheque or cash. You record it on the school’s page.', () => flip('manual_payment_enabled', 'manual payment', 'Schools no longer see it, and nobody can record a payment for a plan. Storage invoices can still be recorded.', s.payment_gateway_enabled && connected))}
+    {s.manual_payment_enabled && <div className="way-details"><Field label="Payment details schools see" hint="Bank account, IFSC or UPI ID. Only a signed-in school Admin sees this."><textarea rows={3} maxLength={600} disabled={!owner} value={details} placeholder="Not entered yet" onChange={(e) => setDetails(e.target.value)} /></Field>
+      {owner && details.trim() !== s.manual_payment_details && <button className="btn btn-primary btn-sm" onClick={() => ask({ title: 'Save payment details?', confirmLabel: 'Save details', description: 'Check every digit. Schools will send money to this account.', body: <pre className="way-preview">{details.trim() || 'No details'}</pre>, run: (r) => save({ manual_payment_details: details.trim() }, r, 'Payment details saved') })}>Save details</button>}</div>}{dialog}</Card>
+}
 export function Payments() {
-  const { can } = useAuth(); const { data: d, error, loading, reload } = useApi<any>('subscriptions.billing')
+  const { can } = useAuth(); const { data: d, error, loading, reload } = useApi<any>('subscriptions.billing'); const cat = useApi<any>('subscriptions.catalog')
   const [tab, setTab] = useState('payments'); const [status, setStatus] = useState(''); const [refund, setRefund] = useState<any>(null); const [ask, dialog] = useAsk()
   const rows = (d?.payments ?? []).filter((p: any) => !status || (status === 'review' ? p.needs_review : p.status === status)); const review = (d?.payments ?? []).filter((p: any) => p.needs_review).length
   const paid = (p: any) => Number(p.amount_paise ?? Math.round(p.amount * 100))
   const offline = (r: any) => { let ref = ''; ask({ title: 'Complete offline refund', description: `Confirm that ${money(r.amount_paise)} has been sent back to the school. A credit note is issued.`, confirmLabel: 'Refund sent', body: <Field label="Bank reference of the refund"><input onChange={(e) => { ref = e.target.value }} /></Field>,
     run: async (reason) => { await api('subscriptions.refund_offline', { p_refund_id: r.id, p_reference: ref, p_reason: reason }); reload() } }) }
   return <><PageHeader title="Payments" description="Only payments confirmed by Razorpay, or recorded by RADX with a bank reference, appear here." />
-    <ErrorState error={error} retry={reload} />{loading && !d ? <PageLoading /> : d && <><ProviderNote p={d.provider} />{review > 0 && <Note tone="warn">{review} payment(s) need your review: money was received but could not be applied automatically. Open the school to give the plan, or refund it.</Note>}
+    <ErrorState error={error} retry={reload} />{loading && !d ? <PageLoading /> : d && <>{cat.data && <PaymentWays s={cat.data.settings} connected={d.provider?.status === 'connected'} reload={cat.reload} />}<ProviderNote p={d.provider} off={cat.data?.settings.payment_gateway_enabled === false} />{review > 0 && <Note tone="warn">{review} payment(s) need your review: money was received but could not be applied automatically. Open the school to give the plan, or refund it.</Note>}
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'payments', label: 'Payments' }, { id: 'refunds', label: 'Refunds' }, { id: 'attempts', label: 'Checkouts' }, { id: 'webhooks', label: 'Razorpay messages' }]} />
       <Card>{tab === 'payments' && <DataTable rows={rows} exportName="subscription-payments" searchKeys={['school_name', 'school_id', 'provider_payment_id', 'invoice_no']} empty="No payments yet."
         toolbar={<select aria-label="Payment status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All payments</option><option value="captured">Received</option><option value="failed">Failed</option><option value="refunded">Refunded</option><option value="partially_refunded">Partly refunded</option><option value="review">Needs review</option></select>}

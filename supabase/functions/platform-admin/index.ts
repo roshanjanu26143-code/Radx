@@ -145,7 +145,7 @@ const NESTED: Record<string, string[]> = {
   "subscriptions.plan": ["category", "code", "codes", "doc", "effective_from", "effective_until", "is_recommended", "mode", "name", "new_code", "school_id", "sort_order", "visibility"],
   "subscriptions.addon": ["code", "doc"],
   "subscriptions.settings": ["credit_note_prefix", "default_enforcement", "expiry_allowed_features", "expiry_mode", "grace_days", "gst_enabled", "inactive_statuses", "invoice_footer",
-    "invoice_prefix", "max_trial_extension_days", "notifications", "price_change_notice_days", "proration_enabled", "renewal_reminder_days", "renewal_window_days", "sac_code",
+    "invoice_prefix", "manual_payment_details", "manual_payment_enabled", "max_trial_extension_days", "notifications", "payment_gateway_enabled", "price_change_notice_days", "proration_enabled", "renewal_reminder_days", "renewal_window_days", "sac_code",
     "seller_address", "seller_gstin", "seller_legal_name", "seller_state", "trial_conversion", "trial_enabled", "trial_plan_code", "trial_reminder_days", "usage_warn_percent"],
   "subscriptions.school_action": ["addon_code", "addons", "amount_paise", "confirmed", "days", "enabled", "ends_at", "enforcement", "feature_key", "interval", "limit_key", "method", "mode",
     "months", "notes", "plan_code", "quantity", "reference", "status", "until", "valid_until", "value"],
