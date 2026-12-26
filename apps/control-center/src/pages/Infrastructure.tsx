@@ -5,7 +5,7 @@ import { useApi } from '../lib/useApi'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
 import { fmtAgo, fmtBytes, fmtDate, fmtNum, fmtUsd, todayIST, title } from '../lib/format'
-import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Loading, Note, PageHeader, Tabs } from '../components/ui'
+import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Loading, Note, PageHeader, Tabs, PageLoading } from '../components/ui'
 import { BarList, Chart } from '../components/Chart'
 
 export function DatabasePage() {
@@ -17,7 +17,7 @@ export function DatabasePage() {
       <PageHeader title="Database" description="Health and structure of the shared Supabase Postgres database. Read-only: no SQL can be run from here."
         actions={<button className="icon-btn" onClick={reload} aria-label="Refresh"><RefreshCw size={16} /></button>} />
       <ErrorState error={error} retry={reload} />
-      {loading && !d ? <Loading /> : d && <>
+      {loading && !d ? <PageLoading /> : d && <>
         <div className="kpis">
           <Kpi label="Database size" value={fmtBytes(d.database.size_bytes)} hint={`Postgres ${d.database.version}`} />
           <Kpi label="Connections" value={fmtNum(Object.values(d.connections as Record<string, number>).reduce((a, b) => a + b, 0))} hint={`max ${d.database.max_connections} · ${Object.entries(d.connections).map(([k, v]) => `${v} ${k}`).join(', ')}`} />
@@ -69,10 +69,10 @@ export function AiPage() {
   const save = (kind: string, params: Record<string, unknown>) => async (reason: string) => { await api('ai.update', { p_kind: kind, p_params: params, p_reason: reason }); reload() }
   return (
     <>
-      <PageHeader title="AI & Agents" description="Acadamix AI usage, recorded per request by the acadamix-ai Edge Function. Prompts are not stored in usage logs."
+      <PageHeader title="AI and agents" description="Acadamix AI usage, recorded per request by the acadamix-ai Edge Function. Prompts are not stored in usage logs."
         actions={<DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />} />
       <ErrorState error={error} retry={reload} />
-      {loading && !d ? <Loading /> : d && <>
+      {loading && !d ? <PageLoading /> : d && <>
         <div className="kpis">
           <Kpi label="Requests" value={fmtNum(d.totals.requests)} hint={`${fmtNum(d.totals.failed)} failed`} tone={d.totals.failed ? 'warn' : undefined} />
           <Kpi label="Input tokens" value={fmtNum(d.totals.input_tokens)} /><Kpi label="Output tokens" value={fmtNum(d.totals.output_tokens)} />

@@ -5,7 +5,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { fmtDate, todayIST } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
 import { Chart } from '../../components/Chart'
-import { ActionDialog, Card, DataTable, Empty, ErrorState, Kpi, Loading, Note, PageHeader } from '../../components/ui'
+import { ActionDialog, Card, DataTable, Empty, ErrorState, Kpi, Note, PageHeader, PageLoading } from '../../components/ui'
 import { Field, money, MoneyInput, toast } from '../subscriptions/shared'
 import { BillBadge, BillDialog, gb, monthName, PdfButton, USAGE, usageAction, type Bill, type Row } from './shared'
 
@@ -50,7 +50,7 @@ export function StorageInvoices() {
   return <>
     <PageHeader title="Storage invoices and revenue" description="An invoice shows as paid only when recorded payments cover it." />
     <ErrorState error={error} retry={reload} />
-    {loading && !d ? <Loading /> : d && <>
+    {loading && !d ? <PageLoading /> : d && <>
       <div className="kpis"><Kpi label="Invoiced" value={money(sum((b) => b.total_paise))} hint={`${d.bills.length} invoices`} /><Kpi label="Received" value={money(sum((b) => b.paid_paise))} /><Kpi label="Outstanding" value={money(sum((b) => b.outstanding_paise))} /><Kpi label="Overdue" value={money(sum((b) => (b.is_overdue ? b.outstanding_paise : 0)))} tone={d.bills.some((b) => b.is_overdue) ? 'bad' : undefined} hint={`${d.bills.filter((b) => b.is_overdue).length} invoices`} /></div>
       <Card title="Invoices"><div className="table-toolbar"><div className="search"><Search size={15} /><input aria-label="Search invoices" placeholder="Invoice, school or School ID" value={q} onChange={(e) => setQ(e.target.value)} /></div><select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option><option value="pending">Pending</option><option value="overdue">Overdue</option><option value="partially_paid">Partially paid</option><option value="paid">Paid</option><option value="waived">Waived</option></select></div>
         {d.bills.length > 0 && !bills.length ? <Empty title="No invoice matches" /> : <BillTable bills={bills.slice(0, shown)} manage={manage} onAction={setRow} withSchool />}{bills.length > shown && <button className="btn mt" onClick={() => setShown(shown + 25)}>Show more</button>}</Card>

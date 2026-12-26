@@ -8,7 +8,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
 import { ChangePasswordScreen } from '../auth/AuthScreens'
 import { fmtAgo, fmtDate, fmtNum, title } from '../lib/format'
-import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Loading, Modal, Note, PageHeader, Tabs } from '../components/ui'
+import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Modal, Note, PageHeader, Tabs, PageLoading } from '../components/ui'
 import { BarList } from '../components/Chart'
 
 /* ------------------------------- Maps ------------------------------- */
@@ -25,9 +25,9 @@ export function MapsPage() {
   const count = (k: string) => Object.entries(filtered.reduce((m: Record<string, number>, s) => { const v = s[k] || 'Not set'; m[v] = (m[v] ?? 0) + 1; return m }, {})).map(([label, value]) => ({ label, value: value as number })).sort((a, b) => b.value - a.value)
   return (
     <>
-      <PageHeader title="Maps" description="School locations. Positions come only from a location an administrator set or approximated from the school's registered city, state and PIN code." />
+      <PageHeader title="Map" description="School locations. Positions come only from a location an administrator set or approximated from the school's registered city, state and PIN code." />
       <ErrorState error={error} retry={reload} />
-      {loading && !data ? <Loading /> : data && <>
+      {loading && !data ? <PageLoading /> : data && <>
         <div className="filters">
           <select value={f.state} onChange={(e) => setF({ ...f, state: e.target.value, city: '' })} aria-label="State"><option value="">All states</option>{uniq('state').map((s) => <option key={s}>{s}</option>)}</select>
           <select value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} aria-label="City"><option value="">All cities</option>{uniq('city', f.state ? schools.filter((s) => s.state === f.state) : schools).map((s) => <option key={s}>{s}</option>)}</select>
@@ -116,7 +116,7 @@ export function LogsPage() {
   const [audit, setAudit] = useState<any>(null); const [open, setOpen] = useState<any>(null)
   return (
     <>
-      <PageHeader title="System Logs" description="Audit trail, sign-ins, API calls, platform events, security, AI, payments, email, connectors and deployments. Personal data is masked."
+      <PageHeader title="System logs" description="Audit trail, sign-ins, API calls, platform events, security, AI, payments, email, connectors and deployments. Personal data is masked."
         actions={can('audit.read') && <button className="btn btn-sm" onClick={async () => setAudit(await api('audit.verify'))}><ShieldCheck size={14} />Verify audit integrity</button>} />
       {audit && <Note tone={audit.ok ? 'info' : 'warn'}>{audit.ok ? `Audit trail intact: ${fmtNum(audit.rows)} entries verified against the hash chain.` : `Audit chain broken at entries ${audit.broken.join(', ')}.`}</Note>}
       <div className="filters">
@@ -126,8 +126,8 @@ export function LogsPage() {
       </div>
       <ErrorState error={error} retry={reload} />
       <Card>
-        {loading && !data ? <Loading /> : data && (data.rows.length ? <table className="table logs"><thead><tr><th>Time (IST)</th><th>Source</th><th>Level</th><th>Message</th></tr></thead>
-          <tbody>{data.rows.map((r: any, i: number) => <tr key={i} onClick={() => setOpen(r)} className="clickable"><td className="nowrap">{fmtDate(r.at, true)}</td><td><span className="tag">{r.source}</span></td><td><Badge value={r.level} /></td><td className="mono small">{r.message}</td></tr>)}</tbody></table>
+        {loading && !data ? <PageLoading /> : data && (data.rows.length ? <div className="table-scroll"><table className="table logs"><thead><tr><th>Time (IST)</th><th>Source</th><th>Level</th><th>Message</th></tr></thead>
+          <tbody>{data.rows.map((r: any, i: number) => <tr key={i} tabIndex={0} onClick={() => setOpen(r)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(r) }} className="clickable"><td className="nowrap">{fmtDate(r.at, true)}</td><td><span className="tag">{r.source}</span></td><td><Badge value={r.level} /></td><td className="mono small">{r.message}</td></tr>)}</tbody></table></div>
           : <Empty title="No log entries">Nothing was recorded for this source and range.</Empty>)}
         {data && <div className="pager"><button className="btn btn-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button><span className="muted small">Page {page + 1}</span><button className="btn btn-sm" disabled={data.rows.length < 100} onClick={() => setPage(page + 1)}>Next</button></div>}
       </Card>
@@ -146,9 +146,9 @@ export function SettingsPage() {
   const setTab = (t: string) => setSp({ tab: t })
   return (
     <>
-      <PageHeader title="Platform Settings" description="Global configuration of RADX Control Center. Changes are audited; security-critical settings are reserved for the Super Owner." />
+      <PageHeader title="Platform settings" description="Global configuration of RADX Control Center. Changes are audited; security-critical settings are reserved for the Super Owner." />
       <ErrorState error={error} retry={reload} />
-      {loading && !d ? <Loading /> : d && <>
+      {loading && !d ? <PageLoading /> : d && <>
         <Tabs value={tab} onChange={setTab} tabs={[{ id: 'general', label: 'General' }, { id: 'security', label: 'Security & sessions' }, { id: 'notifications', label: 'Notifications' },
           { id: 'admins', label: 'Administrators', hidden: !d.admins.length }, { id: 'roles', label: 'Roles & permissions' }, { id: 'account', label: 'My account' }]} />
         {tab === 'general' && <GeneralSettings d={d} reload={() => { reload(); refresh() }} />}

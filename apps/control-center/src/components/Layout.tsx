@@ -1,53 +1,52 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import {
-  Activity, Bell, Boxes, ChevronDown, CloudDownload, Database, ExternalLink, FileText, Globe, LayoutDashboard, LogOut, Mail,
-  Menu, Moon, Search, Settings, ShieldAlert, Sun, Wrench,
-} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Bell, Building, ChevronRight, ExternalLink, LogOut, Menu, PanelLeft, Search, ShieldCheck, SlidersHorizontal, TriangleAlert, UserRound } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { api } from '../lib/api'
-import { lastProduct, PRODUCT_CONSOLES, productBase, rememberProduct, STATUS_LABEL, useProducts, type NavItem, type Product } from '../lib/products'
+import { useDismiss } from '../lib/focus'
+import { fmtAgo } from '../lib/format'
+import { areas as areasOf, locate, type Area } from '../lib/nav'
+import { rememberPath, usePrefs } from '../lib/prefs'
+import { useProducts } from '../lib/products'
+import { Command } from './Command'
+import { Seg } from './ui'
 
-/** Company-wide screens: they cover RADX as a whole, whatever the product. Product screens live in lib/products.tsx. */
-export const NAV: NavItem[] = [
-  { to: '/', label: 'Company Overview', icon: LayoutDashboard, perm: 'overview.read', group: 'RADX' },
-  { to: '/products', label: 'Products', icon: Boxes, perm: '', group: 'RADX' },
-  { to: '/website', label: 'Website & Application Releases', icon: Globe, perm: 'website.read', group: 'RADX' },
-  { to: '/software-updates', label: 'Software Updates', icon: CloudDownload, perm: 'releases.read', group: 'RADX' },
-  { to: '/emails', label: 'Emails', icon: Mail, perm: 'emails.read', group: 'RADX' },
-  { to: '/notifications', label: 'Notifications', icon: Bell, perm: 'notifications.read', group: 'Operations' },
-  { to: '/security', label: 'Security Center', icon: ShieldAlert, perm: 'security.read', group: 'Operations' },
-  { to: '/dependencies', label: 'Dependencies', icon: Wrench, perm: 'health.read', group: 'Operations' },
-  { to: '/logs', label: 'System Logs', icon: FileText, perm: 'logs.read', group: 'Operations' },
-  { to: '/database', label: 'Database', icon: Database, perm: 'database.read', group: 'Infrastructure' },
-  { to: '/settings', label: 'Platform Settings', icon: Settings, perm: 'settings.read', group: 'Infrastructure' },
-]
-
-/** Every screen the admin can open: company screens plus each product's console. */
-export function allNav(products: Product[] | null): NavItem[] {
-  const out = [...NAV]
-  for (const p of products ?? []) for (const n of PRODUCT_CONSOLES[p.slug] ?? []) out.push({ ...n, to: productBase(p.slug) + n.to, label: n.to ? `${p.name}: ${n.label}` : `${p.name} overview`, group: p.name })
-  return out
-}
-
-export function useTheme() {
-  const [theme, setTheme] = useState<string>(() => localStorage.getItem('radx-control-theme') ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('radx-control-theme', theme) }, [theme])
-  return [theme, setTheme] as const
-}
-
+type Notice = { id: number; title: string; body?: string | null; priority: string; link: string | null; created_at?: string }
 type Toast = { id: number; title: string; priority: string; link?: string | null }
+const LAMP: Record<string, string> = { critical: 'down', high: 'degraded', normal: 'ok', low: '' }
 
 export function Layout({ children }: { children: ReactNode }) {
   const { me, can, signOut } = useAuth()
-  const [theme, setTheme] = useTheme()
+  const prefs = usePrefs()
   const [unread, setUnread] = useState(me?.unread_notifications ?? 0)
+  const [latest, setLatest] = useState<Notice[]>([])
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [open, setOpen] = useState(false)
-  const [menu, setMenu] = useState(false)
-  const loc = useLocation()
-  const navigate = useNavigate()
-  useEffect(() => { setOpen(false); setMenu(false) }, [loc.pathname])
+  const [open, setOpen] = useState(false), [find, setFind] = useState(false), [wide, setWide] = useState(false)
+  const loc = useLocation(), navigate = useNavigate(), page = useRef<HTMLElement>(null)
+  const { products } = useProducts()
+  const list = useMemo(() => areasOf(products, can), [products, can])
+  const { area, page: here } = locate(list, loc.pathname)
+  const deeper = here && loc.pathname !== here.to
+
+  // a new page starts at the top, closes the menu, and gets its own title and a place in "Opened recently"
+  const first = useRef(true)
+  useEffect(() => {
+    setOpen(false); window.scrollTo(0, 0)
+    document.querySelector('.subnav .active')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    if (!first.current) page.current?.focus({ preventScroll: true })
+    first.current = false
+  }, [loc.pathname])
+  useEffect(() => { document.title = here ? `${here.label} | ${area?.title ?? 'RADX'}` : 'RADX Control Center'; if (here) rememberPath(here.to) }, [here, area])
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]')
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFind((f) => !f) }
+      else if (e.key === '/' && !typing && !document.querySelector('[aria-modal]')) { e.preventDefault(); setFind(true) }
+      else if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [])
 
   // Notifications are persisted server-side; the browser polls them through the session proxy (no token in the page).
   const lastSeen = useRef<number | null>(null)
@@ -56,10 +55,10 @@ export function Layout({ children }: { children: ReactNode }) {
     let stopped = false
     const poll = async () => {
       try {
-        const r = await api<{ unread: number; rows: { id: number; title: string; priority: string; link: string | null }[] }>('notifications.list', { p_unread_only: true, p_page: 0 })
+        const r = await api<{ unread: number; rows: Notice[] }>('notifications.list', { p_unread_only: true, p_page: 0 })
         if (stopped) return
-        setUnread(r.unread)
         const items = r.rows ?? []
+        setUnread(r.unread); setLatest(items.slice(0, 6))
         const newest = items.reduce((m, n) => Math.max(m, n.id), lastSeen.current ?? 0)
         if (lastSeen.current !== null) {
           const fresh = items.filter((n) => n.id > (lastSeen.current as number)).slice(0, 3)
@@ -92,127 +91,87 @@ export function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('radx:toast', onToast)
   }, [])
 
-  const { products } = useProducts()
-  const groups = useMemo(() => {
-    const g: Record<string, NavItem[]> = {}
-    NAV.filter((n) => !n.perm || can(n.perm)).forEach((n) => { (g[n.group] ??= []).push(n) })
-    return g
-  }, [can])
-  // The product being worked on: the one in the address, else the last one picked, else the first live product.
-  const urlSlug = loc.pathname.match(/^\/p\/([a-z0-9-]+)/)?.[1] ?? null
-  useEffect(() => { if (urlSlug) rememberProduct(urlSlug) }, [urlSlug])
-  const current: Product | undefined = products?.find((p) => p.slug === (urlSlug ?? lastProduct())) ?? products?.find((p) => p.status === 'live') ?? products?.[0]
-  const productNav = current ? (PRODUCT_CONSOLES[current.slug] ?? [{ to: '', label: 'Product home', icon: Boxes, perm: '' }]).filter((n) => !n.perm || can(n.perm)) : []
-
+  const closeFind = useCallback(() => setFind(false), [])
   return (
-    <div className={`app ${open ? 'nav-open' : ''}`}>
-      <aside className="sidebar">
-        <div className="brand"><img src="/radx.svg" alt="" width={26} height={26} /><div><strong>{me?.settings.platform_name ?? 'RADX Control Center'}</strong><span>All RADX products</span></div></div>
-        <nav>
-          {Object.entries(groups).slice(0, 1).map(([group, items]) => <NavGroup key={group} group={group} items={items} unread={unread} />)}
-          {current && <div className="nav-group product-group" style={current.accent_color ? { ['--product' as string]: current.accent_color } : undefined}>
-            <ProductSwitcher products={products ?? []} current={current} />
-            {productNav.map((n) => { const to = productBase(current.slug) + n.to
-              return <NavLink key={to} to={to} end={!n.to} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}><n.icon size={16} /><span>{n.label}</span></NavLink> })}
-            {current.app_url && <a className="nav-item nav-ext" href={current.app_url} target="_blank" rel="noreferrer"><ExternalLink size={16} /><span>Open {current.name}</span></a>}
-          </div>}
-          {Object.entries(groups).slice(1).map(([group, items]) => <NavGroup key={group} group={group} items={items} unread={unread} />)}
-        </nav>
-        <div className="sidebar-foot"><Activity size={13} /><span>{me?.settings.maintenance_mode ? 'Maintenance notice is ON' : 'All actions are audited'}</span></div>
-      </aside>
+    <div className={`app ${open ? 'nav-open' : ''} ${wide ? 'focus' : ''}`}>
+      <a className="skip" href="#page" onClick={(e) => { e.preventDefault(); page.current?.focus() }}>Skip to the page</a>
+      <nav className="rail" aria-label="Areas">
+        <Link to="/" className="rail-logo" aria-label="RADX Control Center, overview"><img src="/radx.svg" alt="" width={40} height={40} /></Link>
+        {list.map((a) => <RailItem key={a.id} area={a} active={a.id === area?.id} unread={a.id === 'operations' ? unread : 0} />)}
+      </nav>
+      <nav className="pages" aria-label={area ? `${area.title} pages` : 'Pages'}>
+        <div className="pages-head"><strong>{area?.title ?? me?.settings.platform_name ?? 'RADX'}</strong>{area?.hint && <small>{area.hint}</small>}</div>
+        {area && [...new Set(area.items.map((n) => n.group))].map((g) => <div className="nav-group" key={g}>
+          {g && <span className="nav-group-label">{g}</span>}
+          {area.items.filter((n) => n.group === g).map((n) => <Link key={n.to} to={n.to} className={`nav-item ${here?.to === n.to ? 'active' : ''}`} aria-current={here?.to === n.to ? 'page' : undefined}>
+            <n.icon size={17} aria-hidden /><span>{n.label}</span>{n.to === '/notifications' && unread > 0 && <em className="count" style={{ fontStyle: 'normal' }}>{unread > 99 ? '99+' : unread}</em>}</Link>)}
+        </div>)}
+        {area?.product?.app_url && <div className="nav-group"><a className="nav-item" href={area.product.app_url} target="_blank" rel="noreferrer"><ExternalLink size={17} aria-hidden /><span>Open {area.label}</span></a></div>}
+        <div className="pages-foot">{me?.settings.maintenance_mode ? <><TriangleAlert size={15} aria-hidden />Maintenance notice is on</> : <><ShieldCheck size={15} aria-hidden />Every action is recorded</>}</div>
+      </nav>
+      <button className="scrim" aria-label="Close the menu" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)} />
       <div className="main">
         <header className="topbar">
-          <button className="icon-btn mobile-only" onClick={() => setOpen(!open)} aria-label="Menu"><Menu size={18} /></button>
-          <GlobalSearch />
+          <button className="icon-btn mobile-only" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Menu size={20} /></button>
+          <button className="icon-btn wide-only" onClick={() => setWide(!wide)} aria-label={wide ? 'Show the page list' : 'Hide the page list'} aria-pressed={wide} title={wide ? 'Show the page list' : 'Hide the page list'}><PanelLeft size={18} /></button>
+          <div className="crumbs">
+            {area && <Link to={area.items[0].to}>{area.title}</Link>}{here && <><ChevronRight size={14} aria-hidden />{deeper ? <Link to={here.to}>{here.label}</Link> : <strong>{here.label}</strong>}</>}
+          </div>
           <div className="topbar-right">
-            {can('notifications.read') && <button className="icon-btn bell" onClick={() => navigate('/notifications')} aria-label={`${unread} unread notifications`}><Bell size={18} />{unread > 0 && <span className="bell-dot">{unread > 99 ? '99+' : unread}</span>}</button>}
-            <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-            <div className="usermenu">
-              <button className="user-btn" onClick={() => setMenu(!menu)}><span className="avatar">{(me?.full_name || me?.email || '?').slice(0, 1).toUpperCase()}</span><span className="user-meta"><strong>{me?.full_name || me?.email}</strong><small>{me?.role_name}</small></span></button>
-              {menu && <div className="dropdown">
-                <div className="dropdown-head"><strong>{me?.email}</strong><small>{me?.role_name}</small></div>
-                <button onClick={() => navigate('/settings?tab=account')}>My account</button>
-                <button onClick={() => signOut('Signed out.')}><LogOut size={14} />Sign out</button>
-                <button onClick={() => signOut('Signed out on all devices.', true)}><LogOut size={14} />Sign out everywhere</button>
-              </div>}
-            </div>
+            <button className="find-btn" onClick={() => setFind(true)} aria-label="Search"><Search size={16} aria-hidden /><span>Find anything</span><kbd>Ctrl K</kbd></button>
+            {can('notifications.read') && <BellMenu unread={unread} rows={latest} />}
+            <Account me={me} prefs={prefs} signOut={signOut} />
           </div>
         </header>
-        <main className="content">{children}</main>
+        <main className="content" id="page" tabIndex={-1} ref={page}>{children}</main>
       </div>
-      <div className="toasts" aria-live="polite">{toasts.map((t) => <button key={t.id} className={`toast toast-${t.priority}`} onClick={() => { if (t.link) navigate(t.link); setToasts((x) => x.filter((y) => y.id !== t.id)) }}><Bell size={14} />{t.title}</button>)}</div>
+      {find && <Command areas={list} onClose={closeFind} setTheme={prefs.setTheme} />}
+      <div className="toasts" role="status" aria-live="polite">{toasts.map((t) => <button key={t.id} className={`toast toast-${t.priority}`} onClick={() => { if (t.link) navigate(t.link); setToasts((x) => x.filter((y) => y.id !== t.id)) }}><Bell size={15} aria-hidden /><span>{t.title}</span></button>)}</div>
     </div>
   )
 }
 
-function NavGroup({ group, items, unread }: { group: string; items: NavItem[]; unread: number }) {
+function RailItem({ area: a, active, unread }: { area: Area; active: boolean; unread: number }) {
   return (
-    <div className="nav-group"><span className="nav-group-label">{group}</span>
-      {items.map((n) => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-        <n.icon size={16} /><span>{n.label}</span>{n.to === '/notifications' && unread > 0 && <em className="nav-badge">{unread > 99 ? '99+' : unread}</em>}</NavLink>)}
-    </div>
+    <Link to={a.items[0].to} className={`rail-item ${active ? 'active' : ''}`} aria-current={active ? 'true' : undefined} title={a.title}>
+      {a.product ? <span aria-hidden className="rail-mark" style={a.product.accent_color ? { ['--product' as string]: a.product.accent_color } : undefined}>{a.label.slice(0, 1).toUpperCase()}</span> : a.id === 'company' ? <Building size={21} aria-hidden /> : <SlidersHorizontal size={21} aria-hidden />}
+      {a.label}{unread > 0 && <span className="count" aria-label={`${unread} unread notifications`}>{unread > 99 ? '99+' : unread}</span>}
+    </Link>
   )
 }
 
-/** Picks which RADX product the product section of the menu shows. */
-function ProductSwitcher({ products, current }: { products: Product[]; current: Product }) {
-  const [open, setOpen] = useState(false)
-  const navigate = useNavigate()
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', close); return () => document.removeEventListener('mousedown', close)
-  }, [open])
-  const pick = (p: Product) => { rememberProduct(p.slug); setOpen(false); navigate(productBase(p.slug)) }
+function BellMenu({ unread, rows }: { unread: number; rows: Notice[] }) {
+  const [open, setOpen] = useState(false), ref = useRef<HTMLDivElement>(null), navigate = useNavigate(), loc = useLocation()
+  useDismiss(ref, open, () => setOpen(false))
+  useEffect(() => setOpen(false), [loc.pathname])
   return (
-    <div className="pswitch" ref={ref}>
-      <span className="nav-group-label">Product</span>
-      <button className="pswitch-btn" onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
-        <span className="pdot" style={{ background: current.accent_color ?? 'var(--brand)' }} />
-        <span className="pswitch-name"><strong>{current.name}</strong><small>{STATUS_LABEL[current.status]}</small></span>
-        <ChevronDown size={15} />
-      </button>
-      {open && <div className="pswitch-menu" role="listbox" aria-label="RADX products">
-        {products.map((p) => <button key={p.slug} role="option" aria-selected={p.slug === current.slug} className={p.slug === current.slug ? 'active' : ''} onClick={() => pick(p)}>
-          <span className="pdot" style={{ background: p.accent_color ?? 'var(--brand)' }} /><span>{p.name}</span><small>{STATUS_LABEL[p.status]}</small></button>)}
-        <button className="pswitch-all" onClick={() => { setOpen(false); navigate('/products') }}><Boxes size={14} />All products</button>
+    <div className="menu-wrap" ref={ref}>
+      <button className="icon-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${unread} unread notifications`}><Bell size={19} />{unread > 0 && <span className="count">{unread > 99 ? '99+' : unread}</span>}</button>
+      {open && <div className="dropdown bell-menu">
+        <header><strong>Unread notifications</strong><span className="muted">{unread}</span></header>
+        {rows.length ? <ul>{rows.map((n) => <li key={n.id}><button onClick={() => { setOpen(false); navigate(n.link || '/notifications') }}><span className={`lamp ${LAMP[n.priority] ?? ''}`} aria-hidden /><strong>{n.title}</strong><small>{n.body ? `${n.body.slice(0, 90)}. ` : ''}{fmtAgo(n.created_at)}</small></button></li>)}</ul>
+          : <div className="state">You have read everything.</div>}
+        <footer><Link to="/notifications">All notifications</Link></footer>
       </div>}
     </div>
   )
 }
 
-function GlobalSearch() {
-  const { can } = useAuth()
-  const { products } = useProducts()
-  const [q, setQ] = useState(''); const [focus, setFocus] = useState(false)
-  const [schools, setSchools] = useState<{ school_id: string; school_name: string; city: string }[] | null>(null)
-  const [requests, setRequests] = useState<{ id: string; request_no: string; title: string }[] | null>(null)
-  const navigate = useNavigate(); const box = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); box.current?.focus() } }
-    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
-  }, [])
-  useEffect(() => {
-    if (!focus) return
-    if (schools === null && can('schools.read')) api('schools.list').then(setSchools).catch(() => setSchools([]))
-    if (requests === null && can('requests.read')) api('requests.list', {}).then((r) => setRequests(r.rows)).catch(() => setRequests([]))
-  }, [focus, schools, requests, can])
-  const s = q.trim().toLowerCase()
-  const results = s ? [
-    ...(products ?? []).filter((p) => `${p.name} ${p.slug}`.toLowerCase().includes(s)).map((p) => ({ label: p.name, hint: 'Product', to: productBase(p.slug) })),
-    ...allNav(products).filter((n) => (!n.perm || can(n.perm)) && n.label.toLowerCase().includes(s)).map((n) => ({ label: n.label, hint: 'Page', to: n.to })),
-    ...(schools ?? []).filter((x) => `${x.school_name} ${x.school_id} ${x.city}`.toLowerCase().includes(s)).slice(0, 6).map((x) => ({ label: x.school_name, hint: `Acadamix school · ${x.school_id}`, to: `/p/acadamix/schools/${x.school_id}` })),
-    ...(requests ?? []).filter((x) => `${x.request_no} ${x.title}`.toLowerCase().includes(s)).slice(0, 5).map((x) => ({ label: x.title, hint: x.request_no, to: `/p/acadamix/requests/${x.id}` })),
-  ].slice(0, 12) : []
+function Account({ me, prefs, signOut }: { me: ReturnType<typeof useAuth>['me']; prefs: ReturnType<typeof usePrefs>; signOut: ReturnType<typeof useAuth>['signOut'] }) {
+  const [open, setOpen] = useState(false), ref = useRef<HTMLDivElement>(null), navigate = useNavigate()
+  useDismiss(ref, open, () => setOpen(false))
   return (
-    <div className="gsearch">
-      <Search size={15} />
-      <input ref={box} placeholder="Search products, pages, schools…  (Ctrl K)" value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 150)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && results[0]) { navigate(results[0].to); setQ('') } }} aria-label="Global search" />
-      {focus && s && <div className="gsearch-results">{results.length ? results.map((r) => <button key={r.to + r.hint} onMouseDown={() => { navigate(r.to); setQ('') }}><span>{r.label}</span><small>{r.hint}</small></button>) : <div className="muted small pad">No matches</div>}</div>}
+    <div className="menu-wrap" ref={ref}>
+      <button className="user-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Your account and display"><span className="avatar">{(me?.full_name || me?.email || '?').slice(0, 1).toUpperCase()}</span></button>
+      {open && <div className="dropdown">
+        <div className="dropdown-head"><strong>{me?.full_name || me?.email}</strong><small>{me?.email}</small><small>{me?.role_name}</small></div>
+        <div className="menu-set"><span>Theme</span><Seg label="Theme" value={prefs.theme} onChange={prefs.setTheme} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']]} /></div>
+        <div className="menu-set"><span>Rows</span><Seg label="Rows" value={prefs.density} onChange={prefs.setDensity} options={[['comfortable', 'Roomy'], ['compact', 'Compact']]} /></div>
+        <div className="menu-sep" />
+        <button className="mi" onClick={() => { setOpen(false); navigate('/settings?tab=account') }}><UserRound size={16} />My account</button>
+        <button className="mi" onClick={() => signOut('Signed out.')}><LogOut size={16} />Sign out</button>
+        <button className="mi" onClick={() => signOut('Signed out on all devices.', true)}><LogOut size={16} />Sign out everywhere</button>
+      </div>}
     </div>
   )
 }
-
-export function Boxed({ children }: { children: ReactNode }) { return <div className="boxed"><Boxes size={14} />{children}</div> }

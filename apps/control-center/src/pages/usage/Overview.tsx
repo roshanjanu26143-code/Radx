@@ -4,7 +4,7 @@ import { FileText, HardDrive, IndianRupee, RefreshCw } from 'lucide-react'
 import { fmtAgo, fmtBytes, fmtDate, fmtNum, todayIST } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
 import { BarList, Chart } from '../../components/Chart'
-import { Card, Empty, ErrorState, Kpi, Loading, PageHeader } from '../../components/ui'
+import { Card, Empty, ErrorState, Kpi, PageHeader, PageLoading } from '../../components/ui'
 import { money } from '../subscriptions/shared'
 import { gb, monthName, USAGE, UsageBar, type SchoolRow } from './shared'
 
@@ -27,11 +27,11 @@ export function UsageOverview() {
   const top = d ? [...d.schools].sort((a, b) => b.used_bytes - a.used_bytes) : []
   const waiting = d?.schools.filter((s) => s.pending_request_bytes).length ?? 0
   return <>
-    <PageHeader title="Usage, Storage & Billing" description={d?.last_sync_at ? `Measured from stored files every 5 minutes. Last measured ${fmtAgo(d.last_sync_at)}.` : 'Measured from stored files every 5 minutes.'} actions={<button className="icon-btn" onClick={reload} aria-label="Refresh"><RefreshCw size={16} /></button>} />
+    <PageHeader title="Usage and storage" description={d?.last_sync_at ? `Measured from stored files every 5 minutes. Last measured ${fmtAgo(d.last_sync_at)}.` : 'Measured from stored files every 5 minutes.'} actions={<button className="icon-btn" onClick={reload} aria-label="Refresh"><RefreshCw size={16} /></button>} />
     <div className="filters" role="group" aria-label="Date range"><div className="seg">{RANGES.map(([label, get]) => <button key={label} aria-pressed={name === label} onClick={() => { setName(label); setRange(get()) }}>{label}</button>)}<button aria-pressed={name === 'Custom'} onClick={() => setName('Custom')}>Custom range</button></div>
       {name === 'Custom' && <span className="row-gap"><input type="date" aria-label="From" value={range[0]} max={range[1]} onChange={(e) => e.target.value && setRange([e.target.value, range[1]])} /><span className="muted">to</span><input type="date" aria-label="To" value={range[1]} min={range[0]} max={todayIST()} onChange={(e) => e.target.value && setRange([range[0], e.target.value])} /></span>}</div>
     <ErrorState error={error} retry={reload} />
-    {loading && !d ? <Loading /> : d && <>
+    {loading && !d ? <PageLoading /> : d && <>
       <div className="kpis kpis-5">
         <Kpi label="Registered schools" value={fmtNum(d.totals.registered)} hint={`${fmtNum(d.totals.active)} active`} />
         <Kpi label="Storage used" value={gb(d.totals.used_bytes)} hint={`${fmtNum(d.totals.images_count)} images, ${fmtNum(d.totals.files_count)} files`} />

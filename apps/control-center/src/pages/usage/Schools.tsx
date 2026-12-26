@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { LayoutGrid, List, Search } from 'lucide-react'
 import { fmtAgo, fmtNum } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
-import { Badge, Card, DataTable, Empty, ErrorState, Loading, Note, PageHeader } from '../../components/ui'
+import { Badge, Card, DataTable, Empty, ErrorState, Note, PageHeader, PageLoading } from '../../components/ui'
 import { money } from '../subscriptions/shared'
 import { BillBadge, gb, STEP, USAGE, UsageBar, type SchoolRow, type StorageRequest } from './shared'
 
@@ -35,7 +35,7 @@ export function SchoolCards() {
       {d && <span className="muted small">{rows.length} of {d.schools.length} schools</span>}
     </div>
     <ErrorState error={error} retry={reload} />
-    {loading && !d ? <Loading /> : d && (!rows.length ? <Card><Empty title="No school matches">Change the search or filters.</Empty></Card> : table ? <Card><DataTable rows={rows} exportName="school-storage" columns={[
+    {loading && !d ? <PageLoading /> : d && (!rows.length ? <Card><Empty title="No school matches">Change the search or filters.</Empty></Card> : table ? <Card><DataTable rows={rows} exportName="school-storage" columns={[
       { key: 'school_name', label: 'School', render: (s) => <Link to={`${USAGE}/schools/${s.school_id}`}>{s.school_name}<small className="muted block">{s.school_id}</small></Link> }, { key: 'plan_name', label: 'Package' },
       { key: 'used_bytes', label: 'Used', align: 'right', render: (s) => gb(s.used_bytes), csv: (s) => gb(s.used_bytes) }, { key: 'allocated_bytes', label: 'Allocated', align: 'right', render: (s) => gb(s.allocated_bytes), csv: (s) => gb(s.allocated_bytes) }, { key: 'percent', label: 'Used %', align: 'right' },
       { key: 'images_count', label: 'Images', align: 'right', render: (s) => fmtNum(s.images_count) }, { key: 'files_count', label: 'Files', align: 'right', render: (s) => fmtNum(s.files_count) },
@@ -62,7 +62,7 @@ export function SchoolContacts() {
   return <>
     <PageHeader title="School contacts" description="The contact details each school gave to RADX." />
     <ErrorState error={error} retry={reload} />
-    {loading && !d ? <Loading /> : d && <Card><DataTable rows={d.schools.filter((s) => !status || s.account_status === status)} searchKeys={['school_name', 'school_id', 'email', 'phone']} exportName="school-contacts" pageSize={20}
+    {loading && !d ? <PageLoading /> : d && <Card><DataTable rows={d.schools.filter((s) => !status || s.account_status === status)} searchKeys={['school_name', 'school_id', 'email', 'phone']} exportName="school-contacts" pageSize={20}
       toolbar={<select aria-label="Account status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All schools</option><option value="active">Active</option><option value="suspended">Suspended</option></select>} columns={[
         { key: 'school_name', label: 'School', render: (s) => <Link to={`${USAGE}/schools/${s.school_id}`}>{s.school_name}<small className="muted block">{s.school_id}</small></Link> },
         { key: 'email', label: 'Email', render: (s) => s.email ? <a href={`mailto:${s.email}`}>{s.email}</a> : <span className="muted">Not given</span> }, { key: 'phone', label: 'Phone', render: (s) => s.phone ? <a href={`tel:${s.phone}`}>{s.phone}</a> : <span className="muted">Not given</span> },

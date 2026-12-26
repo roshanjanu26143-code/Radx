@@ -18,25 +18,25 @@ export type Product = {
   latest_release: string | null; releases_published: number; downloads_30d: number
 }
 
-export type NavItem = { to: string; label: string; icon: typeof Gauge; perm: string; group: string }
+export type NavItem = { to: string; label: string; icon: typeof Gauge; perm: string; group: string }  // group: the heading it stands under in the menu
 
 export const productBase = (slug: string) => `/p/${slug}`
 
 /** Screens per product. Paths are relative to /p/<slug>. */
-export const PRODUCT_CONSOLES: Record<string, Omit<NavItem, 'group'>[]> = {
+export const PRODUCT_CONSOLES: Record<string, NavItem[]> = {
   acadamix: [
-    { to: '', label: 'Overview', icon: LayoutDashboard, perm: 'overview.read' },
-    { to: '/schools', label: 'Schools & Tenants', icon: Building2, perm: 'schools.read' },
-    { to: '/usage', label: 'Usage, Storage & Billing', icon: Gauge, perm: 'storage.read' },
-    { to: '/users', label: 'Users', icon: Users, perm: 'users.read' },
-    { to: '/analytics', label: 'Analytics', icon: BarChart3, perm: 'analytics.read' },
-    { to: '/subscriptions', label: 'Subscription Management', icon: Package, perm: 'billing.read' },
-    { to: '/billing', label: 'Payments & Billing', icon: CreditCard, perm: 'billing.read' },
-    { to: '/requests', label: 'Requests', icon: Inbox, perm: 'requests.read' },
-    { to: '/ai', label: 'AI & Agents', icon: Cpu, perm: 'ai.read' },
-    { to: '/campus-safety', label: 'Campus Safety', icon: Cctv, perm: 'safety.read' },
-    { to: '/connectors', label: 'Connectors', icon: Plug, perm: 'connectors.read' },
-    { to: '/maps', label: 'Maps', icon: MapIcon, perm: 'maps.read' },
+    { to: '', label: 'Overview', icon: LayoutDashboard, perm: 'overview.read', group: '' },
+    { to: '/analytics', label: 'Analytics', icon: BarChart3, perm: 'analytics.read', group: '' },
+    { to: '/schools', label: 'Schools', icon: Building2, perm: 'schools.read', group: 'Customers' },
+    { to: '/users', label: 'Users', icon: Users, perm: 'users.read', group: 'Customers' },
+    { to: '/requests', label: 'Requests', icon: Inbox, perm: 'requests.read', group: 'Customers' },
+    { to: '/maps', label: 'Map', icon: MapIcon, perm: 'maps.read', group: 'Customers' },
+    { to: '/subscriptions', label: 'Subscriptions', icon: Package, perm: 'billing.read', group: 'Money' },
+    { to: '/billing', label: 'Payments', icon: CreditCard, perm: 'billing.read', group: 'Money' },
+    { to: '/usage', label: 'Usage and storage', icon: Gauge, perm: 'storage.read', group: 'Money' },
+    { to: '/ai', label: 'AI and agents', icon: Cpu, perm: 'ai.read', group: 'Services' },
+    { to: '/campus-safety', label: 'Campus Safety', icon: Cctv, perm: 'safety.read', group: 'Services' },
+    { to: '/connectors', label: 'Connectors', icon: Plug, perm: 'connectors.read', group: 'Services' },
   ],
 }
 
@@ -67,6 +67,6 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
 
 export const useProducts = () => useContext(ProductsContext)
 
-const KEY = 'radx-control-product'
-export const rememberProduct = (slug: string) => { try { localStorage.setItem(KEY, slug) } catch { /* private mode */ } }
-export const lastProduct = () => { try { return localStorage.getItem(KEY) } catch { return null } }
+/** The product name without the company in front, for tight places. */
+export const shortName = (p: Product) => p.name.replace(/^RADX\s+/i, '')
+

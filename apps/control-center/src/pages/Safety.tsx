@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { api } from '../lib/api'
 import { fmtBytes, fmtNum } from '../lib/format'
 import { useApi } from '../lib/useApi'
-import { ActionDialog, Badge, Card, DataTable, ErrorState, Kpi, Loading, Note, PageHeader } from '../components/ui'
+import { ActionDialog, Badge, Card, DataTable, ErrorState, Kpi, Note, PageHeader, PageLoading } from '../components/ui'
 import { Field, fmtLimit, toast, useAsk } from './subscriptions/shared'
 
 const MATURITY: Record<string, [string, string]> = { standard: ['active', 'Standard'], experimental: ['pending', 'Early version'], needs_model: ['high', 'Needs a separate model'] }
@@ -14,7 +14,7 @@ const update = (action: string, params: Record<string, unknown>, reason: string)
 export default function SafetyPage() {
   const { can } = useAuth(); const manage = can('safety.manage'); const { data: d, error, loading, reload } = useApi<any>('safety.overview'); const [ask, dialog] = useAsk(); const [edit, setEdit] = useState<any>(null)
   if (error) return <ErrorState error={error} retry={reload} />
-  if (loading && !d) return <Loading />
+  if (loading && !d) return <PageLoading />
   const on = d.settings?.is_available, schools = d.schools as any[], sum = (k: string) => schools.reduce((t, s) => t + Number(s[k] ?? 0), 0)
   const limit = (s: any, k: string, unit: string) => { const v = s.limits?.[k]; return v === null || v === undefined ? '' : ` of ${fmtLimit(unit, v, Number(v) < 0)}` }
   return <>

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Download } from 'lucide-react'
 import { useApi } from '../lib/useApi'
 import { download, fmtAgo, fmtBytes, fmtDate, fmtInr, fmtNum, pct, toCsv, todayIST, title } from '../lib/format'
-import { ActionDialog, Badge, Card, DataTable, DateRange, ErrorState, Kpi, Loading, Meter, Note, PageHeader } from '../components/ui'
+import { ActionDialog, Badge, Card, DataTable, DateRange, ErrorState, Kpi, Meter, Note, PageHeader, PageLoading } from '../components/ui'
 import { BarList, Chart } from '../components/Chart'
 import { useAuth } from '../auth/AuthProvider'
 import { api, auditedDownload } from '../lib/api'
@@ -20,7 +20,7 @@ export function UsersPage() {
         <div className="table-toolbar">
           <form className="search" onSubmit={(e) => { e.preventDefault(); setPage(0); setQ(search) }}><input placeholder="Search email, press Enter" value={search} onChange={(e) => setSearch(e.target.value)} /></form>
         </div>
-        {loading && !data ? <Loading /> : data && <>
+        {loading && !data ? <PageLoading /> : data && <>
           <DataTable rows={data.rows} pageSize={50} exportName="users" columns={[
             { key: 'email', label: 'Email' }, { key: 'kind', label: 'Type', render: (r) => title(r.kind) },
             { key: 'role', label: 'Role' }, { key: 'status', label: 'Status', render: (r) => <Badge value={r.banned ? 'suspended' : r.status} /> },
@@ -54,7 +54,7 @@ export function AnalyticsPage() {
       <PageHeader title="Analytics" description="Trends from recorded data, compared with the previous period of the same length."
         actions={<><DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />{data && <button className="btn btn-sm" onClick={() => auditedDownload('radx-analytics', data.series.length, () => download(`radx-analytics-${range.from}-${range.to}.csv`, toCsv(data.series.map((d: any) => Object.fromEntries([['day', d.day], ...METRICS.map((m) => [m.label, d[m.key] ?? 0])]))))).catch(() => {})}><Download size={14} />Report</button>}</>} />
       <ErrorState error={error} retry={reload} />
-      {loading && !data ? <Loading /> : data && <>
+      {loading && !data ? <PageLoading /> : data && <>
         <div className="kpis">{METRICS.filter((m) => m.key !== 'active_users').map((m) => <Kpi key={m.key} label={m.label} value={(m.fmt ?? fmtNum)(Number(data.totals[m.key] ?? 0))} delta={delta(m.key)} hint="vs previous period" />)}</div>
         <div className="grid-2">
           <Card title="Cumulative schools"><Chart data={cumulative} x="day" series={[{ key: 'schools', label: 'Schools' }]} /></Card>
@@ -94,7 +94,7 @@ export function UsagePage() {
       <PageHeader title="Usage & Limits" description="Daily rollups written by the platform collector every minute, plus live counts against each school's limits."
         actions={<DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />} />
       <ErrorState error={error} retry={reload} />
-      {loading && !data ? <Loading /> : data && <>
+      {loading && !data ? <PageLoading /> : data && <>
         {data.tracking_since ? <Note>Usage history starts {fmtDate(data.tracking_since)} (when tracking began). Snapshot metrics such as storage and active users have no earlier history.</Note> : <Note tone="warn">No usage rollups yet. They appear within a minute of the collector job running.</Note>}
         <div className="grid-2">
           <Card title="Platform API requests"><Chart kind="bar" data={daily} x="day" series={[{ key: 'api_requests', label: 'API requests' }]} /></Card>

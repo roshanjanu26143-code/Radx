@@ -10,7 +10,7 @@ export const fmtUsd = (n: unknown) => (n === null || n === undefined ? '—' : `
 export function fmtDate(s: unknown, withTime = false): string {
   if (!s) return '—'
   const d = new Date(String(s)); if (isNaN(d.getTime())) return String(s)
-  return d.toLocaleString('en-IN', withTime ? { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' } : { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+  return d.toLocaleString('en-IN', withTime ? { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' } : { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).replace(/ /g, '\u00a0').replace(',\u00a0', ', ')   // a date never breaks over two lines
 }
 export function fmtAgo(s: unknown): string {
   if (!s) return 'never'
@@ -22,6 +22,8 @@ export function fmtAgo(s: unknown): string {
 }
 export const pct = (a: number, b: number) => (b ? Math.round((a * 1000) / b) / 10 : 0)
 export const title = (s: unknown) => String(s ?? '').replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+/** An event code such as payment.failed as words: Payment failed. */
+export const sentence = (s: unknown) => { const t = String(s ?? '').replace(/[._]/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1) }
 export function todayIST(offsetDays = 0): string {
   const d = new Date(Date.now() + 5.5 * 3600 * 1000 + offsetDays * 86400000)
   return d.toISOString().slice(0, 10)
@@ -29,7 +31,7 @@ export function todayIST(offsetDays = 0): string {
 export function toCsv(rows: Record<string, unknown>[], cols?: string[]): string {
   if (!rows.length) return ''
   const keys = cols ?? Object.keys(rows[0])
-  const esc = (v: unknown) => { const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+  const esc = (v: unknown) => { const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v).replace(/\u00a0/g, ' '); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
   return [keys.join(','), ...rows.map((r) => keys.map((k) => esc(r[k])).join(','))].join('\n')
 }
 export function download(name: string, content: string, type = 'text/csv') {

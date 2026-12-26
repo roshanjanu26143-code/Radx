@@ -5,7 +5,7 @@ import { useApi } from '../lib/useApi'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
 import { fmtAgo, fmtBytes, fmtDate, fmtNum, title } from '../lib/format'
-import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, KV, Kpi, Loading, Note, PageHeader, Tabs } from '../components/ui'
+import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, KV, Kpi, Note, PageHeader, Tabs, PageLoading } from '../components/ui'
 
 const CATEGORIES = ['school_registration', 'profile_change', 'subscription_upgrade', 'storage_extension', 'account_recovery', 'technical_support', 'platform_access', 'feature_request', 'how_to', 'billing', 'data_correction', 'website_contact', 'other']
 const STATUSES = ['new', 'under_review', 'in_progress', 'waiting_user', 'resolved', 'closed', 'approved', 'rejected']
@@ -52,7 +52,7 @@ export function RequestsPage() {
           <form className="search" onSubmit={(e) => { e.preventDefault(); setQ(f.search) }}><input placeholder="Request no., school or title, press Enter" value={f.search} onChange={(e) => setF({ ...f, search: e.target.value })} /></form>
           <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} aria-label="Category"><option value="">All categories</option>{CATEGORIES.map((c) => <option key={c} value={c}>{title(c)}</option>)}</select>
         </div>
-        {loading && !data ? <Loading /> : data && <DataTable rows={data.rows} exportName="requests" onRow={(r) => navigate(`/p/acadamix/requests/${r.id}`)} empty="No requests match." columns={[
+        {loading && !data ? <PageLoading /> : data && <DataTable rows={data.rows} exportName="requests" onRow={(r) => navigate(`/p/acadamix/requests/${r.id}`)} empty="No requests match." columns={[
           { key: 'request_no', label: 'Request ID' }, { key: 'school_name', label: 'School', render: (r) => r.school_name ? <span>{r.school_name}<small className="muted"> {r.school_id}</small></span> : '—' },
           { key: 'category', label: 'Category', render: (r) => title(r.category) }, { key: 'title', label: 'Title' }, { key: 'priority', label: 'Priority', render: (r) => <Badge value={r.priority} /> },
           { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} label={statusLabel(r.status)} /> }, { key: 'assigned_name', label: 'Assigned' }, { key: 'created_at', label: 'Submitted', render: (r) => fmtDate(r.created_at, true), sort: (r) => r.created_at }]} />}
@@ -69,7 +69,7 @@ export function RequestDetailPage() {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
   const [decision, setDecision] = useState<string | null>(null)
   const run = async (action: string, params: Record<string, unknown>) => { setBusy(true); setErr(null); try { await api('requests.action', { p_id: id, p_action: action, p_params: params }); reload() } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); throw e } finally { setBusy(false) } }
-  if (loading && !d) return <Loading />
+  if (loading && !d) return <PageLoading />
   if (error) return <><Link to="/p/acadamix/requests" className="back"><ArrowLeft size={14} />Requests</Link><ErrorState error={error} retry={reload} /></>
   if (!d) return null
   const r = d.request, manage = can('requests.manage'), closed = ['approved', 'rejected', 'resolved', 'closed'].includes(r.status), linked = !!r.source_table, decides = ['school_address_change_requests', 'school_registration_change_requests'].includes(r.source_table)
@@ -137,7 +137,7 @@ export function NotificationsPage() {
           <label className="check"><input type="checkbox" checked={f.unread} onChange={(e) => setF({ ...f, unread: e.target.checked, page: 0 })} /> Unread only</label>
           <span className="muted small">{data ? `${data.unread} unread` : ''}</span>
         </div>
-        {loading && !data ? <Loading /> : data && (data.rows.length ? <ul className="notif-list">{data.rows.map((n: any) => (
+        {loading && !data ? <PageLoading /> : data && (data.rows.length ? <ul className="notif-list">{data.rows.map((n: any) => (
           <li key={n.id} className={n.read ? '' : 'unread'} onClick={() => { if (!n.read) mark([n.id]); if (n.link) navigate(n.link) }}>
             <Badge value={n.priority} /><div><strong>{n.title}</strong>{n.body && <p className="muted small">{n.body}</p>}</div><span className="muted small">{title(n.category)} · {fmtAgo(n.created_at)}</span>
           </li>))}</ul> : <Empty title="No notifications">New school registrations, requests, payment failures, expiries, usage and storage warnings, service problems and security alerts appear here.</Empty>)}
@@ -161,7 +161,7 @@ export function SecurityPage() {
           {can('security.manage') && <button className="btn btn-sm btn-primary" disabled={scanning} onClick={async () => { setScanning(true); try { await api('security.scan'); reload() } finally { setScanning(false) } }}><ScanLine size={14} />{scanning ? 'Scanning…' : 'Run configuration scan'}</button>}</>} />
       {audit && <Note tone={audit.ok ? 'info' : 'warn'}>{audit.ok ? `Audit trail verified: ${fmtNum(audit.rows)} entries, hash chain intact (${fmtDate(audit.checked_at, true)}).` : `Audit chain broken at entries ${audit.broken.join(', ')}. Investigate database access.`}</Note>}
       <ErrorState error={error} retry={reload} />
-      {loading && !d ? <Loading /> : d && <>
+      {loading && !d ? <PageLoading /> : d && <>
         <div className="kpis">
           <Kpi label="Open events" value={fmtNum(d.counts.open)} tone={d.counts.open ? 'warn' : 'good'} /><Kpi label="Investigating" value={fmtNum(d.counts.investigating)} />
           <Kpi label="Critical open" value={fmtNum(d.counts.critical_open)} tone={d.counts.critical_open ? 'bad' : 'good'} /><Kpi label="High open" value={fmtNum(d.counts.high_open)} tone={d.counts.high_open ? 'warn' : undefined} />
@@ -208,11 +208,11 @@ export function DependenciesPage() {
   const latestScan = (app: string) => d?.dependency_scans.find((s: any) => s.app === app)
   return (
     <>
-      <PageHeader title="Dependencies & System Health" description="Checks run every 10 minutes by pg_cron through the platform-admin function, and on demand."
+      <PageHeader title="System health" description="Checks run every 10 minutes by pg_cron through the platform-admin function, and on demand."
         actions={can('health.manage') && <><button className="btn btn-sm" disabled={!!running} onClick={() => go('health')}><Play size={14} />{running === 'health' ? 'Checking…' : 'Run health check'}</button><button className="btn btn-sm" disabled={!!running} onClick={() => go('deps')}><RefreshCw size={14} />{running === 'deps' ? 'Scanning…' : 'Scan dependencies'}</button></>} />
       {err && <div className="alert alert-error">{err}</div>}
       <ErrorState error={error} retry={reload} />
-      {loading && !d ? <Loading /> : d && <>
+      {loading && !d ? <PageLoading /> : d && <>
         <div className="kpis">
           <Kpi label="Services OK" value={`${d.latest.filter((h: any) => h.status === 'ok').length}/${d.latest.length}`} tone={d.latest.some((h: any) => h.status === 'down') ? 'bad' : 'good'} />
           <Kpi label="Down" value={fmtNum(d.latest.filter((h: any) => h.status === 'down').length)} tone={d.latest.some((h: any) => h.status === 'down') ? 'bad' : undefined} />

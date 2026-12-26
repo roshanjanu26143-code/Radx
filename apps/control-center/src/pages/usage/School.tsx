@@ -6,7 +6,7 @@ import { api } from '../../lib/api'
 import { fmtAgo, fmtBytes, fmtDate, fmtNum } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
 import { Chart } from '../../components/Chart'
-import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, Kpi, Loading, Note, PageHeader, Tabs } from '../../components/ui'
+import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, Kpi, Note, PageHeader, Tabs, PageLoading } from '../../components/ui'
 import { Field, GB, money, MoneyInput, toast } from '../subscriptions/shared'
 import { BillDialog, gb, monthName, STEP, USAGE, usageAction, UsageBar, type Bill, type Month, type Row, type SchoolRow, type StorageRequest } from './shared'
 import { BillTable } from './Invoices'
@@ -28,7 +28,7 @@ export function SchoolStorage() {
   const [tab, setTab] = useState('overview'), [dialog, setDialog] = useState<Dialog>(null), [bill, setBill] = useState<Row | null>(null), [days, setDays] = useState(90)
   const back = <Link className="back" to={`${USAGE}/schools`}><ArrowLeft size={14} />All schools</Link>
   if (error && !d) return <>{back}<ErrorState error={error} retry={reload} /></>
-  if (loading && !d) return <Loading />
+  if (loading && !d) return <PageLoading />
   if (!d) return null
   const s = d.school, manage = can('billing.manage'), pending = d.requests.find((r) => r.status === 'pending'), [current, previous] = d.bills ?? []
   const left = s.allocated_bytes === null ? null : Math.max(0, s.allocated_bytes - s.used_bytes), m = s.month
