@@ -1068,3 +1068,10 @@ end $$;
 ------------------------------------------------------------------------------
 comment on table public.whatsapp_connections is 'One row per school. Status "connected" only after server-side verification of the Meta phone number.';
 comment on table public.whatsapp_credentials is 'AES-GCM encrypted Meta business tokens / registration PINs. Service role only. Never exposed to browsers.';
+
+------------------------------------------------------------------------------
+-- 11. Set up after Academic Year Management: fee reminders use the class of the fee's own year
+------------------------------------------------------------------------------
+do $$ begin
+  if to_regprocedure('private.ay_patch_whatsapp()') is not null then perform private.ay_patch_whatsapp(); end if;
+end $$;
