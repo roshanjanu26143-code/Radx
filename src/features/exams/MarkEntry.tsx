@@ -16,7 +16,7 @@ const same = (a?: Row, b?: Row) => (a?.value.trim() || '') === (b?.value.trim() 
 const problemOf = (r: Row | undefined, max: number) => { const v = r?.value.trim() || ''; if (!r || r.absent || !v) return ''; if (!/^\d+(\.\d{1,2})?$/.test(v)) return 'Numbers only, with at most two decimals'; return Number(v) > max ? 'The maximum is ' + max : '' }
 
 /** Entering marks, and nothing else. Results are shown on the Student Performance page. */
-export default function MarkEntry({ schoolId, academicYear, records, canCorrect, notify }: { schoolId: string; academicYear: string; records: Person[]; canCorrect: boolean; notify: (message: string) => void }) {
+export default function MarkEntry({ schoolId, academicYear, closedYears, records, canCorrect, notify }: { schoolId: string; academicYear: string; closedYears?: string[]; records: Person[]; canCorrect: boolean; notify: (message: string) => void }) {
   const [exams, setExams] = useState<Exam[]>([]), [papers, setPapers] = useState<Paper[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [pick, setPick] = useState({ year: academicYear, exam: '', standard: '', section: '', subject: '' }), [wanted, setWanted] = useState<typeof pick | null>(null)
   const [saved, setSaved] = useState<Record<string, Row>>({}), [rows, setRows] = useState<Record<string, Row>>({}), [ready, setReady] = useState(''), [ask, setAsk] = useState<'' | 'submit' | 'correct'>(''), [reason, setReason] = useState(''), [note, setNote] = useState('')
@@ -27,7 +27,9 @@ export default function MarkEntry({ schoolId, academicYear, records, canCorrect,
   const inYear = exams.filter(e => e.academic_year === pick.year), examPapers = papers.filter(p => p.exam_id === pick.exam), standards = [...new Set(examPapers.map(p => p.standard_name))].sort(byStandard)
   const sections = [...new Set(examPapers.filter(p => p.standard_name === pick.standard).map(p => p.section_name))].sort(natural), subjects = examPapers.filter(p => p.standard_name === pick.standard && p.section_name === pick.section).map(p => p.subject_name).sort(natural)
   const paper = examPapers.find(p => p.standard_name === pick.standard && p.section_name === pick.section && p.subject_name === pick.subject), exam = exams.find(e => e.id === pick.exam)
-  const students = useMemo(() => !paper ? [] : records.filter(p => p.type === 'Student' && p.details.joining_standard === paper.standard_name && (!paper.section_name || (p.details.section || '') === paper.section_name)).sort((a, b) => natural(a.details.roll_number || '~', b.details.roll_number || '~') || a.name.localeCompare(b.name)), [records, paper])
+  // students of a finished year are in other classes now, so its papers list the students who have a mark
+  const past = !!paper && !!closedYears?.includes(paper.academic_year)
+  const students = useMemo(() => !paper ? [] : past ? records.filter(p => saved[p.id]).sort((a, b) => a.name.localeCompare(b.name)) : records.filter(p => p.type === 'Student' && p.details.joining_standard === paper.standard_name && (!paper.section_name || (p.details.section || '') === paper.section_name)).sort((a, b) => natural(a.details.roll_number || '~', b.details.roll_number || '~') || a.name.localeCompare(b.name)), [records, paper, past, past && saved])
   const paperId = paper?.id || ''
   const loadRows = useCallback(async (id: string) => {
     try { const map = Object.fromEntries((await loadMarks(schoolId, [id])).map(m => [m.student_person_id, { value: m.marks_obtained === null ? '' : String(m.marks_obtained), absent: m.is_absent, remarks: m.remarks || '' }])); const kept = unsaved.get(id); setSaved(map); setRows(kept ? { ...map, ...kept } : map); setReady(id); if (kept) setNote('Your unsaved entries are still here. Save them when you are ready.') } catch (e) { setError((e as Error).message) }
@@ -48,7 +50,7 @@ export default function MarkEntry({ schoolId, academicYear, records, canCorrect,
   const set = (id: string, v: Partial<Row>) => setRows(r => ({ ...r, [id]: { ...(r[id] || EMPTY), ...v } }))
   /** The first letter of AB or Absent already marks the student absent, so the letters after it change nothing. */
   const type = (id: string, value: string) => /^(a|ab|abs|absent)$/i.test(value.trim()) || (rows[id]?.absent && /^[a-z]$/i.test(value.trim())) ? set(id, { value: '', absent: true }) : set(id, { value, absent: false })
-  const locked = !!paper?.is_published || busy, correcting = !!paper && !paper.is_published && !!paper.marks_submitted_at
+  const locked = !!paper?.is_published || past || busy, correcting = !!paper && !paper.is_published && !!paper.marks_submitted_at
 
   const save = async (submit: boolean) => {
     if (!paper || wrong.length) return

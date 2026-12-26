@@ -22,6 +22,9 @@ for (const x of ['Camera view', 'Choose a picture instead', 'Hold the phone so t
 for (const x of all(read('src/transport2/shared/api.ts'), /'([A-Z][^']+\.)'/g)) words.add(x)
 // what the server says to parents: in the migration of the portal, and in the parent part of the edge function
 for (const x of all(read('supabase/migrations/20270103090000_parent_portal_2.sql'), /tp_fail\(\d+, '([^']+)'\)|"?error"?'?[:,] ?["']([^"']+)["']/g)) words.add(x)
+// the group selection: what the database answers when a choice cannot be taken
+for (const x of all(read('supabase/migrations/20270107090100_academic_year_promotion.sql'), /tp_fail\(\d+, '([^']+)'\)/g)) words.add(x)
+for (const x of ['This group cannot be chosen', 'The group is approved already. Ask the school office for a change.']) words.add(x)
 const edge = read('supabase/functions/transport-api/index.ts'); for (const x of all(edge, /new Refused\(\d+, "([^"]+)"\)|error: "([^"]+)"/g)) if (!/Forbidden|Unknown action|Method not|too large|cannot be read/.test(x)) words.add(x)
 
 const holes = (s: string) => (s.match(/\{\w+\}/g) || []).sort().join()

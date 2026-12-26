@@ -59,7 +59,7 @@ export async function cached<T>(ctx: DataContext, key: string, load: () => Promi
 export type Student = {
   id: string; name: string; standard: string; section: string; group: string; gender: string;
   admission_no: string; admitted_on: string; transport_required: boolean | null; has_parent_contact: boolean;
-  missing: string[];
+  missing: string[]; academic_year: string; left: boolean;
 };
 
 type PersonRow = { person_id: string; full_name: string; created_at: string; details: Record<string, unknown> | null };
@@ -82,11 +82,16 @@ export function studentFromRow(r: PersonRow): Student {
     id: r.person_id, name: s(d.name) || r.full_name, standard, section, group: s(d.academic_group), gender: s(d.gender),
     admission_no: s(d.admission_number) || r.person_id, admitted_on: (r.created_at || "").slice(0, 10),
     transport_required: tr === "true" || tr === "yes" ? true : tr === "false" || tr === "no" ? false : null,
-    has_parent_contact: contact, missing,
+    has_parent_contact: contact, missing, academic_year: s(d.academic_year),
+    left: ["inactive", "archived", "deleted", "transferred", "left", "withdrawn", "alumni", "graduated", "resigned"].includes(s(d.status).toLowerCase()),
   };
 }
 
-export function loadStudents(ctx: DataContext): Promise<Student[]> {
+/** Students of the school today. Those who finished or left stay in the database and are only needed for their names. */
+export async function loadStudents(ctx: DataContext): Promise<Student[]> {
+  return (await everyStudent(ctx)).filter((x) => !x.left);
+}
+function everyStudent(ctx: DataContext): Promise<Student[]> {
   return cached(ctx, "students", async () => {
     const data = await rows<PersonRow>(ctx, "school_people", "person_id,full_name,created_at,details", "Student records (Admission)", (q) => q.eq("record_type", "Student"));
     return data.map(studentFromRow);
@@ -120,8 +125,17 @@ export function loadStaff(ctx: DataContext): Promise<Staff[]> {
 
 export function personNames(ctx: DataContext): Promise<Map<string, string>> {
   return cached(ctx, "names", async () => {
-    const [students, staff] = await Promise.all([loadStudents(ctx).catch(() => []), loadStaff(ctx).catch(() => [])]);
+    const [students, staff] = await Promise.all([everyStudent(ctx).catch(() => []), loadStaff(ctx).catch(() => [])]);
     return new Map<string, string>([...students.map((x) => [x.id, x.name] as [string, string]), ...staff.map((x) => [x.id, x.name] as [string, string])]);
+  });
+}
+
+export type SchoolYear = { name: string | null; next: string | null; archived: string[] };
+/** The active year, as set up under Academic Year. */
+export function schoolYear(ctx: DataContext): Promise<SchoolYear> {
+  return cached(ctx, "year", async () => {
+    const { data } = await ctx.caller.userDb.rpc("academic_year_current", { p_school_id: ctx.caller.schoolId });
+    return (data as SchoolYear | null) || { name: null, next: null, archived: [] };
   });
 }
 

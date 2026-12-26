@@ -3,6 +3,7 @@ import { BusFront, ChevronRight, ClipboardList, FileDown } from 'lucide-react'
 import { reportCard } from '../features/exams/reportCard'
 import { useAsk, type Child, type Home, type Student } from './data'
 import { classOf, day, standardName, t } from './i18n'
+import { GroupLink } from './Groups'
 import { ChildCard } from './Home'
 import { Children, Head, Meter, Problem, Stale, to, Wait } from './parts'
 import { passed, share, summary, type Exam } from './results'
@@ -65,7 +66,7 @@ function Full({ home, child, data }: { home: Home; child: Child; data: Student }
 /** One child: who, latest examination, the ones before, attendance. */
 export function Profile({ home, child }: { home: Home; child: Child }) {
   const { data, problem, offline, load } = useAsk<Student>('portal_student', { student: child.id }, 120_000), [latest, ...before] = data?.exams || []
-  return <><Head title={child.name} back={to('home')} label={t('Back to Home')}/><ChildCard child={child} list={home.children}/>
+  return <><Head title={child.name} back={to('home')} label={t('Back to Home')}/><ChildCard child={child} list={home.children}/><GroupLink child={child}/>
     {!data ? <Wait problem={problem} offline={offline} retry={load}/> : <div className="stack-l enter"><Stale on={offline}/>
       {latest ? <section className="card pad"><div className="section-head"><h2>{t('Latest examination')}</h2><span className="soft small">{day(latest.start)}</span></div><h3>{latest.name}</h3><ExamResult exam={latest}/></section> : <section className="card"><NoResults/></section>}
       {before.length > 0 && <section className="card"><h2 className="pad-head">{t('Earlier examinations')}</h2><ul className="list">{before.map(e => { const s = summary(e); return <li key={e.id} className="line-row"><span><b>{e.name}</b><small>{e.year} · {day(e.start)}</small></span><span className="end num"><b>{share(s.percent)}</b><small>{s.complete ? `${t('Grade {g}', { g: s.grade })} · ${t(s.status)}` : t('So far')}</small></span></li> })}</ul></section>}

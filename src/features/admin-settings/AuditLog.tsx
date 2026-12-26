@@ -6,7 +6,7 @@ import { tableDoc } from '../documents'
 import type { PushNotice } from './AdminSettings'
 
 type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Promise<Tenant | null>; pushNotice: PushNotice }
-const MODULES = ['School Profile', 'Common Setup', 'Users & Passwords', 'Data & Storage', 'Plan & Subscription', 'School Design', 'Hostel', 'Settings']
+const MODULES = ['School Profile', 'Common Setup', 'Users & Passwords', 'Data & Storage', 'Plan & Subscription', 'School Design', 'Hostel', 'Academic Year', 'Settings']
 const PAGE = 100, LIMIT = 5000
 
 const ACTION_LABEL: Record<string, string> = {

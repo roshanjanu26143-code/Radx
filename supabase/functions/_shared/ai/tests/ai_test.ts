@@ -28,6 +28,8 @@ class FakeQuery {
   then<T>(resolve: (v: { data: Row[]; error: null }) => T, reject?: (e: unknown) => T) { return this.range(0, 1e9).then(resolve, reject); }
 }
 class FakeDb {
+  year: unknown = null;
+  rpc() { return Promise.resolve({ data: this.year, error: null }); }
   log: { table: string; filters: [string, string, unknown][] }[] = [];
   constructor(public tables: Record<string, Row[]>) {}
   from(t: string) { return new FakeQuery(this, t); }
@@ -164,6 +166,16 @@ Deno.test("fee expected/paid/pending per student", async () => {
   const pend = JSON.parse((await runTool(ctxFor(["fee_analysis"], db), "get_pending_fees", {})).content);
   assertEquals(pend.students[0].id, "A-2");
   assertEquals(pend.students[0].pending, 6000);
+});
+
+Deno.test("a finished academic year never uses the classes of today, and the active year is the default", async () => {
+  const fee = (id: string, year: string) => ({ school_id: "SCHA", id, academic_year: year, standard_name: "Standard 5", fee_name: "Tuition", amount: 10000, due_date: null, is_active: true });
+  const db = new FakeDb({ school_people: people, school_fee_structures: [fee("f0", "2025-26"), fee("f1", "2026-27"), fee("f2", "2027-28")], school_fee_payments: [] });
+  db.year = { name: "2026-27", next: "2027-28", archived: ["2025-26"] };
+  const now = JSON.parse((await runTool(ctxFor(["fee_analysis"], db), "get_fee_summary", {})).content);
+  assertEquals([now.academic_year, now.totals.expected], ["2026-27", 20000]);
+  const old = JSON.parse((await runTool(ctxFor(["fee_analysis"], db), "get_pending_fees", { academic_year: "2025-26" })).content);
+  assert(old.data_status.includes("archived") && !old.students);
 });
 
 Deno.test("approved discounts and All Standards fees are counted; pending discounts are not", async () => {

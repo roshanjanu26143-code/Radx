@@ -38,8 +38,8 @@ export function Switch({ on, set, label, text, disabled }: { on: boolean; set: (
 /** A bar for one share of a whole. The number always stands next to it. */
 export const Meter = ({ value, label }: { value: number; label: string }) => <span className="meter" role="img" aria-label={label}><i style={{ width: Math.max(0, Math.min(100, value)) + '%' }}/></span>
 
-export type Route = { page: 'home' | 'bus' | 'report' | 'account' | 'child' | 'notices' | 'notice'; id: string }
-const read = (): Route => { const [p, id = ''] = location.hash.slice(1).split('/'); return (['home', 'bus', 'report', 'account', 'child', 'notices', 'notice'].includes(p) ? { page: p, id: decodeURIComponent(id) } : { page: 'home', id: '' }) as Route }
+export type Route = { page: 'home' | 'bus' | 'report' | 'account' | 'child' | 'group' | 'notices' | 'notice'; id: string }
+const read = (): Route => { const [p, id = ''] = location.hash.slice(1).split('/'); return (['home', 'bus', 'report', 'account', 'child', 'group', 'notices', 'notice'].includes(p) ? { page: p, id: decodeURIComponent(id) } : { page: 'home', id: '' }) as Route }
 export function useRoute() {
   const [route, set] = useState(read)
   useEffect(() => { const f = () => { set(read()); scrollTo(0, 0) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])

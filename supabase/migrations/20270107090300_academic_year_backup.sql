@@ -206,16 +206,23 @@ end; $$;
 create or replace function public.academic_archive_part_stored(p_id uuid, p_n integer, p_size bigint, p_sha256 text)
 returns void language sql security definer set search_path = '' as $$
  update public.academic_year_backups set parts = (select jsonb_agg(x order by (x->>'n')::integer) from (select x from jsonb_array_elements(parts) x where (x->>'n')::integer <> p_n union all select jsonb_build_object('n', p_n, 'size', p_size, 'sha256', p_sha256)) q) where id = p_id and status = 'uploading' $$;
-create or replace function public.academic_archive_copied(p_id uuid, p_copy jsonb)
-returns void language plpgsql security definer set search_path = '' as $$
+/** A part is in the second store and was read back there with the same hash. The copy counts when every part is. */
+create or replace function public.academic_archive_copied(p_id uuid, p_n integer, p_store text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b public.academic_year_backups; v jsonb;
 begin
- update public.academic_year_backups set copy = p_copy where id = p_id;
- insert into public.school_audit_logs(school_id, action, module, entity_type, entity_id, details, result) select school_id, 'academic_year.backup_copied', 'Academic Year', 'backup', id::text, jsonb_build_object('year', academic_year, 'version', version, 'store', p_copy->>'store', 'parts', p_copy->'parts'), case when (p_copy->>'ok')::boolean then 'success' else 'failure' end from public.academic_year_backups where id = p_id;
+ select * into b from public.academic_year_backups where id = p_id and status = 'verified' for update;
+ if b.id is null then raise exception 'Only a verified backup is copied'; end if;
+ select jsonb_agg(n order by n) into v from (select p_n n union select x::integer from jsonb_array_elements_text(case when b.copy->>'store' = p_store then b.copy->'parts' else '[]' end) x) q;
+ v := jsonb_build_object('store', p_store, 'parts', v, 'ok', jsonb_array_length(v) = b.part_count, 'at', now());
+ update public.academic_year_backups set copy = v where id = p_id;
+ if (v->>'ok')::boolean and not coalesce((b.copy->>'ok')::boolean, false) then insert into public.school_audit_logs(school_id, action, module, entity_type, entity_id, details) values (b.school_id, 'academic_year.backup_copied', 'Academic Year', 'backup', b.id::text, jsonb_build_object('year', b.academic_year, 'version', b.version, 'store', p_store)); end if;
+ return v;
 end; $$;
 create or replace function public.academic_archive_discarded(p_id uuid)
 returns void language sql security definer set search_path = '' as $$ delete from public.academic_year_backups where id = p_id and status = 'failed' $$;
-revoke all on function public.academic_archive_part_stored(uuid,integer,bigint,text), public.academic_archive_copied(uuid,jsonb), public.academic_archive_discarded(uuid) from public, anon, authenticated;
-grant execute on function public.academic_archive_part_stored(uuid,integer,bigint,text), public.academic_archive_copied(uuid,jsonb), public.academic_archive_discarded(uuid) to service_role;
+revoke all on function public.academic_archive_part_stored(uuid,integer,bigint,text), public.academic_archive_copied(uuid,integer,text), public.academic_archive_discarded(uuid) from public, anon, authenticated;
+grant execute on function public.academic_archive_part_stored(uuid,integer,bigint,text), public.academic_archive_copied(uuid,integer,text), public.academic_archive_discarded(uuid) to service_role;
 
 /**
  * Decides whether a backup is verified. The browser has read the stored, encrypted package again, opened every file and calculated the hashes.

@@ -14,6 +14,7 @@
 // Passwords (teacher QR attendance, staff login) are never collected through AI.
 import type { Caller } from "./context.ts";
 import { AiError } from "./http.ts";
+import { schoolYear } from "./data.ts";
 import type { ToolContext } from "./tools.ts";
 
 export type PersonType = "Student" | "Teacher" | "Staff" | "Driver & Cleaner";
@@ -69,7 +70,7 @@ const pick = (value: string, options: string[]) => options.find((o) => o.toLower
 export type PersonDraft = { type: PersonType; name: string; details: Record<string, string>; missing: string[]; invalid: string[] };
 
 /** Same rules as the Create Student / Teacher / Staff / Driver & Cleaner forms. */
-export function validatePerson(type: PersonType, input: Input, opts: { today: string; groups: string[] }): PersonDraft {
+export function validatePerson(type: PersonType, input: Input, opts: { today: string; groups: string[]; year?: string | null }): PersonDraft {
   const missing: string[] = [], invalid: string[] = [];
   const d: Record<string, string> = {};
   const name = text(input, "name", 120);
@@ -124,7 +125,7 @@ export function validatePerson(type: PersonType, input: Input, opts: { today: st
     if (pc && !d[`${pc.toLowerCase()}_phone`]) invalid.push(`primary_contact is ${pc} but no ${pc.toLowerCase()} mobile number was given`);
     d.primary_contact = pc || (d.father_phone ? "Father" : d.mother_phone ? "Mother" : "Guardian");
     for (const k of ["address", "town_city", "sub_town", "previous_schooling"]) optional(k);
-    d.academic_year = academicYear(opts.today);
+    d.academic_year = opts.year || academicYear(opts.today);
     d.section = "";
   } else if (type === "Teacher") {
     gender(); dob(); phone("phone", true); salary();
@@ -196,7 +197,7 @@ export async function proposePerson(ctx: ToolContext, input: Input) {
     (/driver|cleaner/i.test(rawType) ? "Driver & Cleaner" : /student|admission/i.test(rawType) ? "Student" : null);
   if (!type) throw new ActionInputError(`record_type must be one of ${PERSON_TYPES.join(", ")}`);
   if (!canCreate(ctx.caller, type)) throw new AiError("permission_denied", `Your role cannot register a ${type === "Driver & Cleaner" ? "driver or cleaner" : type.toLowerCase()} (needs the ${CREATE_PAGE[type]} page).`, 403);
-  const draft = validatePerson(type, input, { today: ctx.today, groups: type === "Student" ? await schoolGroups(ctx) : DEFAULT_GROUPS });
+  const draft = validatePerson(type, input, { today: ctx.today, groups: type === "Student" ? await schoolGroups(ctx) : DEFAULT_GROUPS, year: type === "Student" ? (await schoolYear(ctx)).name : null });
   if (draft.missing.length || draft.invalid.length) {
     return {
       prepared: false, record_type: type, missing_fields: draft.missing, invalid_fields: draft.invalid,

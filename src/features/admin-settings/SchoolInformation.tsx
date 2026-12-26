@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabase'
 import { formatDate, logoPublicUrl, readableError, type RegistrationRequest, type Tenant } from './api'
 import type { PushNotice } from './AdminSettings'
 import { forgetSchoolIdentity } from '../documents/school'
+import { currentYear, yearFrom, type Current } from '../academic-year/api'
+import { day } from '../exams/shared'
 import AddressChange from './AddressChange'
 
 type Shared = { schoolId: string; tenant: Tenant | null; reloadTenant: () => Promise<Tenant | null>; pushNotice: PushNotice }
@@ -17,7 +19,6 @@ const ATTACH_MAX_BYTES = 5 * 1024 * 1024
 
 const STATUS_LABEL: Record<RegistrationRequest['status'], string> = { submitted: 'Submitted', under_review: 'Under review', approved: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn' }
 
-export const currentAcademicYear = (now = new Date()) => { const start = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1; return `${start}-${String(start + 1).slice(-2)}` }
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!))
 
@@ -43,6 +44,8 @@ table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}th,td{bor
 }
 
 export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNotice }: Shared) {
+  const [year, setYear] = useState<Current | null>(null)
+  useEffect(() => { let on = true; void currentYear(schoolId).then(y => { if (on) setYear(y) }); return () => { on = false } }, [schoolId])
   const [form, setForm] = useState({ school_name: '', address_line_1: '', address_line_2: '', pincode: '', city_town: '', state: '', school_started_year: '', registration_number: '' })
   const [saving, setSaving] = useState(false)
   const [phone, setPhone] = useState(''), [phoneBusy, setPhoneBusy] = useState(false)
@@ -175,7 +178,7 @@ export default function SchoolProfile({ schoolId, tenant, reloadTenant, pushNoti
           <button type="button" className="secondary-action" disabled={!!openRequest} onClick={() => setRequestOpen(true)}><Send size={15} /> Raise Request</button>
           {openRequest && <span className="ax-muted">Request {openRequest.request_token} is {STATUS_LABEL[openRequest.status].toLowerCase()}.</span>}
         </div>}
-        <div className="ax-readonly-row"><span>Current Academic Year</span><b>{currentAcademicYear()}</b><small>Academic year runs April to March</small></div>
+        <div className="ax-readonly-row"><span>Current Academic Year</span><b>{year?.name || yearFrom()}</b><small>{year?.name && year.starts_on && year.ends_on ? day(year.starts_on) + ' to ' + day(year.ends_on) : 'By the calendar, April to March'}. Change it under Academic Year.</small></div>
       </section>
 
       <section className="ax-card">

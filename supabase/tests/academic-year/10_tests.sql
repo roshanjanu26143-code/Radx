@@ -45,7 +45,7 @@ select tt.no('nor download records', format('select public.academic_year_export_
 select tt.no('tables cannot be read directly', 'select * from public.academic_year_students', 'permission denied');
 select tt.no('nor the backups', 'select * from public.academic_year_backups', 'permission denied');
 select tt.no('nor the inner functions', format('select private.ay_restore_backup(%L, null)', :'s1'), 'permission denied');
-select tt.no('nor the service functions', 'select public.academic_archive_copied(null, null)', 'permission denied');
+select tt.no('nor the service functions', 'select public.academic_archive_copied(null, null, null)', 'permission denied');
 select tt.me('a2') \g /dev/null
 select tt.no('the Admin of another school is refused', format('select public.academic_year_overview(%L)', :'s1'), 'only the school admin');
 select tt.no('another school cannot read which year is active', format('select public.academic_year_current(%L)', :'s1'), 'do not belong');
@@ -199,6 +199,9 @@ select tt.no('an unchecked backup cannot be downloaded', format('select public.a
 select tt.ok('all checks pass and the backup is verified', public.academic_year_backup_verify(:'s1',:'bid', tt.found((select p from pg),'bbb'))->>'status' = 'verified');
 select tt.ok('it still waits for the password to be stored', public.academic_year_overview(:'s1')#>>'{backup,state}' = 'key');
 select public.academic_year_backup_key_saved(:'s1',:'bid') \g /dev/null
+reset role;
+select tt.ok('the second copy counts when every part is there', public.academic_archive_copied(:'bid',1,'R2')->>'ok' = 'true');
+set role authenticated;
 select tt.ok('then it is ready', public.academic_year_overview(:'s1')#>>'{backup,state}' = 'ready' and public.academic_year_overview(:'s1')->'blockers' = '[]');
 select tt.me('a2') \g /dev/null
 select tt.no('another school cannot open it', format('select public.academic_year_backup_open(%L,%L,%L)', :'s2',:'bid','download'), 'does not exist');

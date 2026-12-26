@@ -5,7 +5,7 @@ import { hasCapability } from "./context.ts";
 import { AiError } from "./http.ts";
 import {
   addDays, addSource, cached, chunkArray, daysBetween, type DataContext, groupBy, loadStaff, loadStudents, money, pct, personNames, rows,
-  sameStandard, standardOrder, sum,
+  sameStandard, schoolYear, standardOrder, sum,
 } from "./data.ts";
 import { embed, toVectorLiteral } from "./documents.ts";
 import type { ToolDefinition } from "./provider.ts";
@@ -454,11 +454,13 @@ async function feeLedger(ctx: DataContext, input: Input) {
   return cached(ctx, `ledger|${optStr(input, "academic_year")}`, async () => {
     const structures = await rows<FeeStructure>(ctx, "school_fee_structures", "id,academic_year,standard_name,fee_name,amount,due_date", "Fee structures (Finance)", (q) => q.eq("is_active", true));
     const years = [...new Set(structures.map((x) => x.academic_year))].sort();
-    const year = optStr(input, "academic_year") || years.at(-1) || "";
+    const set = await schoolYear(ctx);
+    const year = optStr(input, "academic_year") || (set.name && years.includes(set.name) ? set.name : years.filter((y) => y !== set.next).at(-1)) || "";
+    const closed = set.archived.includes(year); // students are in other classes now, so their fees of that year cannot be worked out here
     const yearStructures = structures.filter((x) => x.academic_year === year);
     const payments = await rows<Payment>(ctx, "school_fee_payments", "fee_structure_id,student_person_id,academic_year,paid_amount,payment_method,paid_on,receipt_number", "Fee payments and receipts (Finance)", (q) => year ? q.eq("academic_year", year) : q);
     const discounts = await rows<{ fee_structure_id: string; student_person_id: string; discount_amount: number }>(ctx, "school_fee_discounts", "fee_structure_id,student_person_id,discount_amount", "Approved fee discounts (Finance)", (q) => q.eq("status", "approved"));
-    const students = await loadStudents(ctx).catch(() => []);
+    const students = closed ? [] : (await loadStudents(ctx).catch(() => [])).filter((x) => !(x.academic_year > year) && !(year === set.next && x.academic_year !== year));
     const discountBy = groupBy(discounts, (d) => d.student_person_id);
     const paidBy = groupBy(payments, (p) => p.student_person_id);
     const ledger = students.map((st) => {
@@ -469,13 +471,15 @@ async function feeLedger(ctx: DataContext, input: Input) {
       const overdue = applicable.filter((f) => f.due_date && f.due_date < ctx.today);
       return { id: st.id, name: st.name, standard: st.standard, section: st.section, expected: money(expected), discount: money(discount), paid: money(paid), pending: money(Math.max(expected - discount - paid, 0)), overdue_amount_due: money(sum(overdue, (f) => Number(f.amount))) };
     });
-    return { academic_year: year, available_years: years, structures: yearStructures, payments, students: ledger };
+    return { academic_year: year, available_years: years, structures: yearStructures, payments, students: ledger, closed };
   });
 }
 
+const CLOSED = "This academic year is finished and archived. Its balances are under Academic Year, Archived Years, and under Pending Fees.";
 async function feeSummary(ctx: ToolContext, input: Input) {
   const l = await feeLedger(ctx, input);
   if (!l.structures.length) return { academic_year: l.academic_year || null, data_status: "No active fee structure is configured for this academic year, so expected and pending fees cannot be calculated.", collected: money(sum(l.payments, (p) => Number(p.paid_amount))) };
+  if (l.closed) return { academic_year: l.academic_year, data_status: CLOSED, collected: money(sum(l.payments, (p) => Number(p.paid_amount))) };
   const expected = sum(l.students, (x) => x.expected), collected = sum(l.payments, (p) => Number(p.paid_amount)), pending = sum(l.students, (x) => x.pending);
   const monthKey = ctx.today.slice(0, 7);
   const prevMonth = addDays(monthKey + "-01", -1).slice(0, 7);
@@ -499,6 +503,7 @@ async function pendingFees(ctx: ToolContext, input: Input) {
   const limit = optInt(input, "limit", 1, 100, 30);
   const l = await feeLedger(ctx, input);
   if (!l.structures.length) return { data_status: "No active fee structure is configured, so pending fees cannot be calculated." };
+  if (l.closed) return { academic_year: l.academic_year, data_status: CLOSED };
   const list = l.students.filter((x) => x.pending > 0 && (!std || sameStandard(x.standard, std)) && (input.overdue_only !== true || x.overdue_amount_due > x.paid)).sort((a, b) => b.pending - a.pending);
   return { academic_year: l.academic_year, students_with_pending: list.length, total_pending: money(sum(list, (x) => x.pending)), students: list.slice(0, limit) };
 }
