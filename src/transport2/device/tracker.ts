@@ -1,9 +1,10 @@
 import { api, ApiError, isOffline, store } from '../shared/api'
 import { setServerNow } from '../shared/ui'
 import type { Trip } from '../shared/types'
+import { VERSION as APP } from '../shared/version'
 import * as queue from './queue'
 
-export const VERSION = 'web 2.0'
+export const VERSION = APP === 'original' ? 'web 2.0' : 'web ' + APP
 export type Gps = 'starting' | 'ok' | 'weak' | 'searching' | 'blocked' | 'off' | 'none'
 export type Fix = { lat: number; lng: number; accuracy: number | null; speed: number | null; at: number }
 export type Status = { native: boolean; gps: Gps; fix: Fix | null; queued: number; lastSync: number | null; online: boolean; error: string; battery: number | null; charging: boolean | null; awake: boolean; background: boolean; trip: Trip | null; ended: string }

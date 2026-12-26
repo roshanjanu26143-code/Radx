@@ -22,6 +22,7 @@ const pages = {
   Subscriptions: lazy(() => import('./pages/Subscriptions')),
   Safety: lazy(() => import('./pages/Safety')),
   Website: lazy(() => import('./pages/Website')),
+  Software: lazy(() => import('./pages/Software')),
   Emails: lazy(() => import('./pages/Business').then((m) => ({ default: m.EmailsPage }))),
   Connectors: lazy(() => import('./pages/Business').then((m) => ({ default: m.ConnectorsPage }))),
   Requests: lazy(() => import('./pages/Operations').then((m) => ({ default: m.RequestsPage }))),
@@ -99,6 +100,7 @@ function Shell() {
           <Route path="/p/:slug" element={<ProductRoute />} />
           {LEGACY_ACADAMIX.map((l) => <Route key={l} path={`/${l}/*`} element={<Legacy />} />)}
           <Route path="/website/*" element={r('website.read', <pages.Website />)} />
+          <Route path="/software-updates" element={r('releases.read', <pages.Software />)} />
           <Route path="/emails" element={r('emails.read', <pages.Emails />)} />
           <Route path="/notifications" element={r('notifications.read', <pages.Notifications />)} />
           <Route path="/security" element={r('security.read', <pages.Security />)} />

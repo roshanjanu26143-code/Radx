@@ -49,6 +49,8 @@ Tests: `supabase/tests/control-center/run.sh` against a throwaway local Postgres
 | `platform-admin` | off (own auth) | The only API of the Control Center. Login, MFA flows, every page, admin management, health checks, dependency scan, geocoding, email dispatch. |
 | `platform-payments-webhook` | off (signature) | Razorpay webhook. Verifies the HMAC signature, stores the event once (idempotent), updates `platform_payments`, emits `payment.succeeded` / `payment.failed`. Payments are never marked paid from the browser. |
 
+Software Updates (versions, updates and rollback of the desktop app, the Parent Portal and the Bus Portal) is described in [software-updates.md](software-updates.md).
+
 ## Missing external dependencies (integration-ready, nothing is faked)
 
 | Feature | Needs (Supabase Edge Function secrets) | Without it |
