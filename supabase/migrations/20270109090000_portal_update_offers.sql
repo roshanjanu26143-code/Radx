@@ -96,7 +96,8 @@ begin
   if not exists (select 1 from public.software_versions x where x.product_code = p_code and x.released_at is not null and x.status = 'ready' and not x.paused and x.audience = 'all' and x.rollout_percent = 100
     and x.update_type = 'critical' and x.version_key > k and coalesce(x.required_by, x.released_at) <= now()) then
    if p_version = 'original' then return jsonb_build_object('managed', false); end if;
-   select x.* into v from public.software_versions x where x.product_code = p_code and x.version = p_version and x.released_at is not null and x.status = 'ready';
+   -- a version made before phones had the notice cannot ask its user: such a phone follows the live version, as it always did
+   select x.* into v from public.software_versions x join public.software_builds b on b.id = x.build_id where x.product_code = p_code and x.version = p_version and x.released_at is not null and x.status = 'ready' and position('name="radx-updates"' in b.html) > 0;
   end if;
  end if;
  if v.id is null then select x.* into v from public.software_versions x where x.id = v_live; end if;

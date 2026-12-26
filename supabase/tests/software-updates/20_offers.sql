@@ -56,6 +56,11 @@ select tt.ok('a failed check goes back to one school', tt.work(false) = 'failed'
 select tt.go('3.0.0','{"everyone":true}') as x \gset
 select tt.ok('released to everyone', tt.work(true) = 'succeeded' and tt.live('parent_portal') = '3.0.0' and tt.see('t3','2.0.0')->>'version' = '3.0.0' and tt.page(null) = '3.0.0');
 select tt.ok('a phone that waits keeps its page', tt.page('2.0.0') = '2.0.0' and tt.page('original') = 'original');
+alter table public.software_builds disable trigger user; -- a finished build never changes; here one stands in for the build of 1.0.0
+update public.software_builds set html = replace(html, 'radx-updates', 'radx-older') where id = (select build_id from public.software_versions where product_code = 'parent_portal' and version = '2.0.0');
+select tt.ok('a version without the notice follows the live one, so no phone stays behind', tt.page('2.0.0') = '3.0.0');
+update public.software_builds set html = replace(html, 'radx-older', 'radx-updates') where html like '%radx-older%';
+alter table public.software_builds enable trigger user;
 select tt.no('a live version stays for all schools', format($$select tt.set('3.0.0','{"audience":"selected","schools":["%s"]}')$$, :'s1'), 'Roll back');
 
 -- ---------- critical and the deadline ----------
