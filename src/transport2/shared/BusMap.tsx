@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css'
 import { LocateFixed } from 'lucide-react'
 import type { Position, TripStop } from './types'
 
-const BUS = '<svg viewBox="0 0 34 64" width="34" height="64" aria-hidden="true"><rect x="0" y="9" width="4" height="9" rx="2" fill="#26150a"/><rect x="30" y="9" width="4" height="9" rx="2" fill="#26150a"/><rect x="3" y="1" width="28" height="62" rx="7" fill="#FFB627" stroke="#26150a" stroke-width="2"/><path d="M7 13q10-6 20 0v6H7z" fill="#26150a"/><path d="M7 55h20v4H7z" fill="#26150a"/><path d="M8 24h18v26H8z" fill="#FFC971"/><path d="M13 24h2v26h-2zM19 24h2v26h-2z" fill="#E2711D"/></svg>'
+const BUS = '<svg viewBox="0 0 34 64" width="34" height="64" aria-hidden="true"><rect x="0" y="9" width="4" height="9" rx="2" fill="#181b1f"/><rect x="30" y="9" width="4" height="9" rx="2" fill="#181b1f"/><rect x="3" y="1" width="28" height="62" rx="7" fill="#FBBF24" stroke="#181b1f" stroke-width="2"/><path d="M7 13q10-6 20 0v6H7z" fill="#181b1f"/><path d="M7 55h20v4H7z" fill="#181b1f"/><path d="M8 24h18v26H8z" fill="#FDE08A"/><path d="M13 24h2v26h-2zM19 24h2v26h-2z" fill="#D97706"/></svg>'
 const escape = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 const WORDS = { map: 'Map with the bus', yours: 'Your stop', follow: 'Follow the bus', failed: 'The street map could not be loaded. The bus and the stops are still shown.' }
@@ -26,11 +26,11 @@ export default function BusMap({ position, stops, path, mine, stale, still, labe
   const placed = stops.filter(s => s.lat !== null && s.lng !== null), marks = placed.map(s => s.key + (s.arrived_at || s.passed ? 1 : 0)).join()
   useEffect(() => {
     const g = places.current!; g.clearLayers()
-    if (path && path.length > 1) { L.polyline(path, { color: '#fff', weight: 10, opacity: .9, interactive: false }).addTo(g); L.polyline(path, { color: '#CC5803', weight: 5, interactive: false }).addTo(g) }
-    else if (order && placed.length > 1) L.polyline(placed.map(s => [s.lat!, s.lng!] as [number, number]), { color: '#E2711D', weight: 4, dashArray: '1 10', interactive: false }).addTo(g)
+    if (path && path.length > 1) { L.polyline(path, { color: '#fff', weight: 10, opacity: .9, interactive: false }).addTo(g); L.polyline(path, { color: '#B45309', weight: 5, interactive: false }).addTo(g) }
+    else if (order && placed.length > 1) L.polyline(placed.map(s => [s.lat!, s.lng!] as [number, number]), { color: '#D97706', weight: 4, dashArray: '1 10', interactive: false }).addTo(g)
     for (const s of placed) {
       const own = s.key === mine
-      if (radius) L.circle([s.lat!, s.lng!], { radius, interactive: false, color: own ? '#CC5803' : '#8a7768', weight: own ? 2 : 1, fillColor: own ? '#FF9505' : '#8a7768', fillOpacity: own ? .22 : .1 }).addTo(g)
+      if (radius) L.circle([s.lat!, s.lng!], { radius, interactive: false, color: own ? '#B45309' : '#5A626A', weight: own ? 2 : 1, fillColor: own ? '#F59E0B' : '#5A626A', fillOpacity: own ? .22 : .1 }).addTo(g)
       L.marker([s.lat!, s.lng!], { title: s.name, alt: s.name, keyboard: false, zIndexOffset: own ? 500 : 0, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="stop-pin${s.arrived_at || s.passed ? ' done' : ''}${s.key === 'school' ? ' school' : ''}"></div>${own ? `<div class="stop-mine">${escape(words.yours)}</div>` : ''}` }) }).bindPopup(escape(s.name), { closeButton: false }).addTo(g)
     }
   }, [marks, path, mine, still, radius, order, words.yours]) // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,19 +1,62 @@
-.bus-name{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 20px}
-.bus-name h1{font-size:clamp(48px,17vw,84px);line-height:.95}.bus-name h1 span{font-size:.42em;letter-spacing:0;vertical-align:.12em}
-.bus-name .plate{margin-bottom:6px}
-.live{display:flex;align-items:center;gap:12px;font-weight:800;font-size:21px}.live .dot{width:13px;height:13px}
-.start{padding-bottom:28px}.bus-side{display:block;width:100%;margin-block:4px}
-.start .wrap>b{font-size:19px;font-weight:800}
-.trip{background:var(--panel);border-radius:22px;padding:22px 20px}
-.trip .seg{background:var(--bg)}.trip .line li::before,.trip .pin{--line:color-mix(in srgb,var(--ink) 18%,var(--panel))}
-.trip .tag{background:var(--bg)}.trip .tag.bad{background:var(--bad-bg)}
-.health{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 18px}
-.health dt{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:15px;font-weight:600}.health dt svg{width:19px;height:19px;color:var(--good)}
-.health .is-bad dt svg,.health .is-bad b{color:var(--bad)}
-.health dd b{display:block;font-size:20px;line-height:1.25;margin-top:4px}.health dd span{display:block}
-.coords{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between}
-.call{background:var(--good-bg);color:var(--good)}
-@media(orientation:landscape) and (min-width:860px){
-  body{font-size:18px}.wrap,.main{max-width:1080px}
-  .main{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px}.main>.note{grid-column:1/-1}
+/* before activation */
+.start{padding-bottom:28px}.bus-side{display:block;width:100%;max-height:30dvh;margin-block:4px}.app-name{font-size:19px;font-weight:800}
+.field h1+p,.field .stack-s>p{font-size:19px}
+
+/* the driver's screen: field, page and foot always fit the screen; only the page in the middle scrolls */
+.drive{--foot:calc(76px + env(safe-area-inset-bottom));--f:var(--bus);--on-f:var(--on-bus);height:100dvh;display:grid;grid-template:"field" auto "main" minmax(0,1fr) "tabs" var(--foot)/minmax(0,1fr)}
+.drive.wait{--f:#DDE2E8;--on-f:#14171A}.drive.bad{--f:#B3200E;--on-f:#fff}
+[data-theme=dark] .drive{--f:#14171A;--on-f:#FBBF24}[data-theme=dark] .drive.wait{--f:#2B3036;--on-f:#F3F4F6}[data-theme=dark] .drive.bad{--f:#7A1407;--on-f:#fff}
+.drive>.field{grid-area:field;background:var(--f);color:var(--on-f);padding:max(14px,env(safe-area-inset-top)) 20px 18px;display:grid;gap:12px;align-content:start;transition:background .3s,color .3s}
+[data-theme=dark] .drive.good>.field{border-bottom:4px solid var(--bus)}
+.drive :focus-visible{outline-color:currentColor}
+.field-top{display:flex;align-items:center;justify-content:space-between;gap:14px}.field-top .crest{font-size:16px}
+.bus-no{font-size:clamp(52px,17vw,76px);line-height:.9;padding-top:.08em}.bus-no span{font-size:.45em;letter-spacing:0}.bus-no.named{font-size:clamp(30px,9vw,44px);line-height:1.05}
+.live{display:flex;align-items:center;gap:13px}.live i{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--on-f);color:var(--f)}
+.live p{flex:1;display:grid;line-height:1.3}.live b{font-size:22px;font-weight:800;line-height:1.2}
+.live .btn{min-height:50px;padding-inline:16px;background:#fff;color:#14171A}
+
+.drive>.main{grid-area:main;max-width:none;overflow-y:auto;overscroll-behavior:contain;padding:18px 20px 0;gap:18px;grid-auto-rows:max-content;display:flex;flex-direction:column}
+.drive>.main::after{content:'';flex:none;height:2px}.drive h2{font-size:24px}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}.sheet.pad{padding:18px 16px}
+
+.board{background:var(--board);color:var(--on-board);border-radius:20px;padding:18px 20px 20px;display:grid;gap:8px}
+[data-theme=dark] .board{border:1px solid var(--line)}
+.board-top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:32px;font-size:20px;font-weight:700;color:var(--bus)}
+.board-top em{font-style:normal;font-size:17px;background:#fff;color:#A61B0B;border-radius:8px;padding:4px 10px 2px}
+.board h2{font-size:clamp(34px,10.5vw,46px);line-height:1.06;overflow-wrap:anywhere}
+.board-time{font-size:19px;color:var(--board-soft)}.board-time b{font-size:28px;font-weight:800;color:var(--on-board);margin-right:4px}
+.board>p:last-child{color:var(--board-soft)}
+.board-way{display:grid;gap:8px;padding-top:8px;color:var(--board-soft)}
+.ticks{display:flex;gap:4px}.ticks i{flex:1;height:10px;border-radius:3px;background:#3A424B}.ticks .done{background:var(--bus)}.ticks .next{background:linear-gradient(90deg,var(--bus) 45%,#3A424B 45%);animation:beat 1.8s infinite}
+.then{display:flex;align-items:baseline;gap:10px;font-size:19px;padding-inline:4px}.then b{flex:1;font-weight:750;overflow-wrap:anywhere}
+/* the one button of the page stays in reach */
+.act{position:sticky;bottom:0;margin-top:auto;display:grid;gap:10px;background:linear-gradient(transparent,var(--bg) 14px);padding:14px 0 16px}
+.btn.stop.big{background:var(--panel);border:3px solid var(--bad)}
+
+.person{display:flex;align-items:center;gap:14px;padding:16px}.person+.person{border-top:1px solid var(--line)}.person div{flex:1;display:grid}.person b{font-size:22px;line-height:1.3;overflow-wrap:anywhere}
+.call{background:#166534;color:#fff}.call:hover{background:#14532D}
+.health>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 16px}.health>div+div{border-top:1px solid var(--line)}
+.health dt{display:flex;align-items:center;gap:12px;font-weight:600}.health dt svg{width:25px;height:25px;color:var(--good)}
+.health dd{text-align:end;line-height:1.3}.health dd b{display:block;font-size:20px}.health dd span{font-size:16px}.health .is-bad dt svg,.health .is-bad b{color:var(--bad)}
+.times{width:100%;border-collapse:separate;border-spacing:0}.times th{font-weight:600;color:var(--soft);font-size:16px}.times th,.times td{padding:13px 6px;text-align:end;white-space:nowrap}.times :is(th,td):first-child{text-align:start;padding-left:16px;white-space:normal}.times :is(th,td):last-child{padding-right:16px}.times td{border-top:1px solid var(--line)}
+
+.tabs{grid-area:tabs;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding:0 8px env(safe-area-inset-bottom)}
+.tabs button{position:relative;display:grid;justify-items:center;align-content:center;gap:4px;border:0;background:none;color:var(--soft);font-size:16px;font-weight:600;line-height:1.2;padding:0}
+.tabs [aria-current]{color:var(--ink);font-weight:800}.tabs [aria-current]::before{content:'';position:absolute;top:-1px;left:16%;right:16%;height:5px;border-radius:0 0 4px 4px;background:var(--amber)}
+.tabs i{position:absolute;top:10px;left:calc(50% + 12px);width:13px;height:13px;border-radius:50%;background:#C3260F;border:2px solid var(--panel)}
+
+.wide-only{display:none}
+/* a phone or tablet mounted sideways: the bus on the left, the trip on the right */
+@media(orientation:landscape) and (min-width:640px){
+  .drive{grid-template:"field main" minmax(0,1fr) "tabs main" var(--foot)/minmax(300px,40%) minmax(0,1fr)}
+  .drive>.field{overflow:auto;border-bottom:0!important}.drive>.main{padding-inline:24px}
+  [data-theme=dark] .drive.good>.field{border-right:4px solid var(--bus)}
 }
+@media(orientation:landscape) and (min-width:900px) and (min-height:560px){
+  .drive>.field{padding:24px 28px;gap:24px}.bus-no{font-size:120px}.live{flex-wrap:wrap}.live b{font-size:28px}.live p{font-size:20px}
+  .wide-only{display:block}.wide-only .line li{font-size:20px}
+  .drive>.main{padding:28px 32px 0;gap:24px}.board{padding:28px 32px 30px;gap:14px}.board h2{font-size:64px}.board-top{font-size:24px}.board-time{font-size:22px}.board-time b{font-size:36px}.then{font-size:22px}
+}
+@media(max-height:620px) and (orientation:portrait){.drive{--foot:64px}.bus-no{font-size:46px}.drive>.field{gap:8px;padding-bottom:12px}.drive>.main{padding-top:12px;gap:10px}.board{padding:13px 18px 14px;gap:5px}.board h2{font-size:30px}.board-time b{font-size:24px}.board-top{min-height:26px}.act{padding:12px 0 10px}.act .btn.big{min-height:56px}}
+@media(max-height:480px){.field-top .crest>span{font-size:14px}.field-top .plate{font-size:15px;padding:4px 8px 1px}.drive{--foot:62px}.bus-no{font-size:48px}.drive>.field{gap:9px}.drive>.main{padding-top:14px;gap:12px}.board h2{font-size:32px}.act .btn.big{min-height:56px}.act{grid-auto-flow:column;align-items:center}}
+@media(max-width:350px){.field-top .crest>span{font-size:14px}.field-top .plate{font-size:15px;padding:4px 8px 1px}.live b{font-size:20px}.times{font-size:16px}}

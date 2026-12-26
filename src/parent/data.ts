@@ -36,15 +36,20 @@ function useWake(f: () => void) {
   const run = useRef(f); run.current = f
   useEffect(() => { const g = () => { if (!document.hidden) run.current() }; document.addEventListener('visibilitychange', g); addEventListener('online', g); return () => { document.removeEventListener('visibilitychange', g); removeEventListener('online', g) } }, [])
 }
-/** Loads once, again every `every` ms while the page is in view, and after coming back. The last answer stays while the phone is offline. */
-export function useAsk<T extends { now: string }>(action: string, body: object, every = 0) {
-  const [data, setData] = useState<T | null>(null), [problem, setProblem] = useState(''), [offline, setOffline] = useState(false), key = JSON.stringify(body), turn = useRef(0)
+/** Answers that Home shows for every child. They stay while the portal is open, so that going back to Home does not ask everything again: the server
+ *  allows 90 questions a minute. Locking the portal or signing out forgets them. */
+const kept = new Map<string, { at: number; data: unknown }>()
+export const forget = () => kept.clear()
+/** Loads once, again every `every` ms while the page is in view, and after coming back. The last answer stays while the phone is offline.
+ *  With `keep` an answer younger than that many ms is used again; an older one is shown until the new one is here. */
+export function useAsk<T extends { now: string }>(action: string, body: object, every = 0, keep = 0) {
+  const key = JSON.stringify(body), id = action + key, [data, setData] = useState<T | null>(() => keep ? kept.get(id)?.data as T ?? null : null), [problem, setProblem] = useState(''), [offline, setOffline] = useState(false), turn = useRef(0)
   const load = useCallback(async () => {
     const mine = ++turn.current
-    try { const r = await ask<T>(action, JSON.parse(key)); if (mine !== turn.current) return; setServerNow(r.now); setData(r); setProblem(''); setOffline(false) }
+    try { const r = await ask<T>(action, JSON.parse(key)); if (mine !== turn.current) return; setServerNow(r.now); if (keep) kept.set(id, { at: Date.now(), data: r }); setData(r); setProblem(''); setOffline(false) }
     catch (e) { if (mine === turn.current) { setOffline(isOffline(e)); setProblem(messageOf(e)) } }
-  }, [action, key])
-  useEffect(() => { setData(null); setProblem(''); void load(); const t = every ? setInterval(() => { if (!document.hidden) void load() }, every) : 0; return () => { clearInterval(t); turn.current++ } }, [load, every])
+  }, [action, key, id, keep])
+  useEffect(() => { const k = keep ? kept.get(id) : undefined; setData(k ? k.data as T : null); setProblem(''); if (!k || Date.now() - k.at >= keep) void load(); const t = every ? setInterval(() => { if (!document.hidden) void load() }, every) : 0; return () => { clearInterval(t); turn.current++ } }, [load, every, id, keep])
   useWake(() => void load())
   return { data, problem, offline, load }
 }

@@ -17,7 +17,7 @@ function keepSchoolInApp(qr: string) {
   if (!isApple() || isInstalled()) return
   const o = location.origin, link = document.querySelector<HTMLLinkElement>('link[rel=manifest]')
   history.replaceState(null, '', `/parent/?school=${qr}`)
-  if (link) link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: 'Acadamix Parent', short_name: 'Parent', start_url: `${o}/parent/?school=${qr}`, scope: `${o}/parent/`, display: 'standalone', background_color: '#17181C', theme_color: '#17181C', icons: [{ src: `${o}/transport/portal-512.png`, sizes: '512x512', type: 'image/png' }] }))
+  if (link) link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: 'Acadamix Parent', short_name: 'Parent', start_url: `${o}/parent/?school=${qr}`, scope: `${o}/parent/`, display: 'standalone', background_color: '#14171A', theme_color: '#14171A', icons: [{ src: `${o}/transport/portal-512.png`, sizes: '512x512', type: 'image/png' }] }))
 }
 export function InstallOffer() {
   const how = useInstall()
@@ -77,4 +77,4 @@ export default function Activate({ why, done, speak }: { why: string; done: () =
 }
 
 /** A parent and a child drawn from the pieces of a QR code. */
-const QrArt = () => <svg viewBox="0 0 240 150"><g fill="none" stroke="var(--ink)" strokeWidth="9"><rect x="24" y="20" width="46" height="46" rx="12"/><rect x="170" y="20" width="46" height="46" rx="12"/><rect x="24" y="92" width="38" height="38" rx="10"/></g><g fill="var(--ink)"><rect x="39" y="35" width="16" height="16" rx="4"/><rect x="185" y="35" width="16" height="16" rx="4"/><rect x="37" y="105" width="12" height="12" rx="3"/><rect x="172" y="84" width="14" height="14" rx="4"/><rect x="202" y="98" width="14" height="14" rx="4"/><rect x="180" y="116" width="14" height="14" rx="4"/></g><circle cx="106" cy="50" r="18" fill="#E2711D"/><path d="M78 130V104a28 28 0 0 1 56 0v26z" fill="#E2711D"/><circle cx="142" cy="88" r="12" fill="#FFB627"/><path d="M122 130v-8a20 20 0 0 1 40 0v8z" fill="#FFB627"/></svg>
+const QrArt = () => <svg viewBox="0 0 240 150"><g fill="none" stroke="var(--ink)" strokeWidth="9"><rect x="24" y="20" width="46" height="46" rx="12"/><rect x="170" y="20" width="46" height="46" rx="12"/><rect x="24" y="92" width="38" height="38" rx="10"/></g><g fill="var(--ink)"><rect x="39" y="35" width="16" height="16" rx="4"/><rect x="185" y="35" width="16" height="16" rx="4"/><rect x="37" y="105" width="12" height="12" rx="3"/><rect x="172" y="84" width="14" height="14" rx="4"/><rect x="202" y="98" width="14" height="14" rx="4"/><rect x="180" y="116" width="14" height="14" rx="4"/></g><circle cx="106" cy="50" r="18" fill="#D97706"/><path d="M78 130V104a28 28 0 0 1 56 0v26z" fill="#D97706"/><circle cx="142" cy="88" r="12" fill="#FBBF24"/><path d="M122 130v-8a20 20 0 0 1 40 0v8z" fill="#FBBF24"/></svg>

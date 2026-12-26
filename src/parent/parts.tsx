@@ -5,7 +5,7 @@ import type { Child } from './data'
 import { classOf, t } from './i18n'
 
 /** Each child keeps one colour everywhere: by the place in the family, never by what is on the screen. */
-const COLOURS = ['#FF9505', '#FFC971', '#E2711D', '#FFB627', '#CC5803']
+const COLOURS = ['#FBBF24', '#9ED8CB', '#BFCBF5', '#F6B8A4', '#D8C6F0']
 export const colourOf = (list: Child[], id: string) => COLOURS[Math.max(0, list.findIndex(c => c.id === id)) % COLOURS.length]
 const initials = (n: string) => n.split(/\s+/).map(w => [...w][0]).slice(0, 2).join('').toUpperCase()
 
@@ -36,7 +36,7 @@ export function Switch({ on, set, label, text, disabled }: { on: boolean; set: (
   return <label className={'line-row switch-row' + (disabled ? ' off' : '')}><span><b>{label}</b>{text && <small>{text}</small>}</span><input type="checkbox" role="switch" className="switch" checked={on} disabled={disabled} onChange={e => set(e.target.checked)}/></label>
 }
 /** A bar for one share of a whole. The number always stands next to it. */
-export const Meter = ({ value, label }: { value: number; label: string }) => <span className="meter" role="img" aria-label={label}><i style={{ width: Math.max(0, Math.min(100, value)) + '%' }}/></span>
+export const Meter = ({ value, label, low }: { value: number; label: string; low?: boolean }) => <span className={'meter' + (low ? ' low' : '')} role="img" aria-label={label}><i style={{ width: Math.max(0, Math.min(100, value)) + '%' }}/></span>
 
 export type Route = { page: 'home' | 'bus' | 'report' | 'account' | 'child' | 'group' | 'notices' | 'notice'; id: string }
 const read = (): Route => { const [p, id = ''] = location.hash.slice(1).split('/'); return (['home', 'bus', 'report', 'account', 'child', 'group', 'notices', 'notice'].includes(p) ? { page: p, id: decodeURIComponent(id) } : { page: 'home', id: '' }) as Route }
