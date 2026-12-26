@@ -23,6 +23,7 @@
     "@supabase/realtime-js": "^2.121.0",
     "@supabase/supabase-js": "^2.57.0",
     "@tauri-apps/api": "^2.13.0",
+    "@zip.js/zip.js": "^2.29.0",
     "docx": "^9.19.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",

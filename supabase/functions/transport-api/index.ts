@@ -178,6 +178,12 @@ Deno.serve(async (req: Request) => {
       case "portal_home": { const r = await call(db, "transport_api_portal_home", { p_session_hash: hash }); return json({ ...r, school: withLogo(db, r.school), children: await withPhotos(db, r.school.id, r.children), ...await version(db, "parent_portal", hash, body) }); }
       case "portal_bus": return json(await call(db, "transport_api_portal_bus", { p_session_hash: hash, p_student: text(body.student, 80), p_path: body.path === true }));
       case "portal_student": { const r = await call(db, "transport_api_portal_student", { p_session_hash: hash, p_student: text(body.student, 80) }); const { photo_path: _, ...student } = r.student; return json({ ...r, student }); }
+      case "portal_groups": return json({ ...await call(db, "transport_api_portal_groups", { p_session_hash: hash, p_student: text(body.student, 80) }), now: new Date().toISOString() });
+      case "portal_group_select": {
+        const group = text(body.group, 40);
+        if (!/^[0-9a-f-]{36}$/.test(group)) throw new Refused(404, "This group cannot be chosen");
+        return json(await call(db, "transport_api_portal_group_select", { p_session_hash: hash, p_student: text(body.student, 80), p_group: group, p_note: text(body.note, 300) || null }));
+      }
       case "portal_feed": return json(await call(db, "transport_api_portal_feed", { p_session_hash: hash }));
       case "portal_notice": {
         const id = text(body.id, 40);

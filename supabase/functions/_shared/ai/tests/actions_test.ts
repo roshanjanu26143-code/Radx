@@ -41,7 +41,7 @@ class Fake {
   denyInsert: string[] = [];
   constructor(public tables: Record<string, Row[]> = {}, private nextId = "ADM-GVS-00042") {}
   from(t: string) { return new Q(this, t); }
-  rpc(name: string, args: Row) { this.rpcCalls.push([name, args]); return Promise.resolve(name === "allocate_school_person_id" ? { data: this.nextId, error: null } : { data: null, error: { message: "unknown" } }); }
+  rpc(name: string, args: Row) { if (name === "academic_year_current") return Promise.resolve({ data: null, error: null }); this.rpcCalls.push([name, args]); return Promise.resolve(name === "allocate_school_person_id" ? { data: this.nextId, error: null } : { data: null, error: { message: "unknown" } }); }
 }
 
 function setup(extra: Partial<Access> = {}, userDb = new Fake(), serviceDb = new Fake()) {

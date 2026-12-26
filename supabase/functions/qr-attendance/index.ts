@@ -145,17 +145,18 @@ Deno.serve(async (req: Request) => {
     if (action === "resolve_qr") {
       let qr;
       try { qr = await resolveQr(db, token); } catch (e) { return json({ error: (e as Error).message }, 404); }
-      const [{ data: school }, { data: workspace }, sessions] = await Promise.all([
+      const [{ data: school }, { data: workspace }, sessions, { data: active }] = await Promise.all([
         db.from("school_tenants").select("school_name").eq("school_id", qr.school_id).maybeSingle(),
         db.from("school_workspace_state").select("standards").eq("school_id", qr.school_id).maybeSingle(),
         sessionsFor(db, qr.school_id, qr.standard_name),
+        db.from("academic_years").select("name").eq("school_id", qr.school_id).in("status", ["active", "closing"]).maybeSingle(),
       ]);
       const standards = Array.isArray(workspace?.standards) ? workspace.standards : [];
       const standard = standards.find((row: any) => row?.name === qr.standard_name);
       const yearStart = new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1;
       return json({ school_id: qr.school_id, school_name: school?.school_name || "School",
         standard_name: qr.standard_name, sections: Array.isArray(standard?.sections) ? standard.sections : [],
-        sessions, academic_year: yearStart + "-" + String(yearStart + 1).slice(-2) });
+        sessions, academic_year: active?.name || yearStart + "-" + String(yearStart + 1).slice(-2) });
     }
     const teacherId = String(body?.teacher_id || "").trim();
     const password = String(body?.password || "");
