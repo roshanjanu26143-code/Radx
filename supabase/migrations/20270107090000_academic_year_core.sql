@@ -414,7 +414,15 @@ drop trigger if exists aa_academic_year_history on public.academic_year_snapshot
 select private.swap_in_function('public.collect_school_fee(text,jsonb)'::regprocedure, 'f.standard_name not in (''All Standards'', private.student_standard(st.details))', 'not private.ay_fee_applies(p_school_id, st.person_id, f.academic_year, st.details, f.standard_name)');
 select private.swap_in_function('public.collect_school_fee(text,jsonb)'::regprocedure, 'x.standard_name in (''All Standards'', private.student_standard(st.details))', 'private.ay_fee_applies(p_school_id, st.person_id, v_year, st.details, x.standard_name)');
 select private.swap_in_function('public.sms_run_scheduled_automations()'::regprocedure, 'coalesce(nullif(sp.details->>''joining_standard'',''''), sp.details->>''standard'') = f.standard_name', 'private.sub_person_counts(sp.details) and private.ay_standard_in(sp.school_id, sp.person_id, f.academic_year, sp.details) = f.standard_name');
-select private.swap_in_function('public.whatsapp_run_scheduled_automations()'::regprocedure, 'p.details->>''joining_standard'' = f.standard_name', 'private.sub_person_counts(p.details) and private.ay_standard_in(p.school_id, p.person_id, f.academic_year, p.details) = f.standard_name');
+-- WhatsApp is set up on its own and may come later: its migration calls this again, so the order does not matter
+create or replace function private.ay_patch_whatsapp()
+returns void language plpgsql set search_path = '' as $$
+begin
+ if to_regprocedure('public.whatsapp_run_scheduled_automations()') is null then return; end if;
+ perform private.swap_in_function(to_regprocedure('public.whatsapp_run_scheduled_automations()'), 'p.details->>''joining_standard'' = f.standard_name', 'private.sub_person_counts(p.details) and private.ay_standard_in(p.school_id, p.person_id, f.academic_year, p.details) = f.standard_name');
+end; $$;
+revoke all on function private.ay_patch_whatsapp() from public, anon, authenticated;
+select private.ay_patch_whatsapp();
 
 /** Fee pages also learn the class a student had in finished years, and which years are set up. */
 create or replace function public.get_fee_people(p_school_id text)
