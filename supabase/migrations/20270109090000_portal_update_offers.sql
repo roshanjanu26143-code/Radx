@@ -266,25 +266,19 @@ begin
 end; $$;
 
 -- Small changes inside the longer functions of part 1. Each fails loudly when that function is not what this file expects.
+-- A build made before phones could choose cannot ask its user, so it cannot become a version any more.
+-- Every phrase is on one line: a file pasted from Windows leaves other line ends in the database.
 select private.swap_in_function('public.software_worker_claim()'::regprocedure, $s$'from_release', u.from_release_id)$s$, $s$'from_release', u.from_release_id, 'partial', u.partial)$s$);
 select private.swap_in_function('public.software_worker_finish(uuid,uuid,boolean,text,boolean)'::regprocedure, $s$coalesce(private.software_live_version(u.product_code), '') <> u.to_version then$s$,
  $s$(case when u.partial then not exists (select 1 from public.software_versions v where v.id = u.to_version_id and v.released_at is not null) else coalesce(private.software_live_version(u.product_code), '') <> u.to_version end) then$s$);
 select private.swap_in_function('public.software_worker_finish(uuid,uuid,boolean,text,boolean)'::regprocedure, $s$set live_since = now() where code = u.product_code;$s$, $s$set live_since = now() where code = u.product_code and not u.partial;$s$);
 select private.swap_in_function('public.software_worker_finish(uuid,uuid,boolean,text,boolean)'::regprocedure, $s$||' complete: '||u.to_version||' is live and was checked.');$s$, $s$||' complete: '||u.to_version||case when u.partial then ' is offered to the chosen phones and was checked.' else ' is live and was checked.' end);$s$);
 select private.swap_in_function('public.software_worker_finish(uuid,uuid,boolean,text,boolean)'::regprocedure, $s$p.name||case u.kind when 'update' then ' updated to '$s$, $s$p.name||case when u.partial then ': some phones are offered ' when u.kind = 'update' then ' updated to '$s$);
-select private.swap_in_function('public.cc_software_action(text,jsonb,text)'::regprocedure, $s$ a.user_id) returning * into v;$s$, $s$ a.user_id) returning * into v;
-  v := private.software_settings(v.id, p_params);$s$);
+select private.swap_in_function('public.cc_software_action(text,jsonb,text)'::regprocedure, $s$ a.user_id) returning * into v;$s$, $s$ a.user_id) returning * into v; if position('name="radx-updates"' in b.html) = 0 then raise exception 'This build is older than the update notice. Choose a newer build.'; end if; v := private.software_settings(v.id, p_params);$s$);
 select private.swap_in_function('public.cc_software_action(text,jsonb,text)'::regprocedure, $s$x := jsonb_build_object('product', p.code, 'version', v.version, 'build', b.build);$s$, $s$x := private.software_version_json(v)||jsonb_build_object('product', p.code, 'version', v.version, 'build', b.build);$s$);
-select private.swap_in_function('public.cc_software_action(text,jsonb,text)'::regprocedure, $s$ v_at, v_reason, a.user_id, a.email) returning * into u;$s$, $s$ v_at, v_reason, a.user_id, a.email) returning * into u;
- if p.kind = 'web' and v_kind = 'update' and not coalesce((p_params->>'everyone')::boolean, false) and (v.audience = 'selected' or v.rollout_percent < 100) then update public.software_updates set partial = true where id = u.id returning * into u; end if;$s$);
-select private.swap_in_function('public.cc_software_action(text,jsonb,text)'::regprocedure, $s$  if v_kind = 'rollback' and v.id is not null and not exists$s$, $s$  if v_kind = 'update' and v.released_at is not null and (v.audience = 'selected' or v.rollout_percent < 100) and not coalesce((p_params->>'everyone')::boolean, false) then raise exception 'Version % is already offered to its schools', v.version; end if;
-  if v_kind = 'rollback' and v.id is not null and not exists$s$);
-select private.swap_in_function('public.cc_software()'::regprocedure, $s$'size', b.total_bytes,
-     'was_live'$s$, $s$'size', b.total_bytes, 'settings', private.software_version_json(v),
-     'was_live'$s$);
--- a build made before phones could choose cannot ask its user, so it cannot become a version any more
-select private.swap_in_function('public.cc_software_action(text,jsonb,text)'::regprocedure, $s$  v := private.software_settings(v.id, p_params);$s$, $s$  if position('name="radx-updates"' in b.html) = 0 then raise exception 'This build is older than the update notice. Choose a newer build.'; end if;
-  v := private.software_settings(v.id, p_params);$s$);
+select private.swap_in_function('public.cc_software_action(text,jsonb,text)'::regprocedure, $s$ v_at, v_reason, a.user_id, a.email) returning * into u;$s$, $s$ v_at, v_reason, a.user_id, a.email) returning * into u; if p.kind = 'web' and v_kind = 'update' and not coalesce((p_params->>'everyone')::boolean, false) and (v.audience = 'selected' or v.rollout_percent < 100) then update public.software_updates set partial = true where id = u.id returning * into u; end if;$s$);
+select private.swap_in_function('public.cc_software_action(text,jsonb,text)'::regprocedure, $s$  if v_kind = 'rollback' and v.id is not null and not exists$s$, $s$  if v_kind = 'update' and v.released_at is not null and (v.audience = 'selected' or v.rollout_percent < 100) and not coalesce((p_params->>'everyone')::boolean, false) then raise exception 'Version % is already offered to its schools', v.version; end if;  if v_kind = 'rollback' and v.id is not null and not exists$s$);
+select private.swap_in_function('public.cc_software()'::regprocedure, $s$'was_live', exists (select 1 from public.software_updates u where u.to_version_id = v.id$s$, $s$'settings', private.software_version_json(v), 'was_live', exists (select 1 from public.software_updates u where u.to_version_id = v.id$s$);
 -- a withdrawn version may not stay on a phone
 select private.swap_in_function('public.cc_software_action(text,jsonb,text)'::regprocedure, $s$set status = 'withdrawn' where id = v_target::uuid$s$, $s$set status = 'withdrawn', released_at = null where id = v_target::uuid$s$);
 
