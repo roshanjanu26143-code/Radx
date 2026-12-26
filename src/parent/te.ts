@@ -325,4 +325,5 @@ export const te: Record<string, string> = {
   "The group selection is closed. Please contact the school office.": "గ్రూప్ ఎంపిక ముగిసింది. దయచేసి స్కూల్ ఆఫీస్‌ను సంప్రదించండి.",
   "This group cannot be chosen": "ఈ గ్రూప్‌ను ఎంచుకోలేరు",
   "The group is approved already. Ask the school office for a change.": "గ్రూప్ ఇప్పటికే ఆమోదించబడింది. మార్పు కోసం స్కూల్ ఆఫీస్‌ను అడగండి.",
+  "Groups for {standard}, {year}": "{year} {standard} గ్రూప్‌లు",
 }

@@ -325,4 +325,5 @@ export const ta: Record<string, string> = {
   "The group selection is closed. Please contact the school office.": "பாடப்பிரிவு தேர்வு முடிந்துவிட்டது. பள்ளி அலுவலகத்தைத் தொடர்பு கொள்ளுங்கள்.",
   "This group cannot be chosen": "இந்தப் பாடப்பிரிவைத் தேர்வு செய்ய முடியாது",
   "The group is approved already. Ask the school office for a change.": "பாடப்பிரிவுக்கு ஏற்கனவே ஒப்புதல் அளிக்கப்பட்டது. மாற்றத்துக்குப் பள்ளி அலுவலகத்தைக் கேளுங்கள்.",
+  "Groups for {standard}, {year}": "{year} {standard} பாடப்பிரிவுகள்",
 }

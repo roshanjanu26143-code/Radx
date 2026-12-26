@@ -246,7 +246,7 @@ begin
   jsonb_build_object('key', 'store', 'label', 'The stored encrypted package is complete', 'ok', v_parts = b.part_count and jsonb_array_length(b.parts) = b.part_count and (select sum((s->>'size')::bigint) from jsonb_array_elements(b.parts) s) = b.size_bytes, 'detail', v_parts||' of '||b.part_count||' parts read back and matched'),
   jsonb_build_object('key', 'school', 'label', 'The package belongs to this school and year', 'ok', p_found->>'school_id' = p_school_id and p_found->>'year' = b.academic_year, 'detail', coalesce(p_found->>'school_id', '?')||', '||coalesce(p_found->>'year', '?')));
  v_ok := not exists (select 1 from jsonb_array_elements(c) x where not (x->>'ok')::boolean);
- update public.academic_year_backups set status = case when v_ok then 'verified' else 'failed' end, checks = c, verified_at = case when v_ok then now() end, error = case when not v_ok then (select string_agg(x->>'label', '. ') from jsonb_array_elements(c) x where not (x->>'ok')::boolean) end where id = b.id returning * into b;
+ update public.academic_year_backups set status = case when v_ok then 'verified' else 'failed' end, checks = c, verified_at = case when v_ok then now() end, error = case when not v_ok then (select 'Checks that failed: '||string_agg(x->>'label', '; ') from jsonb_array_elements(c) x where not (x->>'ok')::boolean) end where id = b.id returning * into b;
  perform private.write_audit(p_school_id, 'academic_year.backup_checked', 'Academic Year', 'backup', b.id::text, jsonb_build_object('year', b.academic_year, 'version', b.version, 'records', v_rows, 'checks', c), case when v_ok then 'success' else 'failure' end);
  return private.ay_backup_json(b);
 end; $$;

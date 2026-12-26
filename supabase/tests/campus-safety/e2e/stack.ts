@@ -23,13 +23,23 @@ const asUser = async (sub: string, sql: string) => { const o = await new Deno.Co
 const seen = async (sub: string | undefined, bucket: string, name: string) => !!sub && (await asUser(sub, `select count(*) from storage.objects where bucket_id=${lit(bucket)} and name=${lit(name)}`)).text === "1";
 const userObj = (id: string, email: string) => ({ id, email, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, identities: [], created_at: "2026-01-01T00:00:00Z", email_confirmed_at: "2026-01-01T00:00:00Z" });
 
+/** The bytes of an upload, sent plainly or as a form. */
+const content = async (req: Request) => {
+  const type = req.headers.get("content-type") ?? "", body = new Uint8Array(await req.arrayBuffer());
+  if (!type.includes("form-data")) return body;
+  // the file is the last part, and its name is empty, which formData() drops
+  const text = new TextDecoder("latin1").decode(body), edge = "\r\n--" + type.split("boundary=")[1], end = text.lastIndexOf(edge), part = text.lastIndexOf(edge, end - 1);
+  return body.slice(text.indexOf("\r\n\r\n", part) + 4, end);
+};
+
 Deno.serve({ port: Number(new URL(SELF).port), hostname: "127.0.0.1" }, async (req) => {
   const u = new URL(req.url), p = u.pathname;
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (p === "/auth/v1/token") {
-    const b = await req.json(); const email = b.email ?? (await read(b.refresh_token))?.email; const id = users[email];
+    const b = await req.json(), old = b.email ? null : await read(b.refresh_token), email = b.email ?? old?.email, id = users[email];
     if (!id || (b.email && b.password !== "test-password")) return json({ error: "invalid_grant", error_description: "Invalid login credentials" }, 400);
-    const exp = Math.floor(Date.now() / 1000) + 3600, access_token = await sign({ sub: id, email, role: "authenticated", aal: "aal2", exp });
+    const exp = Math.floor(Date.now() / 1000) + 3600, amr = old?.amr ?? [{ method: "password", timestamp: exp - 3600 - 60 * (b.minutes_ago ?? 0) }];   // a refresh keeps the time of the password, as Supabase does
+    const access_token = await sign({ sub: id, email, role: "authenticated", aal: "aal2", amr, exp });
     return json({ access_token, token_type: "bearer", expires_in: 3600, expires_at: exp, refresh_token: access_token, user: userObj(id, email) });
   }
   if (p === "/auth/v1/user") { const c = await read(bearer(req)); return c?.sub ? json(userObj(c.sub, c.email)) : json({ msg: "invalid" }, 401); }
@@ -51,9 +61,9 @@ Deno.serve({ port: Number(new URL(SELF).port), hostname: "127.0.0.1" }, async (r
     if ((m = rest.match(/^upload\/sign\/(.+)$/))) {
       if (req.method === "POST") return svc ? json({ url: `/object/upload/sign/${m[1]}?token=${await sign({ up: m[1], exp: Date.now() / 1000 + 7200 })}` }) : json({ error: "denied" }, 403);
       if ((await read(u.searchParams.get("token") ?? ""))?.up !== m[1]) return json({ error: "denied" }, 403);
-      const body = new Uint8Array(await req.arrayBuffer()), file = `${FILES}/${m[1].replaceAll("/", "_")}`; await Deno.writeFile(file, body);
+      const body = await content(req), file = `${FILES}/${m[1].replaceAll("/", "_")}`; await Deno.writeFile(file, body);
       const [bucket, ...name] = m[1].split("/");
-      await psql(`insert into storage.objects(bucket_id,name,metadata) values ('${bucket}','${name.join("/")}','{"size":${body.length}}')`);
+      await psql(`insert into storage.objects(bucket_id,name,metadata) select '${bucket}','${name.join("/")}','{"size":${body.length}}' where not exists (select 1 from storage.objects where bucket_id='${bucket}' and name='${name.join("/")}')`);
       return json({ Key: m[1] });
     }
     if ((m = rest.match(/^sign\/([^/]+\/.+)$/))) {
@@ -64,6 +74,13 @@ Deno.serve({ port: Number(new URL(SELF).port), hostname: "127.0.0.1" }, async (r
       if ((await read(u.searchParams.get("token") ?? ""))?.get !== m[1]) return json({ error: "denied" }, 403);
       return new Response(await Deno.readFile(`${FILES}/${m[1].replaceAll("/", "_")}`), { headers: { ...cors, "Content-Type": m[1].endsWith("mp4") ? "video/mp4" : "image/jpeg" } });
     }
+    if (svc && req.method === "GET") { const b = await Deno.readFile(`${FILES}/${rest.replaceAll("/", "_")}`).catch(() => null); return b ? new Response(b, { headers: { ...cors, "Content-Type": "application/octet-stream" } }) : json({ error: "not found" }, 404); }
+    if (svc && req.method === "POST" && (m = rest.match(/^sign\/([^/]+)$/))) {
+      const b = await req.json(); return json(await Promise.all((b.paths as string[]).map(async (path) => ({ path, error: null, signedURL: `/object/sign/${m![1]}/${path}?token=${await sign({ get: `${m![1]}/${path}`, exp: Date.now() / 1000 + b.expiresIn })}` }))));
+    }
+    if (svc && req.method === "POST" && (m = rest.match(/^list\/([^/]+)$/))) {
+      const { prefix } = await req.json(), start = `${m[1]}_${prefix.replaceAll("/", "_")}_`, out = []; for await (const f of Deno.readDir(FILES)) if (f.name.startsWith(start)) out.push({ name: f.name.slice(start.length) }); return json(out);
+    }
     // A signed-in user: the real storage policies of the database decide.
     const user = await read(bearer(req));
     if (user?.sub && req.method === "POST") {
@@ -73,15 +90,14 @@ Deno.serve({ port: Number(new URL(SELF).port), hostname: "127.0.0.1" }, async (r
         return json(out);
       }
       if (!rest.startsWith("sign/")) {
-        const [bucket, ...parts] = rest.split("/"), name = parts.join("/"), type = req.headers.get("content-type") ?? "";
-        let body = new Uint8Array(await req.arrayBuffer());
-        if (type.includes("form-data")) {   // the file is the last part, and its name is empty, which formData() drops
-          const text = new TextDecoder("latin1").decode(body), edge = "\r\n--" + type.split("boundary=")[1], end = text.lastIndexOf(edge), part = text.lastIndexOf(edge, end - 1);
-          body = body.slice(text.indexOf("\r\n\r\n", part) + 4, end);
-        }
+        const [bucket, ...parts] = rest.split("/"), name = parts.join("/"), body = await content(req);
         if (!(await asUser(user.sub, `insert into storage.objects(bucket_id,name,metadata) values (${lit(bucket)},${lit(name)},'{"size":${body.length}}')`)).ok) return json({ statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" }, 403);
         await Deno.writeFile(`${FILES}/${rest.replaceAll("/", "_")}`, body); return json({ Key: rest, Id: name });
       }
+    }
+    if (user?.sub && req.method === "GET") {
+      const [bucket, ...parts] = rest.split("/"), file = await seen(user.sub, bucket, parts.join("/")) ? await Deno.readFile(`${FILES}/${rest.replaceAll("/", "_")}`).catch(() => null) : null;
+      return file ? new Response(file, { headers: { ...cors, "Content-Type": "application/octet-stream" } }) : json({ statusCode: "404", error: "not_found", message: "Object not found" }, 400);
     }
     if (req.method === "DELETE" && svc) {
       for (const x of (await req.json()).prefixes) { await Deno.remove(`${FILES}/${rest}_${x.replaceAll("/", "_")}`).catch(() => {}); await psql(`delete from storage.objects where bucket_id='${rest}' and name='${x}'`); }
