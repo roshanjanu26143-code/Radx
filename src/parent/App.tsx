@@ -6,7 +6,7 @@ import UpdateNotice from '../transport2/shared/UpdateNotice'
 import Account from './Account'
 import Activate from './Activate'
 import Bus from './Bus'
-import { ask, CHILD, dropPush, LANGUAGE, SESSION, signals, useAsk, type Gate, type Home as HomeData } from './data'
+import { ask, CHILD, dropPush, forget, LANGUAGE, SESSION, signals, useAsk, type Gate, type Home as HomeData } from './data'
 import GroupPage from './Groups'
 import Home from './Home'
 import { languageNow, setLanguage, t, type Language } from './i18n'
@@ -71,6 +71,7 @@ const tabOf = (p: Route['page']) => p === 'child' || p === 'group' || p === 'not
 
 function Portal({ speak, lock }: { speak: (l: Language) => void; lock: (signOut: boolean) => Promise<void> }) {
   useEffect(() => updatesFor(store.get<string>(SESSION)), [])
+  useEffect(() => forget, [])   // locked or signed out: nothing about the children stays behind
   const { data: home, problem, offline, load } = useAsk<HomeData>('portal_home', {}, 30_000), route = useRoute(), [chosen, setChosen] = useState(() => store.get<string>(CHILD)), told = useRef(false)
   // the language chosen on another phone comes along once; after that this phone decides
   useEffect(() => { if (home && !told.current) { told.current = true; if (!store.get(LANGUAGE) && home.language !== languageNow()) speak(home.language) } }, [home, speak])
@@ -80,7 +81,7 @@ function Portal({ speak, lock }: { speak: (l: Language) => void; lock: (signOut:
   const named = route.page === 'child' || route.page === 'group', child = home?.children.find(c => c.id === (named ? route.id : chosen)) || (named ? undefined : home?.children[0])
   const opened = named ? child?.id : undefined
   useEffect(() => { if (opened) { setChosen(opened); store.set(CHILD, opened) } }, [opened])
-  const page = !home ? null : route.page === 'home' ? <Home home={home}/> : route.page === 'account' ? <Account home={home} load={load} speak={speak} lockNow={lock}/> : route.page === 'notices' ? <Notices list={home.children} refresh={load}/> : route.page === 'notice' ? <NoticePage id={route.id} list={home.children} refresh={load}/>
+  const page = !home ? null : route.page === 'home' ? <Home home={home} choose={choose}/> : route.page === 'account' ? <Account home={home} load={load} speak={speak} lockNow={lock}/> : route.page === 'notices' ? <Notices list={home.children} refresh={load}/> : route.page === 'notice' ? <NoticePage id={route.id} list={home.children} refresh={load}/>
     : !child ? <div className="empty"><b>{named ? t('This child is not linked to your number') : t('No child is linked to your number any more')}</b><a className="btn quiet" href={to('home')}>{t('Back to Home')}</a></div> : route.page === 'group' ? <GroupPage key={child.id} child={child}/> : route.page === 'child' ? <Profile key={child.id} home={home} child={child}/> : route.page === 'bus' ? <Bus home={home} child={child} choose={choose}/> : <Report home={home} child={child} choose={choose}/>
   return <><main className={'page ' + route.page} key={route.page + (named || route.page === 'notice' ? route.id : '')}>{page ? <>{offline && route.page !== 'bus' && <Stale on/>}{!offline && problem && <Problem>{t(problem)}</Problem>}{page}</> : <Wait problem={problem} offline={offline} retry={load}/>}</main>
     <nav className="tabs" aria-label={t('Main menu')} style={{ '--at': TABS.findIndex(x => x[0] === tab) } as React.CSSProperties}><span className="tab-mark" aria-hidden/>{TABS.map(([k, label, Icon]) => <a key={k} href={to(k)} aria-current={tab === k ? 'page' : undefined}><Icon size={24} strokeWidth={tab === k ? 2.4 : 2} aria-hidden/><span>{t(label)}</span>{k === 'home' && !!home?.unread && tab !== 'home' && <i aria-hidden/>}</a>)}</nav><UpdateNotice t={t} quiet={() => !typing()}/></>

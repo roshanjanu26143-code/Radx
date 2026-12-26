@@ -6,8 +6,8 @@
  "start_url": "/bus-device",
  "scope": "/bus-device",
  "display": "standalone",
- "background_color": "#FFB627",
- "theme_color": "#FFB627",
+ "background_color": "#FBBF24",
+ "theme_color": "#FBBF24",
  "lang": "en",
  "icons": [
   {

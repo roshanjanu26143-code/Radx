@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BatteryCharging, BatteryLow, BatteryMedium, Check, CloudUpload, Flag, MapPin, MonitorSmartphone, Phone, Play, RefreshCw, ScanLine, Settings2, Signal, SignalZero, Square } from 'lucide-react'
+import { BatteryCharging, BatteryLow, BatteryMedium, BusFront, Check, CloudUpload, LocateFixed, MapPin, MonitorSmartphone, Phone, Play, RefreshCw, Route, ScanLine, Signal, SignalZero, Smartphone, Square, Sunrise, Sunset, TriangleAlert, UsersRound, WifiOff } from 'lucide-react'
 import { api, ApiError, isOffline, messageOf, store } from '../shared/api'
-import { ago, atStop, clock, dayIn, directionName, nextStop, planTime, type Direction, type NextTrip, type School, type Trip } from '../shared/types'
-import { Crest, Dialog, Install, Loading, Problem, RouteLine, serverNow, setServerNow, ThemeChoice, useNow } from '../shared/ui'
+import { ago, atStop, clock, dayIn, directionName, nextStop, planTime, type Direction, type NextTrip, type School, type Trip, type TripStop } from '../shared/types'
+import { Crest, Dialog, Install, Loading, Problem, RouteLine, serverNow, setServerNow, ThemeChoice } from '../shared/ui'
 import Scanner from '../shared/Scanner'
 import { started, updatesFor } from '../shared/update'
 import UpdateNotice, { AppVersion } from '../shared/UpdateNotice'
@@ -49,7 +49,7 @@ function Activate({ code, setCode, ended, done, back }: { code: string | null; s
         <button className="text-btn" style={{ textAlign: 'center' }} disabled={busy} onClick={() => { setCode(null); back?.() }}>This is not my bus</button></div>
     </main></>
   return <>
-    <header className="field start"><div className="wrap stack"><b>RADX Bus Device</b><BusSide/><div className="stack-s"><h1>Connect this phone to a bus</h1><p>The school office shows an activation code under Transport, Bus Devices. Scan it with this phone.</p></div></div></header>
+    <header className="field start"><div className="wrap stack"><b className="app-name">RADX Bus Device</b><BusSide/><div className="stack-s"><h1>Connect this phone to a bus</h1><p>The school office shows an activation code under Transport, Bus Devices. Scan it with this phone.</p></div></div></header>
     <main className="main">
       {ended && <Problem>{ended} This phone no longer sends its location.</Problem>}
       <Problem>{problem}</Problem>
@@ -59,15 +59,22 @@ function Activate({ code, setCode, ended, done, back }: { code: string | null; s
     </main></>
 }
 /** The side of a school bus, drawn once for the start screen. */
-export const BusSide = () => <svg className="bus-side" viewBox="0 0 640 250" role="img" aria-label="School bus"><path d="M0 222h640" stroke="#5a3a17" strokeWidth="6"/><path d="M40 60q0-26 26-26h420q30 0 44 26l30 58 34 12q16 6 16 24v52H40z" fill="#FF9505"/><path d="M40 60q0-26 26-26h420q30 0 44 26H40z" fill="#fff1dd"/><path d="M40 150h570v18H40z" fill="#26150a"/><path d="M66 74h66v58H66zM146 74h66v58h-66zM226 74h66v58h-66zM306 74h66v58h-66zM386 74h50v58h-50z" fill="#26150a"/><path d="M78 74h22l-26 58H66v-30zM158 74h22l-26 58h-8v-30zM238 74h22l-26 58h-8v-30zM318 74h22l-26 58h-8v-30z" fill="#6b4a2c"/><path d="M452 74h84l24 50v82H452z" fill="#26150a"/><path d="M462 84h34v112h-34zM506 84h24l18 40v72h-42z" fill="#6b4a2c"/><path d="M592 176h22v14h-22z" fill="#fff1dd"/><path d="M604 200h16v12h-16z" fill="#26150a"/><circle cx="150" cy="206" r="36" fill="#26150a"/><circle cx="150" cy="206" r="15" fill="#fff1dd"/><circle cx="410" cy="206" r="36" fill="#26150a"/><circle cx="410" cy="206" r="15" fill="#fff1dd"/></svg>
+export const BusSide = () => <svg className="bus-side" viewBox="0 0 640 250" role="img" aria-label="School bus"><path d="M0 222h640" stroke="#3d4248" strokeWidth="6"/><path d="M40 60q0-26 26-26h420q30 0 44 26l30 58 34 12q16 6 16 24v52H40z" fill="#F59E0B"/><path d="M40 60q0-26 26-26h420q30 0 44 26H40z" fill="#fff"/><path d="M40 150h570v18H40z" fill="#181b1f"/><path d="M66 74h66v58H66zM146 74h66v58h-66zM226 74h66v58h-66zM306 74h66v58h-66zM386 74h50v58h-50z" fill="#181b1f"/><path d="M78 74h22l-26 58H66v-30zM158 74h22l-26 58h-8v-30zM238 74h22l-26 58h-8v-30zM318 74h22l-26 58h-8v-30z" fill="#5a626a"/><path d="M452 74h84l24 50v82H452z" fill="#181b1f"/><path d="M462 84h34v112h-34zM506 84h24l18 40v72h-42z" fill="#5a626a"/><path d="M592 176h22v14h-22z" fill="#fff"/><path d="M604 200h16v12h-16z" fill="#181b1f"/><circle cx="150" cy="206" r="36" fill="#181b1f"/><circle cx="150" cy="206" r="15" fill="#fff"/><circle cx="410" cy="206" r="36" fill="#181b1f"/><circle cx="410" cy="206" r="15" fill="#fff"/></svg>
 
 const GPS: Record<Gps, { label: string; good: boolean; help?: string }> = {
   starting: { label: 'Starting', good: true }, ok: { label: 'Good signal', good: true }, weak: { label: 'Weak signal', good: false, help: 'Place the phone near the windscreen.' }, searching: { label: 'Searching', good: false, help: 'Place the phone near the windscreen, with a view of the sky.' },
   blocked: { label: 'Not allowed', good: false, help: 'Allow location for this app in the phone settings.' }, off: { label: 'Switched off', good: false, help: 'Turn on Location in the phone settings.' }, none: { label: 'No GPS', good: false, help: 'This device has no GPS. Use another phone.' },
 }
 
+type Tab = 'trip' | 'stops' | 'crew' | 'phone'
+const TABS: [Tab, string, typeof Route][] = [['trip', 'Trip', BusFront], ['stops', 'Stops', Route], ['crew', 'Crew', UsersRound], ['phone', 'Phone', Smartphone]]
+
+/**
+ * One screen for a driver who has a second to look. The field at the top says whether the bus can be seen: yellow is fine, grey waits
+ * for something, red needs a hand. The dark board names the next stop. The one button that matters stays at the foot of the screen.
+ */
 function Dashboard({ token, fresh, onSeen, onEnded }: { token: string; fresh: boolean; onSeen: () => void; onEnded: (reason: string) => void }) {
-  const [state, setState] = useState(() => store.get<State>('transport-device-state')), [s, setStatus] = useState<Status | null>(null), [problem, setProblem] = useState(''), [setup, setSetup] = useState(false), tracker = useRef<Tracker | null>(null)
+  const [state, setState] = useState(() => store.get<State>('transport-device-state')), [s, setStatus] = useState<Status | null>(null), [problem, setProblem] = useState(''), [tab, setTab] = useState<Tab>('trip'), tracker = useRef<Tracker | null>(null), main = useRef<HTMLElement>(null)
   const load = useCallback(async () => {
     try { const r = await api<State>('device_state', {}, token); setServerNow(r.now); setState(r); store.set('transport-device-state', r); tracker.current?.configure(r.config); setProblem('') }
     catch (e) { if (e instanceof ApiError && e.status === 401) tracker.current?.end(e.message); else if (!isOffline(e)) setProblem(messageOf(e)) }
@@ -79,63 +86,84 @@ function Dashboard({ token, fresh, onSeen, onEnded }: { token: string; fresh: bo
   }, [token, load]) // eslint-disable-line react-hooks/exhaustive-deps
   // An update never meets a bus on its way: not during a trip, nor while the bus moves or the phone is offline. Positions that still wait are kept on the phone.
   useEffect(() => updatesFor(token), [token])
-  const quiet = () => { const x = tracker.current?.status; return !!x && !!state && !x.trip && !state.trip && x.online && (!x.fix || Date.now() - x.fix.at > 60_000 || (x.fix.speed ?? 0) < 5) && !setup && !fresh }
+  const quiet = () => { const x = tracker.current?.status; return !!x && !!state && !x.trip && !state.trip && x.online && (!x.fix || Date.now() - x.fix.at > 60_000 || (x.fix.speed ?? 0) < 5) && !fresh }
   const tripId = s?.trip?.id; useEffect(() => { if (s?.lastSync) void load() }, [tripId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a trip that starts or ends by itself is shown at once, whatever was open
+  useEffect(() => { setTab('trip') }, [tripId])
+  useEffect(() => { main.current?.scrollTo(0, 0) }, [tab])
   if (!state || !s) return problem ? <main className="center"><Problem>{problem}</Problem><button className="btn" onClick={() => void load()}>Try again</button></main> : <Loading label={s && !s.online ? 'Waiting for an internet connection' : 'Opening your bus'}/>
-  const { bus, route } = state, trip = s.lastSync ? s.trip : state.trip, gps = GPS[s.gps], late = !s.lastSync || Date.now() - s.lastSync > 3 * 60_000
-  const headline = !gps.good && s.gps !== 'weak' ? 'No location' : !s.online ? 'Saving offline' : late && s.queued ? 'Catching up' : s.fix ? 'Sending location' : 'Finding location'
-  const live = headline === 'Sending location'
-  return <>
-    <header className="field"><div className="wrap stack">
-      <div className="row"><div className="grow"><Crest school={state.school}/></div><button className="icon-btn" style={{ background: '#26150a', color: '#fff1dd' }} aria-label="Settings" onClick={() => setSetup(true)}><Settings2 size={22}/></button></div>
-      <div className="bus-name">{bus.number ? <h1><span>Bus</span> {bus.number}</h1> : <h1>{route.name || 'School bus'}</h1>}<span className="plate">{bus.registration}</span></div>
-      <p className="live" role="status"><span className={'dot' + (live ? ' live' : '')}/>{headline}{!s.online && s.queued > 0 && <span className="soft num" style={{ fontWeight: 600 }}>{s.queued} waiting</span>}</p>
-    </div></header>
-    <main className="main">
-      {fresh && <div className="note good enter"><Check size={22} aria-hidden/><div className="grow" style={{ flex: 1 }}><b>This phone is activated.</b><br/>Keep it charging near the windscreen, with this app open.<br/><button className="text-btn" style={{ color: 'inherit', paddingBottom: 0 }} onClick={onSeen}>Got it</button></div></div>}
-      <Problem>{problem || s.error}</Problem>
-      {!gps.good && gps.help && <div className="note bad" role="alert"><MapPin size={21} aria-hidden/><div style={{ flex: 1 }}><b>{gps.label}.</b> {gps.help}{(s.gps === 'blocked' || s.gps === 'off') && <><br/><button className="text-btn" style={{ color: 'inherit', paddingBottom: 0, textDecoration: 'underline' }} onClick={() => tracker.current?.fixPermissions()}>Check again</button></>}</div></div>}
-      <TripPanel key={trip?.id || 'none'} token={token} trip={trip} state={state} reload={async () => { await tracker.current?.sync(true); await load() }}/>
-      <section className="stack"><h2>Device health</h2><dl className="health">
-        <Health icon={<MapPin/>} name="GPS" value={gps.label} good={gps.good} sub={s.fix?.accuracy ? `Within ${s.fix.accuracy} m` : ''}/>
-        <Health icon={s.online ? <Signal/> : <SignalZero/>} name="Internet" value={s.online ? 'Connected' : 'Offline'} good={s.online} sub={s.online ? '' : 'Nothing is lost'}/>
-        <Health icon={<CloudUpload/>} name="Last sync" value={s.lastSync ? ago(new Date(s.lastSync).toISOString(), Date.now()) : 'Not yet'} good={!late} sub={s.queued ? `${s.queued} waiting` : 'All sent'}/>
-        <Health icon={s.charging ? <BatteryCharging/> : (s.battery ?? 100) < 25 ? <BatteryLow/> : <BatteryMedium/>} name="Battery" value={s.battery === null ? 'Not known' : s.battery + '%'} good={s.battery === null || s.battery >= 25 || !!s.charging} sub={s.charging ? 'Charging' : s.battery === null ? '' : 'Not charging'}/>
-      </dl>
-        <p className="coords num">{s.fix ? <><b>{s.fix.lat.toFixed(5)}, {s.fix.lng.toFixed(5)}</b><span className="soft">{s.fix.speed === null ? '' : Math.round(s.fix.speed) + ' km/h, '}{ago(new Date(s.fix.at).toISOString(), Date.now())}</span></> : <span className="soft">No coordinates yet</span>}</p>
-        {!s.native && <p className="soft small">{s.awake ? 'The screen stays on while this app is open.' : 'Keep the screen on.'} Location is sent only while this app is open. The RADX Bus Android app also sends with the screen off.</p>}
-        {s.native && !s.background && <div className="note bad"><MonitorSmartphone size={21} aria-hidden/><div>Location is not allowed all the time, so tracking stops when the screen is off.<br/><button className="text-btn" style={{ color: 'inherit', textDecoration: 'underline', paddingBottom: 0 }} onClick={() => tracker.current?.fixPermissions()}>Allow it</button></div></div>}
-      </section>
-      <section className="stack"><h2>Crew</h2>{[['Driver', state.driver], ['Attendant', state.cleaner]].map(([role, p]) => { const x = p as Person; return <div className="row" key={role as string}><div className="grow"><span className="soft small">{role as string}</span><br/><b>{x?.name || 'Not assigned'}</b></div>{x?.phone && <a className="icon-btn call" href={'tel:' + x.phone.replace(/[^\d+]/g, '')} aria-label={`Call ${x.name}`}><Phone size={20}/></a>}</div> })}</section>
-      {!trip && <section className="stack"><div><h2>{route.name || 'No route assigned'}</h2>{route.start && <p className="soft">{route.start} to {route.end}</p>}</div>
-        {route.stops.length > 0 ? <ol className="line">{route.stops.map((x, i) => <li key={i}><span className="pin"/><b>{x.name}</b><span className="soft num small" style={{ textAlign: 'end' }}>{planTime(x.pickup)}{x.pickup && x.drop && <br/>}{planTime(x.drop)}</span></li>)}</ol> : <p className="soft">The school office adds stops under Transport, Routes.</p>}
-        {route.stops.some(x => !x.placed) && <p className="soft small">Some stops have no place on the map yet, so arrivals there are not noticed.</p>}</section>}
+  const { bus, route } = state, trip = s.lastSync ? s.trip : state.trip, gps = GPS[s.gps], late = !s.lastSync || Date.now() - s.lastSync > 3 * 60_000, lowBattery = s.battery !== null && s.battery < 25 && !s.charging
+  const synced = s.lastSync ? ago(new Date(s.lastSync).toISOString(), Date.now()) : '', waiting = s.queued ? `${s.queued} waiting` : ''
+  const fixable = s.gps === 'blocked' || s.gps === 'off'
+  const [tone, headline, say]: ['good' | 'wait' | 'bad', string, string] = !gps.good && s.gps !== 'weak' ? [s.gps === 'searching' ? 'wait' : 'bad', 'No location', `${gps.label}. ${gps.help}`]
+    : !s.online ? ['wait', 'Saving offline', `No internet${waiting && ', ' + waiting}. Nothing is lost.`]
+    : late && s.queued ? ['wait', 'Catching up', `${waiting}, being sent now.`]
+    : s.fix ? ['good', 'Sending location', s.gps === 'weak' ? `Weak signal. ${gps.help}` : s.queued ? waiting : `All sent, ${synced || 'just now'}`] : ['wait', 'Finding location', 'This takes a moment under the open sky.']
+  const Icon = tone === 'good' ? Check : tone === 'bad' ? TriangleAlert : s.online ? LocateFixed : WifiOff
+  const alarm = tone === 'bad' || lowBattery || (s.native && !s.background)
+  return <div className={'drive ' + tone}>
+    <header className="field"><div className="field-top"><Crest school={state.school}/><span className="plate">{bus.registration}</span></div>
+      {bus.number ? <h1 className="bus-no"><span>Bus</span> {bus.number}</h1> : <h1 className="bus-no named">{route.name || 'School bus'}</h1>}
+      <div className="live" role="status"><i><Icon size={26} strokeWidth={3} aria-hidden/></i><p><b>{headline}</b><span className="num">{say}</span></p>{fixable && <button className="btn dark" onClick={() => tracker.current?.fixPermissions()}>Check again</button>}</div>
+    </header>
+    <main className="main" ref={main} key={tab}>
+      {tab === 'trip' && <>
+        {fresh && <div className="note good enter"><Check size={24} aria-hidden/><div><b>This phone is activated.</b> Keep it charging near the windscreen, with this app open.<br/><button className="text-btn" onClick={onSeen}>Got it</button></div></div>}
+        <Problem>{problem || s.error}</Problem>
+        {lowBattery && <div className="note bad" role="alert"><BatteryLow size={24} aria-hidden/><div><b>Battery {s.battery}%.</b> Plug in the charger.</div></div>}</>}
+      {tab === 'trip' && <TripPanel key={trip?.id || 'none'} token={token} trip={trip} state={state} reload={async () => { await tracker.current?.sync(true); await load() }}/>}
+      {tab === 'stops' && <Stops trip={trip} state={state}/>}
+      {tab === 'crew' && <section className="stack enter"><h2>Crew</h2><ul className="sheet">{([['Driver', state.driver], ['Attendant', state.cleaner]] as [string, Person][]).map(([role, p]) => <li key={role} className="person"><div><span className="soft">{role}</span><b>{p?.name || 'Not assigned'}</b>{p?.phone && <span className="num">{p.phone}</span>}</div>{p?.phone && <a className="btn call" href={'tel:' + p.phone.replace(/[^\d+]/g, '')} aria-label={`Call ${p.name}`}><Phone size={22} aria-hidden/>Call</a>}</li>)}</ul></section>}
+      {tab === 'phone' && <>
+        <section className="stack enter"><h2>Is this phone ready?</h2><dl className="sheet health">
+          <Health icon={<MapPin/>} name="GPS" value={gps.label} good={gps.good} sub={s.fix?.accuracy ? `Within ${s.fix.accuracy} m` : ''}/>
+          <Health icon={s.online ? <Signal/> : <SignalZero/>} name="Internet" value={s.online ? 'Connected' : 'Offline'} good={s.online} sub={s.online ? '' : 'Nothing is lost'}/>
+          <Health icon={<CloudUpload/>} name="Last sync" value={synced || 'Not yet'} good={!late} sub={waiting || 'All sent'}/>
+          <Health icon={s.charging ? <BatteryCharging/> : lowBattery ? <BatteryLow/> : <BatteryMedium/>} name="Battery" value={s.battery === null ? 'Not known' : s.battery + '%'} good={!lowBattery} sub={s.charging ? 'Charging' : s.battery === null ? '' : 'Not charging'}/>
+        </dl>
+          {s.native && !s.background && <div className="note bad"><MonitorSmartphone size={24} aria-hidden/><div>Location is not allowed all the time, so tracking stops when the screen is off.<br/><button className="text-btn" onClick={() => tracker.current?.fixPermissions()}>Allow it</button></div></div>}
+          {!s.native && <p className="soft">{s.awake ? 'The screen stays on while this app is open.' : 'Keep the screen on.'} Location is sent only while this app is open. The RADX Bus Android app also sends with the screen off.</p>}
+          <button className="btn quiet wide" onClick={() => { void tracker.current?.sync(true); void load() }}><RefreshCw size={20} aria-hidden/>Sync now</button></section>
+        <section className="stack"><h2>Screen</h2><ThemeChoice/><Install name="Bus Device"/></section>
+        <section className="stack"><h2>About</h2>{!trip && <AppVersion/>}
+          {s.fix && <p className="num">{s.fix.lat.toFixed(5)}, {s.fix.lng.toFixed(5)}<span className="soft">{s.fix.speed === null ? '' : `, ${Math.round(s.fix.speed)} km/h`}, {ago(new Date(s.fix.at).toISOString(), Date.now())}</span></p>}
+          <p className="soft">Activated {dayIn(state.device.activated_at, serverNow())}. {deviceInfo().model}, {deviceInfo().version}. Only the school office can remove or replace this device.</p></section></>}
     </main>
-    <Dialog open={setup} onClose={() => setSetup(false)} label="Settings"><div className="stack"><h2>Settings</h2><ThemeChoice/><Install name="Bus Device"/>{!trip && <AppVersion/>}
-      <button className="btn quiet wide" onClick={() => { void tracker.current?.sync(true); void load(); setSetup(false) }}><RefreshCw size={20} aria-hidden/>Sync now</button>
-      <p className="soft small">Activated {dayIn(state.device.activated_at, serverNow())}. {deviceInfo().model}, {deviceInfo().version}. Only the school office can remove or replace this device.</p>
-      <button className="btn wide" onClick={() => setSetup(false)}>Close</button></div></Dialog>
+    <nav className="tabs" aria-label="Pages">{TABS.map(([k, label, I]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}><I size={26} strokeWidth={tab === k ? 2.6 : 2} aria-hidden/>{label}{k === 'phone' && alarm && <i aria-label="needs attention"/>}</button>)}</nav>
     <UpdateNotice auto quiet={quiet}/>
-  </>
+  </div>
 }
-const Health = ({ icon, name, value, sub, good }: { icon: ReactNode; name: string; value: string; sub?: string; good: boolean }) => <div className={good ? '' : 'is-bad'}><dt>{icon}{name}</dt><dd><b className="num">{value}</b>{sub && <span className="soft small">{sub}</span>}</dd></div>
+const Health = ({ icon, name, value, sub, good }: { icon: ReactNode; name: string; value: string; sub?: string; good: boolean }) => <div className={good ? '' : 'is-bad'}><dt>{icon}{name}</dt><dd><b className="num">{value}</b>{sub && <span className="soft num">{sub}</span>}</dd></div>
+
+/** The whole route: with its times while a trip runs, otherwise the timetable of both ways. */
+function Stops({ trip, state: { route } }: { trip: Trip | null; state: State }) {
+  if (trip?.stops.length) return <section className="stack enter"><div><h2>{directionName(trip.direction)}</h2><p className="soft">Started {clock(trip.started_at)}</p></div><div className="sheet pad"><RouteLine trip={trip}/></div></section>
+  return <section className="stack enter"><div><h2>{route.name || 'No route assigned'}</h2>{route.start && <p className="soft">{route.start} to {route.end}</p>}</div>
+    {route.stops.length > 0 ? <table className="sheet times"><thead><tr><th>Stop</th><th>Morning</th><th>Evening</th></tr></thead><tbody>{route.stops.map((x, i) => <tr key={i}><td><b>{x.name}</b></td><td className="num">{planTime(x.pickup) || '–'}</td><td className="num">{planTime(x.drop) || '–'}</td></tr>)}</tbody></table> : <p className="soft">The school office adds stops under Transport, Routes.</p>}
+    {route.stops.some(x => !x.placed) && <p className="soft">Some stops have no place on the map yet, so arrivals there are not noticed.</p>}</section>
+}
 
 function TripPanel({ token, trip, state, reload }: { token: string; trip: Trip | null; state: State; reload: () => Promise<void> }) {
   const [direction, setDirection] = useState<Direction>(state.next?.direction || (new Date(serverNow()).getHours() < 12 ? 'morning' : 'evening')), [busy, setBusy] = useState(false), [ask, setAsk] = useState(false), [problem, setProblem] = useState('')
   const go = async (what: 'start' | 'end') => { setBusy(true); setProblem(''); setAsk(false); try { await api('device_trip', { do: what, direction }, token); await reload() } catch (e) { setProblem(messageOf(e)) } finally { setBusy(false) } }
   if (trip) {
-    const at = atStop(trip), next = nextStop(trip), reached = trip.stops.filter(x => x.arrived_at || x.passed).length
-    return <section className="stack trip on-panel"><div className="row"><div className="grow"><span className="soft small">{directionName(trip.direction)}, started {clock(trip.started_at)}</span><h2 style={{ fontSize: 26 }}>{at ? 'At ' + at.name : next ? 'Next: ' + next.name : trip.stops.length ? 'All stops reached' : 'Trip is running'}</h2></div>{trip.stops.length > 0 && <span className="tag num"><Flag size={16} aria-hidden/>{reached} of {trip.stops.length}</span>}</div>
-      {(trip.delay_minutes || 0) > 0 && <p><span className="tag bad num">About {trip.delay_minutes} min late</span></p>}
+    const at = atStop(trip), next = nextStop(trip), show = at || next, reached = trip.stops.filter(x => x.arrived_at || x.passed).length, after = at ? next : next && trip.stops[trip.stops.indexOf(next) + 1], late = trip.delay_minutes || 0
+    const time = (x: TripStop) => clock(x.arrived_at || x.eta || x.planned_at)
+    return <><section className="board enter" key={show?.key} aria-live="polite"><p className="board-top"><span>{at ? 'Now at' : next ? 'Next stop' : directionName(trip.direction)}</span>{late > 0 && <em className="num">{late} min late</em>}</p>
+      <h2>{show ? show.name : trip.stops.length ? 'All stops reached' : 'Trip is running'}</h2>
+      {show && time(show) && <p className="board-time num"><b>{time(show)}</b> {at ? 'reached' : show.eta ? 'expected' : 'by timetable'}</p>}
+      {trip.stops.length > 0 && <div className="board-way"><div className="ticks" aria-hidden>{trip.stops.map(x => <i key={x.key} className={x.arrived_at || x.passed ? 'done' : x === next ? 'next' : ''}/>)}</div><span className="num">{reached} of {trip.stops.length} stops reached</span></div>}</section>
+      {after && <p className="then"><span className="soft">Then</span><b>{after.name}</b><span className="num">{time(after)}</span></p>}
+      {trip.stops.length > 0 && <div className="sheet pad wide-only"><RouteLine trip={trip}/></div>}
       <Problem>{problem}</Problem>
-      {trip.stops.length > 0 && <RouteLine trip={trip}/>}
-      <button className="btn stop big wide" disabled={busy} onClick={() => setAsk(true)}>{busy ? <span className="spin"/> : <Square size={20} fill="currentColor" aria-hidden/>}End trip</button>
-      <Dialog open={ask} onClose={() => setAsk(false)} label="End this trip"><div className="stack"><h2>End this trip?</h2><p>Parents can then no longer see the bus on the map.</p><button className="btn wide" onClick={() => void go('end')}>End trip</button><button className="btn quiet wide" onClick={() => setAsk(false)}>Keep driving</button></div></Dialog></section>
+      <div className="act"><button className="btn stop big wide" disabled={busy} onClick={() => setAsk(true)}>{busy ? <span className="spin"/> : <Square size={20} fill="currentColor" aria-hidden/>}End trip</button></div>
+      <Dialog open={ask} onClose={() => setAsk(false)} label="End this trip"><div className="stack"><h2>End this trip?</h2><p>Parents can then no longer see the bus on the map.</p><button className="btn quiet big wide" onClick={() => setAsk(false)}>Keep driving</button><button className="btn stop big wide" onClick={() => void go('end')}>Yes, end trip</button></div></Dialog></>
   }
-  return <section className="stack trip"><div><h2 style={{ fontSize: 26 }}>No trip is running</h2><p className="soft">{state.next ? `Next: ${directionName(state.next.direction).toLowerCase()}, ${dayIn(state.next.at, serverNow())} at ${clock(state.next.at)}. It starts by itself when the bus drives off.` : 'The school has not planned trips yet. Start one here.'}</p></div>
+  return <><section className="board enter"><p className="board-top"><span>No trip is running</span></p>
+    {state.next ? <><h2>{directionName(state.next.direction)}</h2><p className="board-time num"><b>{clock(state.next.at)}</b> {dayIn(state.next.at, serverNow())}</p><p>It starts by itself when the bus drives off.</p></> : <><h2>Ready to start</h2><p>The school has not planned trips yet. Start one here.</p></>}</section>
+    {state.last_trip && <p className="soft num">Last: {directionName(state.last_trip.direction).toLowerCase()}, {dayIn(state.last_trip.started_at, serverNow())}, {clock(state.last_trip.started_at)} to {clock(state.last_trip.ended_at)}</p>}
     <Problem>{problem}</Problem>
-    {state.bus.status !== 'active' ? <p className="note">This bus is not in service at the moment. The school office can change that.</p> : <>
-      <div className="seg" role="radiogroup" aria-label="Which trip">{(['morning', 'evening'] as const).map(d => <button key={d} role="radio" aria-checked={direction === d} onClick={() => setDirection(d)}>{d === 'morning' ? 'Morning' : 'Evening'}</button>)}</div>
-      <button className="btn big wide" disabled={busy} onClick={() => void go('start')}>{busy ? <span className="spin"/> : <Play size={22} fill="currentColor" aria-hidden/>}Start {direction} trip</button></>}
-    {state.last_trip && <p className="soft small">Last: {directionName(state.last_trip.direction).toLowerCase()}, {dayIn(state.last_trip.started_at, serverNow())}, {clock(state.last_trip.started_at)} to {clock(state.last_trip.ended_at)}</p>}</section>
+    {state.bus.status !== 'active' ? <p className="note">This bus is not in service at the moment. The school office can change that.</p> : <div className="act">
+      <div className="seg" role="radiogroup" aria-label="Which trip">{(['morning', 'evening'] as const).map(d => <button key={d} role="radio" aria-checked={direction === d} onClick={() => setDirection(d)}>{d === 'morning' ? <Sunrise size={20} aria-hidden/> : <Sunset size={20} aria-hidden/>}{d === 'morning' ? 'Morning' : 'Evening'}</button>)}</div>
+      <button className="btn big wide" disabled={busy} onClick={() => void go('start')}>{busy ? <span className="spin"/> : <Play size={22} fill="currentColor" aria-hidden/>}Start {direction} trip</button></div>}</>
 }
