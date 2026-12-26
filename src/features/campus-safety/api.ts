@@ -33,7 +33,7 @@ export type IncidentRow = {
   camera_id: string | null; camera_code: string; camera_name: string; building_name: string | null; floor_name: string | null; place_name: string | null; location_state: LocationState; is_simulated: boolean; escalation_level: number
   assigned_to: string | null; assigned_name: string | null; acknowledged_at: string | null; closed_at: string | null; has_evidence: boolean
 }
-export type Channel = 'in_app' | 'push' | 'sms' | 'whatsapp' | 'email'
+export type Channel = 'in_app' | 'push' | 'sms' | 'email'
 export type Delivery = { channel: Channel; status: 'queued' | 'sending' | 'sent' | 'delivered' | 'failed' | 'not_sent'; reason: string | null; at: string }
 export type Incident = IncidentRow & {
   received_at: string; building_id: string | null; floor_id: string | null; level: number | null; room_id: string | null; location: CameraLocation; resolution_notes: string | null; confirmed_at: string | null; camera_exists: boolean
@@ -75,7 +75,7 @@ export async function seal(publicKey: string, details: ConnectionDetails) {
 // ---- wording
 export const PRIORITY: Record<Priority, string> = { critical: 'Critical', high: 'High', informational: 'Information' }
 export const STATUS: Record<IncidentStatus, string> = { new: 'New', awaiting_review: 'Awaiting staff verification', acknowledged: 'Acknowledged', under_investigation: 'Under investigation', confirmed: 'Confirmed by staff', false_alert: 'False alert', resolved: 'Resolved', escalated: 'Escalated' }
-export const CHANNEL: Record<Channel, string> = { in_app: 'In Acadamix', push: 'Browser', sms: 'SMS', whatsapp: 'WhatsApp', email: 'Email' }
+export const CHANNEL: Record<Channel, string> = { in_app: 'In Acadamix', push: 'Browser', sms: 'SMS', email: 'Email' }
 export const DELIVERY: Record<Delivery['status'], string> = { queued: 'Waiting', sending: 'Sending', sent: 'Sent', delivered: 'Delivered', failed: 'Failed', not_sent: 'Not sent' }
 export const KIND: Record<ConnectionKind, string> = { onvif: 'ONVIF camera', rtsp: 'Video address (RTSP)', nvr: 'Recorder (NVR or DVR)' }
 export const PLACE: Record<Place, string> = { room: 'Room', corridor: 'Corridor', staircase: 'Staircase', entrance: 'Entrance', outdoor: 'Outdoors', other: 'Other place' }

@@ -52,5 +52,5 @@ const PAGE_FEATURE: Record<string, string> = {
   'School Plan/School Design': 'school_design.workspace', 'School Plan/3D Exam Seating': 'school_design.exam_seating',
 }
 /** Connector pages open inside Settings and are checked one by one. */
-export const CONNECTOR_FEATURE: Record<string, string | undefined> = { whatsapp: 'connectors.whatsapp', sms: 'connectors.sms', gps: 'transport.live_tracking', ai: 'ai.assistant' }
+export const CONNECTOR_FEATURE: Record<string, string | undefined> = { sms: 'connectors.sms', gps: 'transport.live_tracking', ai: 'ai.assistant' }
 export const featureForPage = (parent: string, child: string) => PAGE_FEATURE[parent + '/' + child] as string | undefined

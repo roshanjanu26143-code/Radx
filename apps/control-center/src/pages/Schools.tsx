@@ -128,10 +128,10 @@ export function SchoolDetailPage() {
         description={form.plan_status === 'expired' ? 'Marks the subscription as expired. Acadamix shows the school its expiry state. To block all access use Suspend school instead.' : 'Marks the subscription active again.'} />}
       {dialog === 'set_limits' && <ActionDialog title="Per-school limits" confirmLabel="Save limits" onClose={() => setDialog(null)}
         onConfirm={act('set_limits', { storage_limit_bytes: form.storage_limit_gb ? Math.round(Number(form.storage_limit_gb) * 1073741824) : null, user_limit: num(form.user_limit), student_limit: num(form.student_limit),
-          ai_daily_requests: num(form.ai_daily_requests), ai_monthly_tokens: num(form.ai_monthly_tokens), sms_monthly: num(form.sms_monthly), whatsapp_monthly: num(form.whatsapp_monthly), email_monthly: num(form.email_monthly), notes: form.notes ?? null })}
+          ai_daily_requests: num(form.ai_daily_requests), ai_monthly_tokens: num(form.ai_monthly_tokens), sms_monthly: num(form.sms_monthly), email_monthly: num(form.email_monthly), notes: form.notes ?? null })}
         description="Leave a field empty to use the plan default. AI limits are applied to the Acadamix AI service immediately.">
         <div className="grid-2 tight">
-          {[['storage_limit_gb', 'Storage limit (GB)'], ['user_limit', 'Login accounts'], ['student_limit', 'Students'], ['ai_daily_requests', 'AI requests / day'], ['ai_monthly_tokens', 'AI tokens / month'], ['sms_monthly', 'SMS / month'], ['whatsapp_monthly', 'WhatsApp / month'], ['email_monthly', 'Emails / month']].map(([k, l]) =>
+          {[['storage_limit_gb', 'Storage limit (GB)'], ['user_limit', 'Login accounts'], ['student_limit', 'Students'], ['ai_daily_requests', 'AI requests / day'], ['ai_monthly_tokens', 'AI tokens / month'], ['sms_monthly', 'SMS / month'], ['email_monthly', 'Emails / month']].map(([k, l]) =>
             <label key={k} className="field"><span>{l}</span><input type="number" min={0} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>)}
         </div>
         <label className="field"><span>Notes</span><input value={form.notes ?? ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>

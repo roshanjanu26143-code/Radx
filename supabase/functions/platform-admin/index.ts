@@ -39,7 +39,7 @@ const BFF_SECRET = Deno.env.get("RADX_BFF_SECRET") ?? "";
 const ACCESS_TOKEN_MAX_AGE_S = 15 * 60;
 const KNOWN_FUNCTIONS = ["acadamix-ai", "complete-school-setup", "dispatch-announcement-deliveries", "gps-ingest", "invite-school-user",
   "manage-school-user-password", "parent-push-registration", "qr-attendance", "register-school", "sms-connector", "sms-delivery-webhook",
-  "sms-queue-worker", "timetable-ai", "verify-school", "whatsapp-delivery-worker", "whatsapp-onboarding", "whatsapp-webhook",
+  "sms-queue-worker", "timetable-ai", "verify-school",
   "platform-admin", "platform-payments-webhook", "safety-gateway", "safety-media", "safety-worker", "radx-site", "transport-api", "software-updates"];
 
 const service = createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });

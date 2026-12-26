@@ -6,7 +6,6 @@ psql -d "$db" -q -c "alter database \"$db\" set search_path = public, extensions
 psql -d "$db" -q -v ON_ERROR_STOP=1 -f "$dir/00_platform.sql" -f "$dir/05_untracked_live_objects.sql" 2>&1 | grep ERROR
 for m in "$mig"/*.sql; do
  b="$(basename "$m")"; [[ "$b" > 20261228 ]] && continue
- [[ -n "${SKIP:-}" && "$b" == $SKIP ]] && continue   # a live project may not have every connector
  # these three files cannot run as written on an empty database; what they add is created below or by a later file
  case "$b" in 20261124081247_*|20261125180000_*) continue;; esac
  [[ "$b" == 20261217120000_exam_seating* ]] && psql -d "$db" -q -v ON_ERROR_STOP=1 -f "$dir/06_untracked_seat_table.sql" 2>&1 | grep ERROR
