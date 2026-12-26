@@ -270,6 +270,37 @@ select pg_temp.act('00000000-0000-0000-0000-0000000000e3'); set role authenticat
 select pg_temp.err($$insert into school_people(school_id, person_id, record_type) values ('OLD3','X2','Student')$$, '%waiting for payment%', 'enforcement can be switched on per school');
 reset role; select pg_temp.act(null);
 select pg_temp.ok((select bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and (relname like 'subscription%' or relname in ('school_subscriptions','school_subscription_addons') or relname in ('custom_school_entitlements','billing_notifications','school_usage','plan_change_history'))), 'RLS is on for every new table');
+-- Payment gateway and manual payment switches ------------------------------
+select pg_temp.act(null);
+select pg_temp.ok((select payment_gateway_enabled and manual_payment_enabled from subscription_settings), 'both ways to pay start on');
+insert into platform_role_permissions(role_code, permission_code) values ('billing_admin','subscriptions.manage') on conflict do nothing;
+select pg_temp.act(:BILLING, true); set role authenticated;
+select pg_temp.err($$select cc_sub_settings_update('{"manual_payment_enabled":false}','try to switch off')$$, '%Only the Super Owner%', 'another admin cannot change how schools pay, even with the settings permission');
+select pg_temp.err($$select cc_sub_settings_update('{"manual_payment_details":"Pay to my own account"}','try new bank')$$, '%Only the Super Owner%', 'another admin cannot change the bank details');
+reset role; select pg_temp.act(null);
+delete from platform_role_permissions where role_code = 'billing_admin' and permission_code = 'subscriptions.manage';
+select pg_temp.act(:A); set role authenticated;
+select pg_temp.err($$select cc_sub_settings_update('{"payment_gateway_enabled":false}','school tries it')$$, 'gateway_required', 'a school cannot change how schools pay');
+reset role; select pg_temp.act(null);
+select sub_internal_create_attempt('SA', :A, 'PREMIUM', 'yearly', '[]', null) as att \gset
+select sub_internal_attach_order((:'att'::jsonb->>'attempt_id')::uuid, 'order_BEFOREOFF', null) \gset
+select pg_temp.act(:OWNER, true); set role authenticated;
+select cc_sub_settings_update('{"payment_gateway_enabled":false,"manual_payment_details":" Account 123, IFSC TEST0001 "}','gateway off') \gset
+reset role; select pg_temp.act(null);
+select pg_temp.err(format($$select sub_internal_create_attempt('SA', %L, 'PREMIUM','yearly','[]',null)$$, :A), '%Online payment is switched off%', 'no new online payment while the gateway is off');
+select pg_temp.ok((sub_internal_settle('order_BEFOREOFF','pay_BEFOREOFF',(:'att'::jsonb->>'amount_paise')::bigint,'INR','upi')->>'result') = 'activated', 'a payment made before the switch is still applied');
+select pg_temp.act(:A); set role authenticated;
+select pg_temp.ok(get_published_plans('SA')->'payment_methods' = '{"gateway":false,"manual":true,"details":"Account 123, IFSC TEST0001"}', 'the school Admin sees what is on and where to pay');
+select pg_temp.ok(get_published_plans()->>'payment_methods' is null, 'the public price list does not show payment details');
+reset role; select pg_temp.act(:OWNER, true); set role authenticated;
+select cc_sub_settings_update('{"payment_gateway_enabled":true,"manual_payment_enabled":false}','manual off') \gset
+select pg_temp.err($$select cc_sub_school_action('SB','record_payment','{"plan_code":"CUSTOM","interval":"custom","amount_paise":5900000,"reference":"UTR99999","confirmed":true}','bank transfer')$$, '%Manual payment is switched off%', 'no payment can be recorded while manual payment is off');
+select cc_sub_school_action('SB','set_notes','{"notes":"x"}','other actions') \gset
+reset role; select pg_temp.act(:A); set role authenticated;
+select pg_temp.ok(get_published_plans('SA')->'payment_methods' = '{"gateway":true,"manual":false,"details":""}', 'payment details are hidden while manual payment is off');
+reset role; select pg_temp.act(null);
+select pg_temp.err(format($$select sub_internal_create_attempt('SA', %L, 'PREMIUM','yearly','[]',null)$$, :A), '%Renewal opens%', 'with the gateway on again, checkout goes on to the normal checks');
+select pg_temp.ok((select count(*) = 2 from platform_audit_logs where action = 'subscription.settings_updated' and new_value ?| array['payment_gateway_enabled','manual_payment_enabled']), 'each switch is in the audit log');
 -- fixture for the simultaneous admission test in run.sh
 insert into custom_school_entitlements(school_id, limit_key, limit_mode, limit_value, reason) values ('SC','students','set',2,'race test');
 insert into school_people(school_id, person_id, record_type) values ('SC','R0','Student');

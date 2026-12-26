@@ -18,6 +18,17 @@ One system in three parts that share the same Supabase tables:
 - Expiry, downgrade or failed payment never deletes data. After the grace period the school can read but not add or change.
 - `enforcement = 'monitor'` means nothing is blocked. The three schools that existed before this system start this way; RADX switches each one under Schools.
 
+## How schools can pay
+
+Subscriptions → Payments in the Control Center has two switches. Only the Super Owner can change them, and each change needs a reason and goes to the audit log.
+
+| Switch | On | Off |
+|---|---|---|
+| Payment gateway | Schools pay online through Razorpay, once its keys are set | The database refuses new checkouts. Payments already made are still applied and refunds still work |
+| Manual payment | Schools see the RADX payment details and tell RADX the bank reference. RADX records the payment on the school's page | Schools do not see it and no plan payment can be recorded |
+
+Both start on. With both off, no school can pay for a plan. The payment details are sent to signed-in school Admins only. Storage invoices can always be recorded, because they have no online payment. Added by `20270110090000_payment_collection_methods.sql`; needs `platform-admin` from the same version.
+
 ## Counting
 
 - Students: active student records. Left and transferred students are not counted.

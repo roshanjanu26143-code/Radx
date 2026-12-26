@@ -13,6 +13,7 @@ run -f "$dir/05_existing_schools.sql"
 subs="20261223090000_subscription_core 20261223090100_subscription_engine 20261223090200_subscription_admin"
 for m in $subs; do run -1 -f "$mig/$m.sql"; done
 for m in $subs; do run -1 -f "$mig/$m.sql"; done   # applying again must be safe
+for i in 1 2; do run -1 -f "$mig/20270110090000_payment_collection_methods.sql"; done
 out="$(psql -d "$db" -q -v ON_ERROR_STOP=1 -f "$dir/10_subscription_tests.sql" 2>&1)" || { echo "$out" | grep -E "ok |FAIL|ERROR|CONTEXT|DETAIL"; exit 1; }
 echo "$out" | grep -oE "ok .*|FAIL.*"
 # Two admissions at the same moment for the last free place: exactly one may succeed.

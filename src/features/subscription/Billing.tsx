@@ -109,6 +109,11 @@ function LostFeatures({ x, plan }: { x: Ctx; plan: Plan }) {
   return <>{lost.length > 0 && <div className="sb-note warn"><AlertTriangle size={16}/><p><b>You will no longer have:</b> {lost.map(f => f.name).join(', ')}. Saved data, including school designs, is kept.</p></div>}
     {over.length > 0 && <div className="sb-note warn"><AlertTriangle size={16}/><p><b>You already use more than this plan allows:</b> {over.map(l => `${l.name} ${amount(l.unit, x.d.usage[l.key].used)} of ${amount(l.unit, plan.limits[l.key])}`).join(', ')}. Existing records stay, but you cannot add more.</p></div>}</>
 }
+function ManualDialog({ x, plan, summary, onClose }: { x: Ctx; plan: Plan; summary: string; onClose: () => void }) {
+  const [ref, setRef] = useState('')
+  return <Confirm title="Tell RADX about your payment" label="Send to RADX" onClose={onClose} run={async () => { const no = await rpc<string>('request_enterprise_quote', { p_school_id: x.schoolId, p_plan_code: plan.code, p_note: `Manual payment. ${summary}. Reference: ${ref.trim() || 'not paid yet'}` }); x.push({ tone: 'success', title: 'Sent to RADX', body: `Request number ${no}. Your plan starts after RADX has checked the payment.`, sticky: true }) }}>
+    <p>{summary}</p><label>Bank reference (UTR), cheque or receipt number<input value={ref} maxLength={80} onChange={e => setRef(e.target.value)} placeholder="Leave empty if you have not paid yet"/></label></Confirm>
+}
 function QuoteDialog({ x, plan, onClose }: { x: Ctx; plan: Plan; onClose: () => void }) {
   const [note, setNote] = useState('')
   return <Confirm title={`Ask RADX about ${plan.name}`} label="Send request" onClose={onClose} run={async () => { const no = await rpc<string>('request_enterprise_quote', { p_school_id: x.schoolId, p_plan_code: plan.code, p_note: note }); x.push({ tone: 'success', title: 'Request sent to RADX', body: `Request number ${no}. This does not change your plan or charge you.`, sticky: true }) }}>
@@ -180,7 +185,9 @@ function Checkout({ x, choice, onClose }: { x: Ctx; choice: Choice; onClose: () 
   const picks: AddonPick[] | null = qty && Object.entries(qty).filter(([, n]) => n > 0).map(([code, quantity]) => ({ code, quantity }))
   const key = JSON.stringify(picks)
   useEffect(() => { window.scrollTo({ top: 0 }) }, [!!result])
-  useEffect(() => { checkout<{ ready: boolean; test_mode: boolean }>('config').then(r => { setReady(r.ready); setTest(r.test_mode) }, () => setReady(false)) }, [])
+  const ways = c.payment_methods ?? { gateway: true, manual: true, details: '' }, [manual, setManual] = useState(false)
+  const online = ways.gateway && ready !== false, byHand = ways.manual && (manual || !online)
+  useEffect(() => { if (ways.gateway) checkout<{ ready: boolean; test_mode: boolean }>('config').then(r => { setReady(r.ready); setTest(r.test_mode) }, () => setReady(false)) }, [ways.gateway])
   useEffect(() => { if (result) return; let on = true; setError(''); setAgree(false) // keep the paid quote on the result screen
     rpc<Quote>('calculate_subscription_price', { p_school_id: x.schoolId, p_plan_code: isAddon ? null : choice.plan.code, p_interval: isAddon ? null : interval, p_addons: JSON.parse(key), p_kind: isAddon ? 'addon' : null }).then(r => { if (on) setQuote(r) }, e => { if (on) { setQuote(null); setError(e.message) } })
     return () => { on = false } }, [interval, key, d.billing_profile])
@@ -207,13 +214,18 @@ function Checkout({ x, choice, onClose }: { x: Ctx; choice: Choice; onClose: () 
         {quote.tax.tax_paise > 0 && <div><dt>{quote.tax.note} {quote.tax.rate_bp / 100}%</dt><dd>{money(quote.tax.tax_paise)}</dd></div>}<div className="sb-total"><dt>Total to pay</dt><dd>{money(quote.total_paise)}</dd></div></dl>
       <p className="ax-muted">Covers {day(quote.period_start)} to {day(quote.period_end)}.{quote.kind === 'purchase' && d.subscription.status === 'trial' && new Date(quote.period_start) > new Date() && ' It starts after your free trial, so you keep your trial days.'}</p>
       {quote.warnings.length > 0 && <div className="sb-note warn"><AlertTriangle size={16}/><p>You already use more than this plan allows: {quote.warnings.map(w => `${w.name.toLowerCase()} ${amount(w.unit, w.used)} of ${amount(w.unit, w.limit)}`).join(', ')}. Existing records stay, but you cannot add more.</p></div>}
-      {ready === false ? <div className="sb-note"><Info size={16}/><p>Online payment is not available yet. RADX can activate this after a bank transfer. {!isAddon && <button type="button" className="ax-link-button" onClick={() => setAsk(true)}>Ask RADX</button>}</p></div> : <>
+      {online && ways.manual && <fieldset className="sb-ways"><legend>How do you want to pay?</legend><div className="sb-options">{([[false, 'Pay online', 'Starts at once'], [true, 'Pay RADX directly', 'Bank transfer, UPI, cheque or cash']] as const).map(([v, l, h]) => <label key={l} className={manual === v ? 'on' : ''}><input type="radio" name="way" checked={manual === v} disabled={!!busy} onChange={() => setManual(v)}/><span><b>{l}</b><small>{h}</small></span></label>)}</div></fieldset>}
+      {!online && !byHand ? <div className="sb-note"><Info size={16}/><p>RADX is not taking payments here at the moment. Contact RADX in Settings, RADX Support.</p></div> : byHand ? <>
+        <div className="sb-note"><Building2 size={16}/><p><b>Pay {money(quote.total_paise)} to RADX by bank transfer, UPI, cheque or cash.</b>{ways.details ? <span className="sb-details">{ways.details}</span> : ' RADX will send you the payment details.'}</p></div>
+        <p className="ax-muted">{isAddon ? 'The add-on' : 'Your plan'} starts after RADX has checked that the money arrived.</p>
+        {isAddon ? <p className="ax-muted">Then write to RADX in Settings, RADX Support, with the payment reference.</p> : <button type="button" className="primary-action sb-pay" disabled={editProfile} onClick={() => setAsk(true)}>Tell RADX</button>}
+        {editProfile && !isAddon && <p className="ax-muted">Save your billing details to continue.</p>}</> : <>
         {test && <div className="sb-note warn"><Info size={16}/><p>Test mode. No real money is taken.</p></div>}
         <label className="ax-check"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)}/> I approve this one-time payment of {money(quote.total_paise)} for my school.</label>
         <button type="button" className="primary-action sb-pay" disabled={!agree || !!busy || ready === null || editProfile} onClick={() => void start()}>{busy || `Pay ${money(quote.total_paise)}`}</button>
         {editProfile && <p className="ax-muted">Save your billing details to continue.</p>}{payError && <div className="sb-note bad" role="alert"><XCircle size={16}/><p><b>Payment did not go through.</b> {payError} Nothing was activated. You can try again.</p></div>}
         <p className="ax-muted sb-secure"><ShieldCheck size={14}/> Paid securely through Razorpay. Acadamix never sees your card details.</p></>}</>}</aside>
-    {ask && !isAddon && <QuoteDialog x={x} plan={choice.plan} onClose={() => setAsk(false)}/>}</div>
+    {ask && !isAddon && quote && <ManualDialog x={x} plan={choice.plan} summary={`${choice.plan.name}, ${intervalLabel(interval).toLowerCase()}, ${money(quote.total_paise)}`} onClose={() => setAsk(false)}/>}</div>
 }
 function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
   return <span className="sb-stepper"><button type="button" aria-label={`Fewer ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}><Minus size={14}/></button><output aria-label={`${label} quantity`}>{value}</output><button type="button" aria-label={`More ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}><Plus size={14}/></button></span>

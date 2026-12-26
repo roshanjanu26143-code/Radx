@@ -6,7 +6,9 @@ export type Price = { interval: string; months: number; list_paise: number; net_
 export type Plan = { code: string; name: string; description: string; icon: string; labels: string[]; highlights: string[]; category: string; recommended: boolean; version: number; currency: string; gst_rate_bp: number; trial_days: number | null; prices: Price[]; features: Record<string, boolean>; limits: Record<string, number | null> }
 export type Addon = { code: string; name: string; description: string; monthly_price_paise: number | null; max_quantity: number; eligible_plan_codes: string[]; allowed_intervals: string[]; currency: string }
 export type LimitInfo = { key: string; name: string; unit: string; planned: boolean }
-export type Catalog = { plans: Plan[]; trial: { enabled: boolean; plan: Plan } | null; modules: { key: string; name: string; features: { key: string; name: string; description: string; planned: boolean }[] }[]; limits: LimitInfo[]; addons: Addon[]; gst_enabled: boolean }
+export type Catalog = { plans: Plan[]; trial: { enabled: boolean; plan: Plan } | null; modules: { key: string; name: string; features: { key: string; name: string; description: string; planned: boolean }[] }[]; limits: LimitInfo[]; addons: Addon[]; gst_enabled: boolean; payment_methods?: PaymentMethods | null }
+/** What RADX has switched on. Missing on a database without the switches, where both ways work. */
+export type PaymentMethods = { gateway: boolean; manual: boolean; details: string }
 export type UsageItem = { name: string; unit: string; used: number | null; limit: number | null; unlimited: boolean; configured: boolean; percent: number | null }
 export type Payment = { id: string; reference: string; provider: string; amount_paise: number; refunded_paise: number; currency: string; status: string; method: string | null; failure_reason: string | null; needs_review: boolean; created_at: string; invoice_no: string | null }
 export type Profile = { legal_name: string; gstin: string | null; address: string; state: string; pincode: string | null; email: string | null; phone: string | null }
