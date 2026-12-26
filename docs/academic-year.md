@@ -41,7 +41,7 @@ Without these settings the module works, with the school drive as the only copy 
 | `ARCHIVE_S3_ACCESS_KEY_ID` | the Access Key ID |
 | `ARCHIVE_S3_SECRET_ACCESS_KEY` | the Secret Access Key |
 
-The next backup is then copied and read back. Older ones have **Copy now**. For protection against deletion, add a bucket lock rule in R2.
+The next backup is then copied and read back. Older ones have **Copy now**. For protection against deletion, add a bucket lock rule in R2. With a lock, a copy that was interrupted cannot be repeated for the same version, so make a new backup instead.
 
 ## After the loss of the whole database
 

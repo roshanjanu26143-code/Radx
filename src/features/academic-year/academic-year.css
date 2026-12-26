@@ -23,3 +23,4 @@
 @media(min-width:641px){.ay .pg-table.is-cards .ay-tools{flex-wrap:nowrap}.ay .pg-table.is-cards td{white-space:nowrap}.ay .pg-table.is-cards td small,.ay .pg-table.is-cards td.is-main{white-space:normal}}
 .ay .ay-tools select.pg-view{width:78px;max-width:78px}
 .ay .pg-tabs button,.app-theme-dark .ay .pg-tabs button{border-color:transparent}.ay .pg-tabs button[aria-selected=true]{border-bottom-color:var(--ax-primary)!important}
+@media(min-width:641px){.ay .pg-table.is-cards :is(th,td){padding-inline:8px}.ay .pg-table.is-cards th{white-space:normal}.ay .ay-tools select.pg-view{width:86px;max-width:86px}}
