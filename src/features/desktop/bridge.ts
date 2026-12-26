@@ -40,6 +40,15 @@ export async function checkForUpdate(info: DesktopInfo): Promise<UpdateInfo> {
   return body
 }
 
+/** After a sign-in: tells RADX which version this computer runs, so that RADX can see which schools still use an old one.
+ *  The computer is known only by a random number made here; the database adds the school of the signed-in account. */
+export async function reportVersion(version: string) {
+  let id = read('radx-install-id')
+  if (!id) { id = crypto.randomUUID(); write('radx-install-id', id); if (!read('radx-install-id')) return }
+  const { supabase } = await import('../../lib/supabase')
+  await supabase.rpc('report_desktop_version', { p_install: id, p_version: version })
+}
+
 const FAILURES: Record<string, string> = {
   development_build: 'This is a development build, so it cannot update itself. Install a release from the RADX website.',
   no_connection: 'The RADX server could not be reached. Check your internet connection and try again.',

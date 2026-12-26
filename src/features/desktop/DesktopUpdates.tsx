@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Download, RefreshCw, ShieldAlert, X } from 'lucide-react'
-import { checkForUpdate, desktopInfo, installUpdate, onMenu, updateSettings, versionType, type Channel, type DesktopInfo, type Step, type UpdateInfo } from './bridge'
+import { checkForUpdate, desktopInfo, installUpdate, onMenu, reportVersion, updateSettings, versionType, type Channel, type DesktopInfo, type Step, type UpdateInfo } from './bridge'
 import './desktop.css'
 
 const CATEGORY: Record<string, string> = { breaking: 'Please note', security: 'Security', features: 'New', improvements: 'Improved', performance: 'Faster', fixes: 'Fixed' }
@@ -36,6 +36,23 @@ export default function DesktopUpdates() {
     const timer = window.setInterval(() => void check(false), CHECK_EVERY)
     return () => { alive = false; stop(); window.clearInterval(timer) }
   }, [check])
+
+  const version = info?.version
+  useEffect(() => {
+    if (!version) return
+    let told = '', stop = () => {}, alive = true
+    void import('../../lib/supabase').then(({ supabase }) => {
+      if (!alive) return
+      const { data } = supabase.auth.onAuthStateChange((_, session) => {
+        if (!session || told === session.user.id) return
+        told = session.user.id
+        // outside this callback, because the sign-in is still being finished here
+        setTimeout(() => void reportVersion(version).catch(() => { told = '' }), 5000)
+      })
+      stop = () => data.subscription.unsubscribe()
+    })
+    return () => { alive = false; stop() }
+  }, [version])
 
   const install = async () => {
     setProblem(''); setStep({ step: 'downloading', received: 0, total: state?.update?.file_size ?? null })

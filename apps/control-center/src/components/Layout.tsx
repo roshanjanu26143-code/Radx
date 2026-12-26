@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Activity, Bell, Boxes, ChevronDown, Database, ExternalLink, FileText, Globe, LayoutDashboard, LogOut, Mail,
+  Activity, Bell, Boxes, ChevronDown, CloudDownload, Database, ExternalLink, FileText, Globe, LayoutDashboard, LogOut, Mail,
   Menu, Moon, Search, Settings, ShieldAlert, Sun, Wrench,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
@@ -13,6 +13,7 @@ export const NAV: NavItem[] = [
   { to: '/', label: 'Company Overview', icon: LayoutDashboard, perm: 'overview.read', group: 'RADX' },
   { to: '/products', label: 'Products', icon: Boxes, perm: '', group: 'RADX' },
   { to: '/website', label: 'Website & Application Releases', icon: Globe, perm: 'website.read', group: 'RADX' },
+  { to: '/software-updates', label: 'Software Updates', icon: CloudDownload, perm: 'releases.read', group: 'RADX' },
   { to: '/emails', label: 'Emails', icon: Mail, perm: 'emails.read', group: 'RADX' },
   { to: '/notifications', label: 'Notifications', icon: Bell, perm: 'notifications.read', group: 'Operations' },
   { to: '/security', label: 'Security Center', icon: ShieldAlert, perm: 'security.read', group: 'Operations' },
@@ -63,9 +64,11 @@ export function Layout({ children }: { children: ReactNode }) {
         if (lastSeen.current !== null) {
           const fresh = items.filter((n) => n.id > (lastSeen.current as number)).slice(0, 3)
           fresh.forEach((n) => window.dispatchEvent(new CustomEvent('radx:notification', { detail: n })))
-          if (fresh.length) {
-            setToasts((t) => [...t, ...fresh].slice(-4))
-            fresh.forEach((n) => window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== n.id)), 8000))
+          // Software Updates tells the result itself while it is open
+          const tell = fresh.filter((n) => !(location.pathname === '/software-updates' && n.link?.startsWith('/software-updates')))
+          if (tell.length) {
+            setToasts((t) => [...t, ...tell].slice(-4))
+            tell.forEach((n) => window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== n.id)), 8000))
           }
         }
         lastSeen.current = newest

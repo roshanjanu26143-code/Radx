@@ -84,6 +84,14 @@ function site(req: Request) {
 const b64 = { to: (b: Uint8Array) => btoa(String.fromCharCode(...b)), from: (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) };
 const noMatch = () => { throw new Refused(400, "The phone did not confirm it. Please try again or use your PIN."); };
 
+/** Notes which version this phone runs and answers with the live one, so that the app can reload itself. Never a reason to refuse an answer. */
+async function version(db: Db, app: string, hash: string, body: Any) {
+  if (typeof body.app_version !== "string") return {};
+  const { data, error } = await db.rpc("software_seen", { p_app: app, p_token_hash: hash, p_version: text(body.app_version, 40) });
+  if (error) console.error("software_seen", error.code, error.message);
+  return typeof data === "string" ? { live_version: data } : {};
+}
+
 /** Photos of the children. A path outside the school's own folder is never signed. */
 async function withPhotos(db: Db, school: string, list: Any[]) {
   const paths = list.map((c) => c.photo_path).filter((p) => typeof p === "string" && p.startsWith(school + "/"));
@@ -141,7 +149,7 @@ Deno.serve(async (req: Request) => {
     await limit(db, `use:${hash.slice(0, 32)}`, 90, 60);
 
     switch (action) {
-      case "device_state": { const r = await call(db, "transport_api_device_state", { p_token_hash: hash }); return json({ ...r, school: withLogo(db, r.school) }); }
+      case "device_state": { const r = await call(db, "transport_api_device_state", { p_token_hash: hash }); return json({ ...r, school: withLogo(db, r.school), ...await version(db, "bus_portal", hash, body) }); }
       case "device_sync": {
         const r = await call(db, "transport_api_device_sync", { p_token_hash: hash, p_points: Array.isArray(body.points) ? body.points : [], p_status: body.status && typeof body.status === "object" ? body.status : {} });
         if (r.accepted) later(sendPush(db));
@@ -167,7 +175,7 @@ Deno.serve(async (req: Request) => {
 
       // ---- the parent portal ----
       case "portal_gate": { const r = await call(db, "transport_api_parent_gate", { p_session_hash: hash }); return json({ ...r, school: withLogo(db, r.school) }); }
-      case "portal_home": { const r = await call(db, "transport_api_portal_home", { p_session_hash: hash }); return json({ ...r, school: withLogo(db, r.school), children: await withPhotos(db, r.school.id, r.children) }); }
+      case "portal_home": { const r = await call(db, "transport_api_portal_home", { p_session_hash: hash }); return json({ ...r, school: withLogo(db, r.school), children: await withPhotos(db, r.school.id, r.children), ...await version(db, "parent_portal", hash, body) }); }
       case "portal_bus": return json(await call(db, "transport_api_portal_bus", { p_session_hash: hash, p_student: text(body.student, 80), p_path: body.path === true }));
       case "portal_student": { const r = await call(db, "transport_api_portal_student", { p_session_hash: hash, p_student: text(body.student, 80) }); const { photo_path: _, ...student } = r.student; return json({ ...r, student }); }
       case "portal_feed": return json(await call(db, "transport_api_portal_feed", { p_session_hash: hash }));
