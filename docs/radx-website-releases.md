@@ -72,7 +72,7 @@ If a version is bad: Withdraw it. The website and the update check fall back to 
 ## Going live
 
 1. Apply the two migrations, in order. They only add tables, functions, buckets and one scheduled job. They can be applied again safely.
-2. Deploy the edge functions `radx-site` (new, no JWT check), then `platform-admin`, `acadamix-ai` and the SMS and WhatsApp functions that use `_shared/*/http.ts` (the desktop app's address `https://tauri.localhost` is allowed there).
+2. Deploy the edge functions `radx-site` (new, no JWT check), then `platform-admin`, `acadamix-ai` and the SMS functions that use `_shared/sms/http.ts` (the desktop app's address `https://tauri.localhost` is allowed there).
 3. Merge to `main`: Control Center deploys by itself. Redeploy `radx-os` so that Acadamix contains the desktop update screens.
 4. Vercel, Add New Project, this repository, Root Directory `apps/website`, framework Next.js. No environment variables are needed. Preview copies can use `RADX_SITE_API` for another backend.
 5. Add the chosen domain to that project, enter it as Website address in Website Settings, read every page, then switch on "Let search engines list the website".

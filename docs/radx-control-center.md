@@ -61,7 +61,7 @@ Software Updates (versions, updates and rollback of the desktop app, the Parent 
 | Backups list | `SUPABASE_MANAGEMENT_TOKEN` | Database page says backups need this token. |
 | Allowed origins | `RADX_CONTROL_URL` / `RADX_CONTROL_ORIGINS` | Defaults to `https://radx-control.vercel.app` and localhost:5174. |
 
-Dependency advisories use OSV.dev and maps use OpenStreetMap (no keys). WhatsApp per-school credentials remain in the WhatsApp module (Control Center shows status only, never secrets).
+Dependency advisories use OSV.dev and maps use OpenStreetMap (no keys).
 
 ## Acadamix changes
 

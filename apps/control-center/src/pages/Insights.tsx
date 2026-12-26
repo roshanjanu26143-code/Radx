@@ -102,7 +102,7 @@ export function UsagePage() {
           <Card title="Storage (daily snapshot)"><Chart data={daily} x="day" series={[{ key: 'storage_bytes', label: 'Storage' }]} format={fmtBytes} /></Card>
           <Card title="Database size (daily snapshot)"><Chart data={daily} x="day" series={[{ key: 'db_size_bytes', label: 'Database' }]} format={fmtBytes} /></Card>
           <Card title="AI requests by school (range)"><BarList items={bySchool('ai_requests').map((r: any) => ({ label: r.school_id, value: Number(r.value) }))} empty="No AI requests in this range." /></Card>
-          <Card title="SMS / WhatsApp / email by school (range)"><BarList items={['sms_sent', 'whatsapp_sent', 'emails_sent'].flatMap((m) => bySchool(m).map((r: any) => ({ label: `${r.school_id} · ${title(m)}`, value: Number(r.value) })))} empty="No messages sent in this range." /></Card>
+          <Card title="SMS / email by school (range)"><BarList items={['sms_sent', 'emails_sent'].flatMap((m) => bySchool(m).map((r: any) => ({ label: `${r.school_id} · ${title(m)}`, value: Number(r.value) })))} empty="No messages sent in this range." /></Card>
         </div>
         <Card title="School usage against limits" actions={<button className="btn btn-sm" onClick={() => download('school-usage.csv', toCsv(data.schools.map((s: any) => ({ school_id: s.school_id, school: s.school_name, plan: s.plan_code, ...s.current, ...Object.fromEntries(Object.entries(s.limits).map(([k, v]) => [`limit_${k}`, v])) }))))}><Download size={14} />CSV</button>}>
           <DataTable rows={data.schools} searchKeys={['school_name', 'school_id']} columns={[

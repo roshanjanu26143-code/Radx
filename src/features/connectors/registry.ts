@@ -1,16 +1,11 @@
 // Connectors shown in Settings → Connectors. Each one opens its own configuration page there.
 import { supabase } from '../../lib/supabase'
-import { WHATSAPP_AVAILABLE } from '../whatsapp/available'
 import { callAi, type AiStatus } from '../ai-assistant/api'
 
 export type ConnectorStatus = { label: string; tone: 'muted' | 'info' | 'warning' | 'success' | 'danger'; error?: string }
-export type ConnectorKey = 'whatsapp' | 'sms' | 'gps' | 'camera' | 'ai'
+export type ConnectorKey = 'sms' | 'gps' | 'camera' | 'ai'
 export type ConnectorDef = { key: ConnectorKey; title: string; description: string; steps: string[]; loadStatus: (schoolId: string) => Promise<ConnectorStatus> }
 
-const WA_STATUS: Record<string, ConnectorStatus> = {
-  not_connected: { label: 'Not connected', tone: 'muted' }, connecting: { label: 'Connecting', tone: 'info' }, verification_required: { label: 'Verification required', tone: 'warning' },
-  connected: { label: 'Connected', tone: 'success' }, expired: { label: 'Connection expired', tone: 'danger' }, error: { label: 'Connection error', tone: 'danger' }, disconnected: { label: 'Disconnected', tone: 'muted' },
-}
 const SMS_STATUS: Record<string, ConnectorStatus> = {
   not_connected: { label: 'Not connected', tone: 'muted' }, disconnected: { label: 'Disconnected', tone: 'muted' }, connected: { label: 'Connected', tone: 'success' },
   connection_error: { label: 'Connection error', tone: 'danger' }, connection_expired: { label: 'Connection expired', tone: 'danger' },
@@ -18,14 +13,6 @@ const SMS_STATUS: Record<string, ConnectorStatus> = {
 const UNKNOWN: ConnectorStatus = { label: 'Status not available', tone: 'warning' }
 
 const ALL: ConnectorDef[] = [
-  {
-    key: 'whatsapp', title: 'WhatsApp Business', description: 'Send attendance, fee, exam and transport updates from the school\'s own WhatsApp number.',
-    steps: ['Keep the school\'s Meta Business account and a phone number that is not used in the WhatsApp app ready.', 'Select Connect and sign in to Meta in the window that opens.', 'Choose the business and phone number, then return here.', 'Send a test message before you switch on automatic messages.'],
-    loadStatus: async schoolId => {
-      const { data, error } = await supabase.from('whatsapp_connections').select('status').eq('school_id', schoolId).maybeSingle()
-      return error ? { label: 'Not available yet', tone: 'muted' } : WA_STATUS[data?.status || 'not_connected'] || UNKNOWN
-    },
-  },
   {
     key: 'sms', title: 'SMS', description: 'Send SMS alerts to parents with the school\'s own DLT-registered account and sender ID.',
     steps: ['Register the school, its sender ID and its templates on a DLT portal.', 'Open Setup, choose the provider and enter the Auth Key. It is stored on the server and never shown again.', 'Add the approved templates.', 'Send a test SMS, then activate sending.'],
@@ -74,4 +61,4 @@ const ALL: ConnectorDef[] = [
     },
   },
 ]
-export const CONNECTORS = ALL.filter(c => c.key !== 'whatsapp' || WHATSAPP_AVAILABLE)
+export const CONNECTORS = ALL

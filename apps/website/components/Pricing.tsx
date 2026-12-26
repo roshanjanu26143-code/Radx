@@ -18,6 +18,6 @@ export function Pricing({ list, compare }: { list: PriceList; compare?: string }
         {x && <ul className="limits">{shown.map((l) => <li key={l.key}><span>{l.name}</span><b>{amount(l.unit, p.limits?.[l.key])}</b></li>)}</ul>}
         <Link className="btn" href="/support?about=plans#contact">{x ? `Ask for ${p.name}` : 'Contact us'}</Link></article> })}</div>
     {t && <div className="trial"><div><h3>{t.trial_days ? `Try it free for ${t.trial_days} days` : 'Try it free'}</h3><p>{t.description}{t.limits?.students ? ` Up to ${amount('count', t.limits.students)} students.` : ''}</p></div><Link className="btn btn-quiet" href="/support?about=plans#contact">Ask for a trial</Link></div>}
-    <div className="price-foot"><p>{list.gst_enabled ? 'Prices are before GST. ' : ''}You pay once for the period you choose. Nothing is charged automatically. SMS and WhatsApp provider fees are separate.</p>{compare && <p><Link className="more" href={compare}>Compare every feature<Arrow /></Link></p>}</div>
+    <div className="price-foot"><p>{list.gst_enabled ? 'Prices are before GST. ' : ''}You pay once for the period you choose. Nothing is charged automatically. SMS provider fees are separate.</p>{compare && <p><Link className="more" href={compare}>Compare every feature<Arrow /></Link></p>}</div>
   </>
 }
