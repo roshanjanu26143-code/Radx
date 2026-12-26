@@ -541,5 +541,25 @@ input[type="checkbox"] { min-height: auto; accent-color: var(--brand); }
 .sw-log .good span { color: var(--good); }
 .sw-log .bad span { color: var(--bad); }
 .sw-when { display: flex; flex-wrap: wrap; gap: 18px; }
+/* how a version is offered to phones */
+.sw-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; color: var(--text-2); }
+.sw-history .sw-offer { margin: 6px 0; }
+.sw-types, .sw-who { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.sw-types legend, .sw-who legend { padding: 0; margin-bottom: 6px; font-size: 12.5px; font-weight: 550; color: var(--text-2); }
+.sw-types label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.sw-types label.on { border-color: var(--brand); background: var(--brand-soft); }
+.sw-types input { flex: none; margin-top: 3px; }
+.sw-types b, .sw-types small { display: block; }
+.sw-types small { color: var(--text-2); }
+.sw-by { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; }
+.sw-schools { display: grid; gap: 8px; max-height: 210px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.sw-find { display: flex; align-items: center; gap: 8px; }
+.sw-find input { flex: 1; }
+.sw-find svg { color: var(--text-3); }
+.sw-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.sw-review .kv { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.sw-preview { display: grid; gap: 6px; padding: 14px 16px; border-radius: 10px; background: var(--surface-2); }
+.sw-preview b { font-size: 16px; }
+.sw-preview p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .sw-bar i { transition: none; } }
 @media (max-width: 640px) { .sw-card { padding: 16px; } .sw-kpis { grid-template-columns: 1fr 1fr; } .sw-note-row { grid-template-columns: 1fr auto; } .sw-log li { grid-template-columns: 1fr; gap: 0; } }

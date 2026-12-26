@@ -1,0 +1,23 @@
+/* The update notice of both phone apps. The colours come from the app that shows it. */
+.upd,.upd-sheet{--u-card:var(--card,var(--raise));--u-in:var(--inset,var(--panel))}
+.upd{position:fixed;z-index:950;inset:auto max(12px,calc((100vw - 536px)/2)) calc(var(--foot,env(safe-area-inset-bottom)) + 12px);display:grid;gap:12px;padding:16px;max-height:calc(100dvh - var(--foot,0px) - 32px);overflow:auto;border:1px solid var(--line);border-radius:22px;background:var(--u-card);color:var(--ink);box-shadow:0 18px 50px rgba(10,11,14,.28);animation:upd .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes upd{from{transform:translateY(28px);opacity:0}}
+.upd-in{display:grid;gap:14px}
+.upd p,.upd-in p{margin:0;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+.upd-head{display:flex;gap:12px;align-items:flex-start}
+.upd-head>i{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--amber);color:#26150a}
+.upd-head>i.bad{background:var(--bad-bg);color:var(--bad)}.upd-head>i.good{background:var(--good-bg,var(--u-in));color:var(--good,var(--ink))}
+.upd-head>div{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}.upd-head b{font-size:19px;line-height:1.25}.upd-head span{color:var(--soft);font-size:15px}
+.upd-head .upd-type{font-size:14px;font-weight:650;color:var(--ink)}.upd-head .upd-type.critical{color:var(--bad)}
+.upd-x{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-8px -8px 0 0;border:0;border-radius:12px;background:none;color:var(--soft);cursor:pointer}
+.upd .upd-soft,.upd-in .upd-soft,.upd-run small{color:var(--soft);font-size:15px}
+.upd-due{display:flex;gap:8px;align-items:flex-start;font-weight:600}.upd-due svg{flex:none;margin-top:2px}
+.upd-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.upd .btn.quiet,.upd-in .btn.quiet{background:var(--u-in)}
+.upd-buttons .btn{padding-inline:10px;font-size:17px}
+.upd-link{justify-self:center;min-height:44px;padding:0 14px;border:0;background:none;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.upd-run{display:grid;gap:9px;font-size:16px}.upd-run progress{appearance:none;width:100%;height:8px;border:0;border-radius:8px;overflow:hidden;background:var(--u-in)}
+.upd-run progress::-webkit-progress-bar{background:var(--u-in)}.upd-run progress::-webkit-progress-value{background:var(--amber);transition:width .3s}.upd-run progress::-moz-progress-bar{background:var(--amber)}
+.upd p.upd-bad{display:flex;gap:10px;padding:12px 14px;border-radius:14px;background:var(--bad-bg);color:var(--bad)}.upd-bad svg{flex:none;margin-top:2px}.upd-bad b{display:block}
+.upd-notes h2,.upd-notes h3{margin:0}.upd-notes h3{font-size:17px}.upd-notes ul{list-style:disc;margin:6px 0 0;padding-left:20px;display:grid;gap:6px;font-size:16px;line-height:1.4}
+.upd-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.upd-row>span{flex:1;min-width:150px;display:grid;gap:2px}.upd-row small{color:var(--soft)}
+@media(prefers-reduced-motion:reduce){.upd{animation:none}}

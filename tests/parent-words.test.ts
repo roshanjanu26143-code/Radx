@@ -16,6 +16,12 @@ for (const f of readdirSync('src/parent')) if (/\.tsx?$/.test(f) && !/^t[ae]\.ts
   for (const x of all(s, /(?:setProblem|new Error)\([^'()]*'([^']+\.)'/g)) words.add(x)
   for (const x of all(s, /new Error\([^'()]*\([^'()]*\) \? '[^']+' : '([^']+)'/g)) words.add(x)
 }
+// the update notice, shared with the bus phone, which shows it in English
+const notice = read('src/transport2/shared/UpdateNotice.tsx')
+for (const x of all(notice, /\bt\((?:[^()'"]*\? )?'((?:[^'\\]|\\.)+)'/g)) words.add(x)
+for (const x of all(notice, /\bt\([^()'"]*\? '[^']+' : '([^']+)'/g)) words.add(x)
+for (const x of all(notice, /\w+: '([A-Z][^']+)'/g)) words.add(x)
+words.add("What's New"); words.delete('offline'); words.delete('Asia/Kolkata')
 for (const x of ['Home', 'Bus', 'Report', 'Account', 'Pass', 'Fail', 'So far', 'Active', 'Male', 'Female', 'Morning', 'Afternoon', 'Special morning class', 'Special evening class', 'This is not the parent portal code of a school.', 'It was not confirmed on the phone, so nothing has changed.']) words.add(x)
 for (const x of all(read('src/transport2/shared/Scanner.tsx'), /'([A-Z][^']+\.)'/g)) words.add(x)
 for (const x of ['Camera view', 'Choose a picture instead', 'Hold the phone so that the code fills the frame.']) words.add(x)

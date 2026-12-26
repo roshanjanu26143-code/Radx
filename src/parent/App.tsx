@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BusFront, CircleUserRound, ClipboardList, House } from 'lucide-react'
 import { ApiError, isOffline, messageOf, store } from '../transport2/shared/api'
-import { useNewVersion } from '../transport2/shared/version'
+import { started, updatesFor } from '../transport2/shared/update'
+import UpdateNotice from '../transport2/shared/UpdateNotice'
 import Account from './Account'
 import Activate from './Activate'
 import Bus from './Bus'
@@ -14,11 +15,14 @@ import { NoticePage, Notices } from './Notices'
 import { Problem, Spinner, Stale, to, useRoute, Wait, type Route } from './parts'
 import Report, { Profile } from './Report'
 
+/** Starting again would interrupt somebody who is typing. */
+const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')
 const phoneLanguage = (): Language => { const l = navigator.language.slice(0, 2); return l === 'ta' || l === 'te' ? l : 'en' }
 setLanguage(store.get<Language>(LANGUAGE) || phoneLanguage())
 
 export default function App() {
   const [signed, setSigned] = useState(() => !!store.get(SESSION)), [why, setWhy] = useState(''), [, draw] = useState(0)
+  useEffect(started, [])
   const speak = useCallback((l: Language) => { setLanguage(l); store.set(LANGUAGE, l); draw(n => n + 1) }, [])
   useEffect(() => {
     const out = (e: globalThis.Event) => { if (!store.get(SESSION)) return; store.set(SESSION, null); store.set(CHILD, null); store.set('parent-closed', null); void dropPush(); if (location.hash) history.replaceState(null, '', location.pathname + location.search); setWhy((e as CustomEvent<string>).detail); setSigned(false) }
@@ -66,10 +70,8 @@ const TABS = [['home', 'Home', House], ['bus', 'Bus', BusFront], ['report', 'Rep
 const tabOf = (p: Route['page']) => p === 'child' || p === 'group' || p === 'notice' || p === 'notices' ? 'home' : p
 
 function Portal({ speak, lock }: { speak: (l: Language) => void; lock: (signOut: boolean) => Promise<void> }) {
+  useEffect(() => updatesFor(store.get<string>(SESSION)), [])
   const { data: home, problem, offline, load } = useAsk<HomeData>('portal_home', {}, 30_000), route = useRoute(), [chosen, setChosen] = useState(() => store.get<string>(CHILD)), told = useRef(false)
-  // a new version is loaded when the parent comes back to the app, never while something is being read
-  const outdated = useNewVersion()
-  useEffect(() => { if (!outdated) return; const f = () => { if (!document.hidden && navigator.onLine) outdated() }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [outdated])
   // the language chosen on another phone comes along once; after that this phone decides
   useEffect(() => { if (home && !told.current) { told.current = true; if (!store.get(LANGUAGE) && home.language !== languageNow()) speak(home.language) } }, [home, speak])
   useIdleLock(!!home?.device.pin, home?.device.minutes ?? 5, () => void lock(false).catch(() => undefined))
@@ -81,5 +83,5 @@ function Portal({ speak, lock }: { speak: (l: Language) => void; lock: (signOut:
   const page = !home ? null : route.page === 'home' ? <Home home={home}/> : route.page === 'account' ? <Account home={home} load={load} speak={speak} lockNow={lock}/> : route.page === 'notices' ? <Notices list={home.children} refresh={load}/> : route.page === 'notice' ? <NoticePage id={route.id} list={home.children} refresh={load}/>
     : !child ? <div className="empty"><b>{named ? t('This child is not linked to your number') : t('No child is linked to your number any more')}</b><a className="btn quiet" href={to('home')}>{t('Back to Home')}</a></div> : route.page === 'group' ? <GroupPage key={child.id} child={child}/> : route.page === 'child' ? <Profile key={child.id} home={home} child={child}/> : route.page === 'bus' ? <Bus home={home} child={child} choose={choose}/> : <Report home={home} child={child} choose={choose}/>
   return <><main className={'page ' + route.page} key={route.page + (named || route.page === 'notice' ? route.id : '')}>{page ? <>{offline && route.page !== 'bus' && <Stale on/>}{!offline && problem && <Problem>{t(problem)}</Problem>}{page}</> : <Wait problem={problem} offline={offline} retry={load}/>}</main>
-    <nav className="tabs" aria-label={t('Main menu')} style={{ '--at': TABS.findIndex(x => x[0] === tab) } as React.CSSProperties}><span className="tab-mark" aria-hidden/>{TABS.map(([k, label, Icon]) => <a key={k} href={to(k)} aria-current={tab === k ? 'page' : undefined}><Icon size={24} strokeWidth={tab === k ? 2.4 : 2} aria-hidden/><span>{t(label)}</span>{k === 'home' && !!home?.unread && tab !== 'home' && <i aria-hidden/>}</a>)}</nav></>
+    <nav className="tabs" aria-label={t('Main menu')} style={{ '--at': TABS.findIndex(x => x[0] === tab) } as React.CSSProperties}><span className="tab-mark" aria-hidden/>{TABS.map(([k, label, Icon]) => <a key={k} href={to(k)} aria-current={tab === k ? 'page' : undefined}><Icon size={24} strokeWidth={tab === k ? 2.4 : 2} aria-hidden/><span>{t(label)}</span>{k === 'home' && !!home?.unread && tab !== 'home' && <i aria-hidden/>}</a>)}</nav><UpdateNotice t={t} quiet={() => !typing()}/></>
 }

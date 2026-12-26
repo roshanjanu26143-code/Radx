@@ -84,12 +84,21 @@ function site(req: Request) {
 const b64 = { to: (b: Uint8Array) => btoa(String.fromCharCode(...b)), from: (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) };
 const noMatch = () => { throw new Refused(400, "The phone did not confirm it. Please try again or use your PIN."); };
 
-/** Notes which version this phone runs and answers with the live one, so that the app can reload itself. Never a reason to refuse an answer. */
-async function version(db: Db, app: string, hash: string, body: Any) {
+/** What the phone is, in words for the Control Center. */
+const platform = (agent: string, app: string) => /Android/.test(agent) ? (app === "bus_portal" && /; wv\)/.test(agent) ? "Android app" : "Android") : /iPhone|iPad|iPod/.test(agent) ? "iPhone or iPad" : "Computer";
+/** Notes which version this phone runs and answers with the update it is offered, or null. Never a reason to refuse an answer. */
+async function version(db: Db, app: string, hash: string, body: Any, agent: string) {
   if (typeof body.app_version !== "string") return {};
-  const { data, error } = await db.rpc("software_seen", { p_app: app, p_token_hash: hash, p_version: text(body.app_version, 40) });
-  if (error) console.error("software_seen", error.code, error.message);
-  return typeof data === "string" ? { live_version: data } : {};
+  const who = { p_app: app, p_token_hash: hash, p_version: text(body.app_version, 40) };
+  // pages opened before phones could choose only reload when the live version changes
+  const { data, error } = body.app_updates === 1 ? await db.rpc("software_check", { ...who, p_platform: platform(agent, app) }) : await db.rpc("software_seen", who);
+  if (error) { console.error("software", error.code, error.message); return {}; }
+  return body.app_updates === 1 ? { update: data ?? null } : typeof data === "string" ? { live_version: data } : {};
+}
+/** Later, started or failed, as the phone tells it. The answer to "started" names the files to load, with their checksums. */
+async function updateStep(db: Db, app: string, hash: string, body: Any) {
+  const r = await call(db, "software_phone_event", { p_app: app, p_token_hash: hash, p_event: text(body.event, 10), p_from: text(body.app_version, 40), p_to: text(body.version, 40), p_error: text(body.error, 60) || null });
+  return r ?? { ok: false };
 }
 
 /** Photos of the children. A path outside the school's own folder is never signed. */
@@ -149,7 +158,9 @@ Deno.serve(async (req: Request) => {
     await limit(db, `use:${hash.slice(0, 32)}`, 90, 60);
 
     switch (action) {
-      case "device_state": { const r = await call(db, "transport_api_device_state", { p_token_hash: hash }); return json({ ...r, school: withLogo(db, r.school), ...await version(db, "bus_portal", hash, body) }); }
+      case "device_state": { const r = await call(db, "transport_api_device_state", { p_token_hash: hash }); return json({ ...r, school: withLogo(db, r.school), ...await version(db, "bus_portal", hash, body, agent) }); }
+      case "device_update": return json(await updateStep(db, "bus_portal", hash, body));
+      case "portal_update": return json(await updateStep(db, "parent_portal", hash, body));
       case "device_sync": {
         const r = await call(db, "transport_api_device_sync", { p_token_hash: hash, p_points: Array.isArray(body.points) ? body.points : [], p_status: body.status && typeof body.status === "object" ? body.status : {} });
         if (r.accepted) later(sendPush(db));
@@ -175,7 +186,7 @@ Deno.serve(async (req: Request) => {
 
       // ---- the parent portal ----
       case "portal_gate": { const r = await call(db, "transport_api_parent_gate", { p_session_hash: hash }); return json({ ...r, school: withLogo(db, r.school) }); }
-      case "portal_home": { const r = await call(db, "transport_api_portal_home", { p_session_hash: hash }); return json({ ...r, school: withLogo(db, r.school), children: await withPhotos(db, r.school.id, r.children), ...await version(db, "parent_portal", hash, body) }); }
+      case "portal_home": { const r = await call(db, "transport_api_portal_home", { p_session_hash: hash }); return json({ ...r, school: withLogo(db, r.school), children: await withPhotos(db, r.school.id, r.children), ...await version(db, "parent_portal", hash, body, agent) }); }
       case "portal_bus": return json(await call(db, "transport_api_portal_bus", { p_session_hash: hash, p_student: text(body.student, 80), p_path: body.path === true }));
       case "portal_student": { const r = await call(db, "transport_api_portal_student", { p_session_hash: hash, p_student: text(body.student, 80) }); const { photo_path: _, ...student } = r.student; return json({ ...r, student }); }
       case "portal_groups": return json({ ...await call(db, "transport_api_portal_groups", { p_session_hash: hash, p_student: text(body.student, 80) }), now: new Date().toISOString() });

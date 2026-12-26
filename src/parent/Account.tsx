@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AppVersion } from '../transport2/shared/UpdateNotice'
 import { ChevronRight, Fingerprint, KeyRound, LogOut, Moon, Smartphone, SmartphoneNfc, Sun, Timer } from 'lucide-react'
 import { messageOf } from '../transport2/shared/api'
 import { Dialog, isApple, isInstalled, setTheme, theme, type Theme } from '../transport2/shared/ui'
@@ -42,6 +43,7 @@ export default function Account({ home, load, speak, lockNow }: { home: Home; lo
     <section><h2 className="group">{t('My children')}</h2><ul className="card list">{home.children.map(c => <li key={c.id} className="line-row"><Photo child={c} colour={colourOf(home.children, c.id)} size={44}/><span><b>{c.name}</b><small>{classOf(c)} · {c.admission}</small></span></li>)}</ul></section>
     <section><h2 className="group">{t('School and phone')}</h2><div className="card"><dl className="facts"><div><dt>{t('School')}</dt><dd>{home.school.name}</dd></div><div><dt>{t('School ID')}</dt><dd className="num">{home.school.id}</dd></div><div><dt>{t('This phone')}</dt><dd>{d.name || t('Activated')}</dd></div><div><dt>{t('Activated on')}</dt><dd>{day(d.activated_at)}</dd></div></dl></div></section>
     <InstallOffer/>
+    <section><h2 className="group">{t('App update')}</h2><div className="card pad"><AppVersion t={t}/></div></section>
     <section className="stack"><button className="btn quiet wide" onClick={() => { setProblem(''); setOpen(d.pin ? 'sign-out' : 'sign-out-pin') }}><LogOut size={20} aria-hidden/>{t('Sign out')}</button><button className="btn danger wide" onClick={() => { setProblem(''); setOpen('device') }}><SmartphoneNfc size={20} aria-hidden/>{t('Deactivate this phone')}</button></section>
 
     <Dialog open={open === 'lock' || open === 'pin'} onClose={() => setOpen(null)} label={t('Choose a PIN')}><PinSetup has={d.pin} cancel={() => setOpen(null)} done={() => { setOpen(null); void load() }}/></Dialog>

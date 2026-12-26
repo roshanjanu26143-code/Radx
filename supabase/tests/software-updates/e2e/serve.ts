@@ -40,6 +40,7 @@ setInterval(() => void run().catch((e) => console.error(e)), 1000);
 Deno.serve({ port: 54400, hostname: "127.0.0.1" }, async (req) => {
   const u = new URL(req.url), cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  if (u.pathname === "/rest/v1/rpc/software_page") { const { data, error } = await rpc("software_page", { p_code: u.searchParams.get("p_code"), p_version: u.searchParams.get("p_version") }, "anon"); return Response.json(error ?? data, { status: error ? 400 : 200 }); }
   if (u.pathname === "/rest/v1/rpc/software_live") { const { data } = await rpc("software_live", { p_code: u.searchParams.get("p_code") }, "anon"); return Response.json(data); }
   if (u.pathname.startsWith("/functions/v1/radx-site")) return site(req);
   if (u.pathname.startsWith("/functions/v1/software-updates/builds/")) return receive(req, u.pathname.split("/").slice(5));
@@ -47,11 +48,15 @@ Deno.serve({ port: 54400, hostname: "127.0.0.1" }, async (req) => {
   if (u.pathname === "/test/break") { broken = u.searchParams.get("file") ?? ""; return new Response("ok"); }
   if (u.pathname.startsWith("/files/")) return reply(files.get(u.pathname.slice(7)), u.pathname);
   if (u.pathname === "/functions/v1/transport-api") {
-    const b = await req.json(), hash = sha256(new TextEncoder().encode(req.headers.get("x-transport-token") ?? "")), fn = ({ portal_gate: "transport_api_parent_gate", portal_home: "transport_api_portal_home" } as Record<string, string>)[b.action];
-    if (!fn) return Response.json({ error: "Not part of this test." }, { status: 400, headers: cors });
-    const { data, error } = await rpc(fn, { p_session_hash: hash }); if (error) return Response.json({ error: error.message }, { status: 400, headers: cors });
-    const live = b.action === "portal_home" ? { live_version: (await rpc("software_seen", { p_app: "parent_portal", p_token_hash: hash, p_version: b.app_version })).data } : {};
-    return Response.json({ ...data, ...live }, { headers: cors });
+    const b = await req.json(), p_token_hash = sha256(new TextEncoder().encode(req.headers.get("x-transport-token") ?? "")), app = b.action.startsWith("device_") ? "bus_portal" : "parent_portal";
+    const send = (r: { data: Any; error: { message: string } | null }, more = {}) => r.error ? Response.json({ error: r.error.message }, { status: 400, headers: cors }) : Response.json({ ...(r.data ?? { ok: true }), ...more }, { headers: cors });
+    if (b.action.endsWith("_update")) return send(await rpc("software_phone_event", { p_app: app, p_token_hash, p_event: b.event, p_from: b.app_version, p_to: b.version, p_error: b.error ?? null }));
+    if (b.action === "device_sync") return send(await rpc("transport_api_device_sync", { p_token_hash, p_points: b.points, p_status: b.status }));
+    if (b.action === "device_trip") return send(await rpc("transport_api_device_trip", { p_token_hash, p_action: b.do, p_direction: b.direction ?? null }));
+    if (b.action === "portal_gate") return send(await rpc("transport_api_parent_gate", { p_session_hash: p_token_hash }));
+    const state = { portal_home: "transport_api_portal_home", device_state: "transport_api_device_state" }[b.action as string];
+    if (!state) return Response.json({ error: "Not part of this test." }, { status: 400, headers: cors });
+    return send(await rpc(state, app === "bus_portal" ? { p_token_hash } : { p_session_hash: p_token_hash }), { update: (await rpc("software_check", { p_app: app, p_token_hash, p_version: b.app_version, p_platform: "Android" })).data });
   }
   return new Response("not found", { status: 404 });
 });
@@ -66,15 +71,15 @@ Deno.serve({ port: 4800, hostname: "127.0.0.1" }, async (req) => {
 
 const source = await Deno.readTextFile(new URL("supabase/functions/platform-admin/index.ts", root)), dist = new URL("apps/control-center/dist/", root);
 const RPC = Object.fromEntries([...source.matchAll(/^ {2}"([a-z._]+)": \{ fn: "(cc_\w+)", params: \[(.*?)\] \}/gm)].map((m) => [m[1], { fn: m[2], params: [...m[3].matchAll(/"(\w+)"/g)].map((x) => x[1]) }]));
-const nested = JSON.parse(/"software\.action": (\[".*?\])/.exec(source)![1]) as string[];
+const nested = Object.fromEntries(["software.action", "software.version"].map((a) => [a, JSON.parse(new RegExp(`"${a.replace(".", "\\.")}": (\\[".*?\\])`).exec(source)![1]) as string[]]));
 Deno.serve({ port: 4900, hostname: "127.0.0.1" }, async (req) => {
   const u = new URL(req.url);
   if (u.pathname !== "/api/rpc") { const f = /\.(js|css|svg|woff2|png)$/.test(u.pathname) ? u.pathname.slice(1) : "index.html"; return reply(await Deno.readFile(new URL(f, dist)).catch(() => undefined), f); }
   const { action, params: p } = await req.json(), who = (req.headers.get("cookie") ?? "").includes("role=padmin") ? ADMIN.padmin : ADMIN.owner;
   if (action === "session.info") return Response.json({ data: { ok: true, mfa_enrolled: true, aal: "aal2", must_change_password: false, session_idle_minutes: 60, session_max_hours: 12 } });
-  const r = RPC[action], strange = action === "software.action" && Object.keys(p.p_params).find((k) => !nested.includes(k));
+  const r = RPC[action], strange = nested[action] && Object.keys(p.p_params).find((k) => !nested[action].includes(k));
   if (!r || strange) return Response.json({ error: "error", message: strange ? `Unknown field ${strange}` : `unknown_action ${action}` }, { status: 400 });
-  const { data, error } = await rpc(r.fn, Object.fromEntries(r.params.map((k: string) => [k, p[k] ?? null])), who);
+  const { data, error } = await rpc(r.fn, Object.fromEntries(r.params.filter((k: string) => p[k] !== undefined).map((k: string) => [k, p[k]])), who);
   return error ? Response.json({ error: "error", message: error.message }, { status: /forbidden/.test(error.message) ? 403 : 400 }) : Response.json({ data });
 });
 console.log("ready");

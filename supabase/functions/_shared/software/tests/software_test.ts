@@ -28,7 +28,7 @@ function world(over: Partial<Job> = {}, o: { stored?: (path: string, s: string) 
     },
     fetch: ((url: string, init?: RequestInit) => {
       const u = String(url);
-      if (u === "https://site/parent/") { const v = shown(), b = v === job.to ? job.to_files : job.from_files; return Promise.resolve(new Response(page(job.product, v, b?.build ?? null), { headers: o.noHeader ? {} : { "x-radx-version": v } })); }
+      if (u === "https://site/parent/") { const own = new Headers(init?.headers).get("cookie") === `radx_app_parent_portal=${job.to}`, v = job.partial && !(own && live === job.to) ? job.from : shown(), b = v === job.to ? job.to_files : job.from_files; return Promise.resolve(new Response(page(job.product, v, b?.build ?? null), { headers: o.noHeader ? {} : { "x-radx-version": v } })); }
       if (u.startsWith("https://site/assets/apps/parent_portal/")) { const k = u.slice(39), s = o.served ? o.served(k, all[k]) : all[k]; return Promise.resolve(s === null ? new Response("", { status: 404 }) : new Response(s)); }
       if (u.endsWith("/content")) { const v = shown(); return Promise.resolve(Response.json({ products: [{ slug: "acadamix", releases: v === "none" ? [] : [{ version: v, status: "published", channel: "stable" }] }] })); }
       if (u.endsWith("/manifest/acadamix/0.0.1")) return Promise.resolve(Response.json({ version: shown() }));
@@ -66,6 +66,12 @@ Deno.test("a live address that keeps the old version: failed, put back and check
 Deno.test("a wrong live file: failed and put back", async () => {
   const w = world({}, { served: (k, s) => k === "bbbbbbb-2/a.css" ? "x" : s }); await w.run();
   assertEquals([w.done[0].p_ok, w.done[0].p_restored, w.live()], [false, true, "2.0.0"]);
+});
+Deno.test("a version for some phones is asked for like such a phone, because everybody else keeps the live one", async () => {
+  const w = world({ partial: true }); await w.run();
+  assertEquals(w.done, [ok]);
+  const bad = world({ partial: true }, { served: (k, s) => k === "bbbbbbb-2/a.css" ? "x" : s }); await bad.run();
+  assertEquals([bad.done[0].p_ok, bad.done[0].p_restored], [false, true]);
 });
 Deno.test("back to the original page", async () => {
   const w = world({ from: "2.0.0", to: "original", to_files: null, update_kind: "rollback" }); await w.run();
