@@ -1,24 +1,39 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { KeyRound, Lock, Mail, ShieldCheck, Smartphone, UserPlus } from 'lucide-react'
+import { Eye, EyeOff, KeyRound, Mail } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import { useAuth } from './AuthProvider'
 
 const PASSWORD_RULE = 'At least 12 characters with upper and lower case letters, a number and a symbol.'
 const strong = (p: string) => p.length >= 12 && p.length <= 72 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9]/.test(p)
 
-function Shell({ title, subtitle, children, icon }: { title: string; subtitle: string; children: ReactNode; icon: ReactNode }) {
+function Shell({ title, subtitle, children, step }: { title: string; subtitle: string; children: ReactNode; step?: 1 | 2 }) {
   return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <div className="auth-brand"><img src="/radx.svg" alt="" width={28} height={28} /><div><strong>RADX Control Center</strong><span>Platform administration</span></div></div>
-        <div className="auth-icon">{icon}</div>
-        <h1>{title}</h1>
-        <p className="muted">{subtitle}</p>
-        {children}
-      </div>
-      <p className="auth-foot">Restricted system. Every sign-in and action is recorded.</p>
+    <div className="auth">
+      <aside className="auth-side">
+        <div className="auth-brand"><img src="/radx.svg" alt="" width={40} height={40} />RADX Control Center</div>
+        <div>
+          <h2>One place to run every RADX product.</h2>
+          <ul><li><strong>Schools and plans</strong>, from the first trial to the yearly renewal</li><li><strong>Updates</strong> for the apps that parents and buses use</li><li><strong>Health and security</strong> of everything they run on</li></ul>
+        </div>
+        <p className="auth-foot">For RADX administrators only. Every sign-in and action is recorded.</p>
+      </aside>
+      <main className="auth-main">
+        <div className="auth-card">
+          {step && <div className="auth-steps" role="img" aria-label={`Step ${step} of 2`}><i className="on" /><i className={step === 2 ? 'on' : ''} /></div>}
+          <h1>{title}</h1>
+          <p className="muted">{subtitle}</p>
+          {children}
+        </div>
+      </main>
     </div>
   )
+}
+
+/** A password field with a button to look at what was typed. */
+function Password({ value, onChange, autoComplete, icon }: { value: string; onChange: (v: string) => void; autoComplete: string; icon?: boolean }) {
+  const [seen, setSeen] = useState(false)
+  return <div className="input-icon">{icon && <KeyRound size={17} aria-hidden />}<input type={seen ? 'text' : 'password'} style={icon ? { paddingRight: 46 } : { paddingLeft: 12, paddingRight: 46 }} autoComplete={autoComplete} required value={value} onChange={(e) => onChange(e.target.value)} />
+    <button type="button" className="icon-btn" onClick={() => setSeen(!seen)} aria-label={seen ? 'Hide the password' : 'Show the password'} aria-pressed={seen}>{seen ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
 }
 
 function Err({ msg }: { msg: string | null }) { return msg ? <div className="alert alert-error" role="alert">{msg}</div> : null }
@@ -44,14 +59,14 @@ export function LoginScreen() {
     finally { setBusy(false) }
   }
   return (
-    <Shell title={mode === 'login' ? 'Administrator sign in' : 'Reset password'} icon={<Lock />}
+    <Shell step={mode === 'login' ? 1 : undefined} title={mode === 'login' ? 'Sign in' : 'Reset password'}
       subtitle={mode === 'login' ? 'Use your RADX administrator account. School accounts cannot sign in here.' : 'A reset link is sent only to active administrator accounts. You will still need your authenticator app.'}>
       {notice && <div className="alert alert-info">{notice}</div>}
       <Err msg={err} />
       {ok && <div className="alert alert-success">{ok}</div>}
       <form onSubmit={submit} className="stack">
-        <label className="field"><span>Email</span><div className="input-icon"><Mail size={16} /><input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div></label>
-        {mode === 'login' && <label className="field"><span>Password</span><div className="input-icon"><KeyRound size={16} /><input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div></label>}
+        <label className="field"><span>Email</span><div className="input-icon"><Mail size={17} aria-hidden /><input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div></label>
+        {mode === 'login' && <label className="field"><span>Password</span><Password icon autoComplete="current-password" value={password} onChange={setPassword} /></label>}
         <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Continue' : 'Send reset link'}</button>
       </form>
       <div className="auth-links">
@@ -75,16 +90,16 @@ export function SetupScreen() {
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Setup failed.') }
     finally { setBusy(false) }
   }
-  if (done) return <Shell title="Super Owner created" subtitle="Sign in now. You will set up your authenticator app on first sign-in." icon={<ShieldCheck />}><a className="btn btn-primary btn-block" href="/">Go to sign in</a></Shell>
+  if (done) return <Shell title="Super Owner created" subtitle="Sign in now. You will set up your authenticator app on first sign-in."><a className="btn btn-primary btn-block" href="/">Go to sign in</a></Shell>
   return (
-    <Shell title="Create the Super Owner" subtitle="One-time setup with the code issued to the platform owner. Use a new email that is not an Acadamix school account." icon={<UserPlus />}>
+    <Shell title="Create the Super Owner" subtitle="One-time setup with the code issued to the platform owner. Use a new email that is not an Acadamix school account.">
       <Err msg={err} />
       <form onSubmit={submit} className="stack">
         <label className="field"><span>Setup code</span><input required value={f.code} onChange={set('code')} autoComplete="off" /></label>
         <label className="field"><span>Full name</span><input required value={f.full_name} onChange={set('full_name')} /></label>
         <label className="field"><span>Email</span><input type="email" required value={f.email} onChange={set('email')} autoComplete="username" /></label>
-        <label className="field"><span>Password</span><input type="password" required value={f.password} onChange={set('password')} autoComplete="new-password" /><small>{PASSWORD_RULE}</small></label>
-        <label className="field"><span>Confirm password</span><input type="password" required value={f.confirm} onChange={set('confirm')} autoComplete="new-password" /></label>
+        <label className="field"><span>Password</span><Password value={f.password} onChange={(v) => setF({ ...f, password: v })} autoComplete="new-password" /><small>{PASSWORD_RULE}</small></label>
+        <label className="field"><span>Confirm password</span><Password value={f.confirm} onChange={(v) => setF({ ...f, confirm: v })} autoComplete="new-password" /></label>
         <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Creating…' : 'Create Super Owner'}</button>
       </form>
       <div className="auth-links"><a className="link" href="/">Back to sign in</a></div>
@@ -108,11 +123,11 @@ export function MfaEnrollScreen() {
     finally { setBusy(false) }
   }
   return (
-    <Shell title="Set up two-factor authentication" subtitle="MFA is mandatory for platform administrators. Scan the QR code with Google Authenticator, Microsoft Authenticator, 1Password or a similar app." icon={<Smartphone />}>
+    <Shell title="Set up two-factor authentication" subtitle="MFA is mandatory for platform administrators. Scan the QR code with Google Authenticator, Microsoft Authenticator, 1Password or a similar app.">
       <Err msg={err} />
       {enroll && <div className="mfa-qr"><img src={enroll.qr_code} alt="Authenticator QR code" width={180} height={180} /><code title="Manual entry key">{enroll.secret}</code></div>}
       <form onSubmit={verify} className="stack">
-        <label className="field"><span>6-digit code</span><input inputMode="numeric" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" /></label>
+        <label className="field code-in"><span>6-digit code</span><input inputMode="numeric" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" /></label>
         <button className="btn btn-primary btn-block" disabled={busy || !enroll}>{busy ? 'Verifying…' : 'Verify and continue'}</button>
       </form>
       <div className="auth-links"><button className="link" onClick={() => signOut()}>Sign out</button></div>
@@ -132,7 +147,7 @@ function MfaCodeForm({ onDone, label = 'Verify' }: { onDone: () => void | Promis
     <>
       <Err msg={err} />
       <form onSubmit={verify} className="stack">
-        <label className="field"><span>Code</span><input autoFocus inputMode="numeric" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" /></label>
+        <label className="field code-in"><span>6-digit code</span><input autoFocus inputMode="numeric" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" /></label>
         <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Verifying…' : label}</button>
       </form>
     </>
@@ -142,7 +157,7 @@ function MfaCodeForm({ onDone, label = 'Verify' }: { onDone: () => void | Promis
 export function MfaVerifyScreen() {
   const { refresh, signOut } = useAuth()
   return (
-    <Shell title="Two-factor verification" subtitle="Enter the 6-digit code from your authenticator app." icon={<ShieldCheck />}>
+    <Shell step={2} title="Enter your code" subtitle="The 6-digit code is in your authenticator app.">
       <MfaCodeForm onDone={refresh} />
       <div className="auth-links"><button className="link" onClick={() => signOut()}>Use a different account</button></div>
     </Shell>
@@ -167,15 +182,15 @@ export function ChangePasswordScreen({ embedded = false, onDone }: { embedded?: 
       <Err msg={err} />
       {ok && embedded && <div className="alert alert-success">Password changed.</div>}
       <form onSubmit={submit} className="stack">
-        <label className="field"><span>Current password</span><input type="password" required value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} autoComplete="current-password" /></label>
-        <label className="field"><span>New password</span><input type="password" required value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} autoComplete="new-password" /><small>{PASSWORD_RULE}</small></label>
-        <label className="field"><span>Confirm new password</span><input type="password" required value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} autoComplete="new-password" /></label>
+        <label className="field"><span>Current password</span><Password value={f.current} onChange={(v) => setF({ ...f, current: v })} autoComplete="current-password" /></label>
+        <label className="field"><span>New password</span><Password value={f.next} onChange={(v) => setF({ ...f, next: v })} autoComplete="new-password" /><small>{PASSWORD_RULE}</small></label>
+        <label className="field"><span>Confirm new password</span><Password value={f.confirm} onChange={(v) => setF({ ...f, confirm: v })} autoComplete="new-password" /></label>
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
       </form>
     </>
   )
   if (embedded) return form
-  return <Shell title="Choose a new password" subtitle="Your account uses a temporary password. Replace it before continuing." icon={<KeyRound />}>{form}<div className="auth-links"><button className="link" onClick={() => signOut()}>Sign out</button></div></Shell>
+  return <Shell title="Choose a new password" subtitle="Your account uses a temporary password. Replace it before continuing.">{form}<div className="auth-links"><button className="link" onClick={() => signOut()}>Sign out</button></div></Shell>
 }
 
 // Recovery link from email: the person proves email ownership (link) AND the authenticator (TOTP) before setting a
@@ -211,18 +226,18 @@ export function ResetPasswordScreen() {
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not save the password.') }
     finally { setBusy(false) }
   }
-  if (stage === 'invalid') return <Shell title="Link expired" subtitle="This reset link is invalid or has expired. Request a new one from the sign-in page." icon={<Lock />}><a className="btn btn-primary btn-block" href="/">Back to sign in</a></Shell>
-  if (stage === 'done') return <Shell title="Password updated" subtitle="All sessions were signed out. Sign in with your new password." icon={<ShieldCheck />}><a className="btn btn-primary btn-block" href="/">Sign in</a></Shell>
+  if (stage === 'invalid') return <Shell title="Link expired" subtitle="This reset link is invalid or has expired. Request a new one from the sign-in page."><a className="btn btn-primary btn-block" href="/">Back to sign in</a></Shell>
+  if (stage === 'done') return <Shell title="Password updated" subtitle="All sessions were signed out. Sign in with your new password."><a className="btn btn-primary btn-block" href="/">Sign in</a></Shell>
   if (stage === 'mfa') return (
-    <Shell title="Verify your identity" subtitle="Enter the code from your authenticator app to continue the reset." icon={<ShieldCheck />}>
+    <Shell title="Verify your identity" subtitle="Enter the code from your authenticator app to continue the reset.">
       <MfaCodeForm onDone={() => check().catch(() => setStage('invalid'))} />
     </Shell>)
   return (
-    <Shell title="Set a new password" subtitle={stage === 'checking' ? 'Checking your link…' : PASSWORD_RULE} icon={<KeyRound />}>
+    <Shell title="Set a new password" subtitle={stage === 'checking' ? 'Checking your link…' : PASSWORD_RULE}>
       <Err msg={err} />
       {stage === 'password' && <form onSubmit={save} className="stack">
-        <label className="field"><span>New password</span><input type="password" required value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></label>
-        <label className="field"><span>Confirm</span><input type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></label>
+        <label className="field"><span>New password</span><Password value={pw} onChange={setPw} autoComplete="new-password" /></label>
+        <label className="field"><span>Confirm</span><Password value={confirm} onChange={setConfirm} autoComplete="new-password" /></label>
         <button className="btn btn-primary btn-block" disabled={busy}>Save password</button></form>}
     </Shell>)
 }

@@ -20,12 +20,15 @@ export function Chart({ data, x, series, height = 220, kind = 'line', format = (
   const H = height, P = { l: 48, r: 12, t: 12, b: 26 }
   const s = series.slice(0, 3)
   const max = useMemo(() => Math.max(1, ...data.flatMap((d) => s.map((k) => Number(d[k.key] ?? 0)))), [data, s])
-  const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); const m = max / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p })()
+  // four or five even steps that are round numbers; whole numbers stay whole, because half a school does not exist
+  const whole = data.every((d) => s.every((k) => Number.isInteger(Number(d[k.key] ?? 0))))
+  const step = (() => { const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p, r = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; return whole ? Math.max(1, Math.ceil(r)) : r })()
+  const nice = Math.ceil(max / step - 1e-9) * step
   const iw = W - P.l - P.r, ih = H - P.t - P.b
   const xs = (i: number) => P.l + (data.length <= 1 ? iw / 2 : kind === 'bar' ? (i + 0.5) * (iw / data.length) : (i * iw) / (data.length - 1))
   const ys = (v: number) => P.t + ih - (v / nice) * ih
   const total = data.reduce((n, d) => n + s.reduce((m, k) => m + Number(d[k.key] ?? 0), 0), 0)
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * nice)
+  const ticks = Array.from({ length: Math.round(nice / step) + 1 }, (_, i) => i * step)
   const labelEvery = Math.max(1, Math.ceil(data.length / Math.max(2, Math.min(8, Math.floor(iw / 72)))))
 
   const onMove = (e: React.MouseEvent) => {
@@ -37,7 +40,7 @@ export function Chart({ data, x, series, height = 220, kind = 'line', format = (
   if (!data.length || total === 0) return <div className="chart-empty muted">{emptyLabel}</div>
   return (
     <div className="chart">
-      <div className="chart-top">
+      <div className={s.length > 1 ? 'chart-top' : 'chart-top bare'}>
         {s.length > 1 ? <div className="legend">{s.map((k, i) => <span key={k.key}><i style={{ background: SERIES[i] }} />{k.label}</span>)}</div> : <span />}
         <button className="icon-btn" onClick={() => setTable(!table)} aria-label={table ? 'Show chart' : 'Show table'} title={table ? 'Show chart' : 'Show table'}>{table ? <LineIcon size={15} /> : <Table2 size={15} />}</button>
       </div>

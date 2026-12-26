@@ -2,12 +2,13 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { ChangePasswordScreen, LoginScreen, MfaEnrollScreen, MfaVerifyScreen, ResetPasswordScreen, SetupScreen } from './auth/AuthScreens'
-import { Layout, NAV } from './components/Layout'
-import { Empty, Loading } from './components/ui'
+import { Layout } from './components/Layout'
+import { Empty, Loading, PageLoading } from './components/ui'
+import { NAV } from './lib/nav'
 import { LEGACY_ACADAMIX, ProductsProvider, useProducts } from './lib/products'
 
 const pages = {
-  Company: lazy(() => import('./pages/Products').then((m) => ({ default: m.CompanyOverview }))),
+  Company: lazy(() => import('./pages/Company').then((m) => ({ default: m.CompanyOverview }))),
   Products: lazy(() => import('./pages/Products').then((m) => ({ default: m.ProductsPage }))),
   ProductHome: lazy(() => import('./pages/Products').then((m) => ({ default: m.ProductHome }))),
   Overview: lazy(() => import('./pages/Overview')),
@@ -58,7 +59,7 @@ function Legacy() {
 function ProductRoute() {
   const { slug = '' } = useParams()
   const { products } = useProducts()
-  if (!products) return <Loading />
+  if (!products) return <PageLoading />
   const p = products.find((x) => x.slug === slug)
   if (!p) return <Empty title="Product not found">There is no RADX product with this address. See Products for the full list.</Empty>
   return <pages.ProductHome product={p} />
@@ -69,7 +70,7 @@ function Shell() {
   const loc = useLocation()
   if (loc.pathname === '/setup') return <SetupScreen />
   if (loc.pathname === '/reset-password') return <ResetPasswordScreen />
-  if (stage === 'loading') return <div className="auth-wrap"><Loading label="Checking your session…" /></div>
+  if (stage === 'loading') return <div className="auth-wait"><Loading label="Checking your session…" /></div>
   if (stage === 'signed_out') return <LoginScreen />
   if (stage === 'mfa_enroll') return <MfaEnrollScreen />
   if (stage === 'mfa_verify') return <MfaVerifyScreen />
@@ -77,7 +78,7 @@ function Shell() {
   const r = (perm: string, el: ReactNode) => <Guard perm={perm}>{el}</Guard>
   return (
     <ProductsProvider><Layout>
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/" element={<FirstAllowed />} />
           <Route path="/products" element={<pages.Products />} />

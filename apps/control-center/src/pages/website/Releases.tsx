@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Plus, Trash2, Upload } from 'lucide-react'
 import { BarList, Chart } from '../../components/Chart'
-import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Loading, Modal, Note, PageHeader } from '../../components/ui'
+import { ActionDialog, Badge, Card, DataTable, DateRange, Empty, ErrorState, KV, Kpi, Loading, Modal, Note, PageHeader, PageLoading } from '../../components/ui'
 import { api } from '../../lib/api'
 import { fmtBytes, fmtDate, fmtNum, title, todayIST } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
@@ -212,7 +212,7 @@ const REASONS: Record<string, string> = { no_stable_release: 'No Stable version 
 export function Analytics() {
   const [range, setRange] = useState({ from: todayIST(-29), to: todayIST() }); const { data: a, error, reload } = useApi<any>('releases.analytics', { p_from: range.from, p_to: range.to })
   if (error) return <ErrorState error={error} retry={reload} />
-  if (!a) return <Loading />
+  if (!a) return <PageLoading />
   const top = a.by_version[0]; const versions: string[] = a.active_versions.slice(0, 3).map((v: any) => v.version)
   const days: string[] = [...new Set<string>(a.adoption.map((x: any) => x.day))]; const adoption = days.map((day) => ({ day, ...Object.fromEntries(versions.map((v) => [v, a.adoption.find((x: any) => x.day === day && x.version === v)?.installs ?? 0])) }))
   const installs = a.active_versions.reduce((n: number, v: any) => n + Number(v.installs), 0)

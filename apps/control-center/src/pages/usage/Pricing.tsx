@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { fmtDate } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
-import { Card, ErrorState, Loading, Note, PageHeader } from '../../components/ui'
+import { Card, ErrorState, Note, PageHeader, PageLoading } from '../../components/ui'
 import { Field, GB, money, MoneyInput, toast, useAsk } from '../subscriptions/shared'
 import { gb, monthName, usageAction } from './shared'
 
@@ -13,7 +13,7 @@ type Data = { rules: Rule[]; current_terms: Rule; settings: Settings; gst_enable
 export function PricingRules() {
   const { can } = useAuth(), manage = can('billing.manage')
   const { data: d, error, loading, reload } = useApi<Data>('usage.billing')
-  return <><PageHeader title="Pricing and alerts" description="A price change never touches an invoice that was already made." /><ErrorState error={error} retry={reload} />{loading && !d ? <Loading /> : d && <><Prices d={d} manage={manage} reload={reload} key={`p${d.rules[0]?.id}`} /><Alerts s={d.settings} manage={manage} reload={reload} /></>}</>
+  return <><PageHeader title="Pricing and alerts" description="A price change never touches an invoice that was already made." /><ErrorState error={error} retry={reload} />{loading && !d ? <PageLoading /> : d && <><Prices d={d} manage={manage} reload={reload} key={`p${d.rules[0]?.id}`} /><Alerts s={d.settings} manage={manage} reload={reload} /></>}</>
 }
 
 function Prices({ d, manage, reload }: { d: Data; manage: boolean; reload: () => Promise<void> }) {

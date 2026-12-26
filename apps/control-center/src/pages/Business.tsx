@@ -5,7 +5,7 @@ import { useApi } from '../lib/useApi'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
 import { fmtAgo, fmtBytes, fmtDate, fmtInr, fmtNum, title } from '../lib/format'
-import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, Kpi, Loading, Note, PageHeader, Tabs } from '../components/ui'
+import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, Kpi, Note, PageHeader, Tabs, PageLoading } from '../components/ui'
 import { BarList, Chart } from '../components/Chart'
 
 function printInvoice(p: any) {
@@ -30,9 +30,9 @@ export function BillingPage() {
   const action = (a: string, params: Record<string, unknown>) => async (reason: string) => { await api('billing.action', { p_action: a, p_params: params, p_reason: reason }); reload() }
   return (
     <>
-      <PageHeader title="Payments & Billing" description="Plans, subscriptions and verified payments. Revenue counts only provider-verified payments." actions={<Link className="btn btn-primary" to="/p/acadamix/subscriptions">Subscription Management</Link>} />
+      <PageHeader title="Payments" description="Plans, subscriptions and verified payments. Revenue counts only provider-verified payments." actions={<Link className="btn btn-primary" to="/p/acadamix/subscriptions">Subscription Management</Link>} />
       <ErrorState error={error} retry={reload} />
-      {loading && !d ? <Loading /> : d && <>
+      {loading && !d ? <PageLoading /> : d && <>
         <div className="kpis">
           <Kpi label="Total revenue" value={fmtInr(d.totals.revenue)} hint={d.totals.records ? `${d.totals.records} payment records` : 'No verified payments yet'} />
           <Kpi label="Active subscriptions" value={fmtNum(d.subscriptions.filter((s: any) => s.effective_status === 'active').length)} />
@@ -90,7 +90,7 @@ export function EmailsPage() {
         actions={can('settings.manage') && <button className="btn btn-sm" onClick={async () => { const r = await api<{ note: string }>('emails.send_test'); setSent(r.note); reload() }}><Send size={14} />Send test to me</button>} />
       {sent && <Note>{sent}</Note>}
       <ErrorState error={error} retry={reload} />
-      {loading && !d ? <Loading /> : d && <>
+      {loading && !d ? <PageLoading /> : d && <>
         <div className="kpis">
           <Kpi label="Sent" value={fmtNum(t.sent)} /><Kpi label="Delivered" value={fmtNum(t.delivered)} hint="Needs provider delivery webhooks" />
           <Kpi label="Failed" value={fmtNum(t.failed)} tone={t.failed ? 'bad' : undefined} /><Kpi label="Bounced" value={fmtNum(t.bounced)} />
@@ -129,7 +129,7 @@ export function ConnectorsPage() {
     <>
       <PageHeader title="Connectors" description="Platform integrations and each school's own connectors. Credentials are never shown." />
       <ErrorState error={error} retry={reload} />
-      {loading && !d ? <Loading /> : d && <>
+      {loading && !d ? <PageLoading /> : d && <>
         <Card title="Platform integrations" subtitle="Status refreshed by the health check (every 10 minutes)">
           <DataTable rows={d.platform} columns={[{ key: 'display_name', label: 'Service' }, { key: 'category', label: 'Category', render: (r) => title(r.category) }, { key: 'scope', label: 'Scope', render: (r) => (r.scope === 'per_school' ? 'Per school' : 'Platform') },
             { key: 'status', label: 'Status', render: (r) => <Badge value={r.status} /> }, { key: 'detail', label: 'Detail' }, { key: 'last_success_at', label: 'Last success', render: (r) => fmtAgo(r.last_success_at) }, { key: 'last_checked_at', label: 'Checked', render: (r) => fmtAgo(r.last_checked_at) },

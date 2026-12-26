@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Boxes, ExternalLink, Pencil, Plus } from 'lucide-react'
-import { useAuth } from '../auth/AuthProvider'
+import { ExternalLink, Pencil, Plus } from 'lucide-react'
 import { api } from '../lib/api'
 import { fmtDate, fmtNum } from '../lib/format'
-import { PRODUCT_CONSOLES, productBase, STATUS_LABEL, useProducts, type Product } from '../lib/products'
-import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, Kpi, KV, Loading, Note, PageHeader } from '../components/ui'
+import { PRODUCT_CONSOLES, productBase, shortName, STATUS_LABEL, useProducts, type Product } from '../lib/products'
+import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, KV, Note, PageLoading, PageHeader } from '../components/ui'
 
 const TONE: Record<Product['status'], string> = { live: 'active', in_development: 'in_progress', planned: 'pending', retired: 'disabled' }
 const StatusBadge = ({ p }: { p: Product }) => <Badge value={TONE[p.status]} label={STATUS_LABEL[p.status]} />
@@ -16,59 +15,22 @@ function customers(p: Product) {
   return `${fmtNum(p.customers.total)} (${fmtNum(p.customers.active)} active)`
 }
 
-/** RADX as a whole: every product side by side, then the company-wide areas. */
-export function CompanyOverview() {
-  const { products, canManage, error, reload } = useProducts()
-  const { can } = useAuth()
-  const [adding, setAdding] = useState(false)
-  if (!products) return <Loading />
-  const live = products.filter((p) => p.status === 'live')
-  const building = products.filter((p) => p.status === 'in_development' || p.status === 'planned')
+/** One product on the company overview: what it is, who uses it, and the way in. */
+export function ProductCard({ p }: { p: Product }) {
   return (
-    <>
-      <PageHeader title="RADX Company Overview" description="RADX is the parent company. Each product below has its own customers, screens and releases."
-        actions={canManage && <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={15} />Add product</button>} />
-      {error && <ErrorState error={new Error(error)} retry={reload} />}
-      <div className="kpis">
-        <Kpi label="Products" value={fmtNum(products.filter((p) => p.status !== 'retired').length)} />
-        <Kpi label="Live products" value={fmtNum(live.length)} />
-        <Kpi label="In development or planned" value={fmtNum(building.length)} />
-        <Kpi label="Downloads, last 30 days" value={fmtNum(products.reduce((s, p) => s + Number(p.downloads_30d || 0), 0))} hint="Installer downloads started, all products" />
-      </div>
-      <div className="product-grid">
-        {products.map((p) => <ProductCard key={p.slug} p={p} />)}
-        {canManage && <button className="product-card product-add" onClick={() => setAdding(true)}><Plus size={20} /><strong>Add a product</strong><span className="muted small">Start a new RADX product. It stays hidden from the public website until you show it.</span></button>}
-      </div>
-      <Card title="Company-wide areas" subtitle="These cover every product">
-        <ul className="list">
-          {can('website.read') && <li><Link to="/website">Website & Application Releases</Link><small className="muted">Public website text and Windows releases, per product</small></li>}
-          {can('security.read') && <li><Link to="/security">Security Center</Link><small className="muted">Failed sign-ins, blocked requests, open security events</small></li>}
-          {can('health.read') && <li><Link to="/dependencies">Dependencies</Link><small className="muted">Health of the shared services every product runs on</small></li>}
-          {can('logs.read') && <li><Link to="/logs">System Logs</Link><small className="muted">Tamper-evident audit trail of every admin action</small></li>}
-          {can('settings.read') && <li><Link to="/settings">Platform Settings</Link><small className="muted">RADX admins, roles and global settings</small></li>}
-        </ul>
-      </Card>
-      {adding && <ProductDialog onClose={() => setAdding(false)} onDone={reload} />}
-    </>
-  )
-}
-
-
-function ProductCard({ p }: { p: Product }) {
-  return (
-    <div className="product-card" style={p.accent_color ? { ['--product' as string]: p.accent_color } : undefined}>
-      <div className="product-card-head"><span className="product-mark"><Boxes size={18} /></span><div><strong>{p.name}</strong><div className="small muted">{p.tagline || 'No tagline yet'}</div></div><StatusBadge p={p} /></div>
+    <section className="product-card" aria-label={p.name} style={p.accent_color ? { ['--product' as string]: p.accent_color } : undefined}>
+      <div className="product-card-head"><span className="product-mark" aria-hidden>{shortName(p).slice(0, 1).toUpperCase()}</span><div><h2>{p.name}</h2><div className="muted">{p.tagline || 'No description yet'}</div></div><StatusBadge p={p} /></div>
       <KV items={[
         [p.customer_label, customers(p)],
-        ['Latest stable release', p.latest_release ?? 'None published'],
+        ['Windows app', p.latest_release ?? 'Not published'],
         ['Downloads, 30 days', fmtNum(p.downloads_30d)],
-        ['On public website', p.is_public ? 'Shown' : 'Hidden'],
+        ['On the public website', p.is_public ? 'Shown' : 'Hidden'],
       ]} />
       <div className="row-gap wrap">
-        <Link className="btn btn-sm btn-primary" to={productBase(p.slug)}>{hasConsole(p) ? 'Open console' : 'Product page'}</Link>
-        {p.app_url && <a className="btn btn-sm" href={p.app_url} target="_blank" rel="noreferrer"><ExternalLink size={13} />Open app</a>}
+        <Link className="btn btn-sm" to={productBase(p.slug)}>{hasConsole(p) ? `Manage ${shortName(p)}` : 'Product page'}</Link>
+        {p.app_url && <a className="btn btn-sm" href={p.app_url} target="_blank" rel="noreferrer"><ExternalLink size={14} />Open app</a>}
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -76,7 +38,7 @@ function ProductCard({ p }: { p: Product }) {
 export function ProductsPage() {
   const { products, canManage, error, reload } = useProducts()
   const [edit, setEdit] = useState<Product | null | 'new'>(null)
-  if (!products) return <Loading />
+  if (!products) return <PageLoading />
   return (
     <>
       <PageHeader title="Products" description="Every app RADX makes. Releases, the public website and the menu on the left all use this list."
@@ -136,7 +98,7 @@ export function ProductHome({ product: p }: { product: Product }) {
 
 const slugify = (s: string) => s.toLowerCase().replace(/^radx\s+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 41)
 
-function ProductDialog({ product, onClose, onDone }: { product?: Product; onClose: () => void; onDone: () => Promise<void> }) {
+export function ProductDialog({ product, onClose, onDone }: { product?: Product; onClose: () => void; onDone: () => Promise<void> }) {
   const isNew = !product
   const [f, setF] = useState({
     name: product?.name ?? '', slug: product?.slug ?? '', tagline: product?.tagline ?? '', status: product?.status ?? 'in_development',

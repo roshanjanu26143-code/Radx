@@ -5,7 +5,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { useApi } from '../../lib/useApi'
 import { fmtDate, fmtNum, title } from '../../lib/format'
 import { printInvoice } from '../../lib/invoice'
-import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, KV, Loading, Meter, Note, PageHeader, Tabs } from '../../components/ui'
+import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, KV, Meter, Note, PageHeader, Tabs, PageLoading } from '../../components/ui'
 import { endOfDay, Field, fmtLimit, GB, INTERVALS, intervalLabel, money, schoolAction, SubBadge, useAsk } from './shared'
 import { PriceDialog } from './Money'
 
@@ -13,7 +13,7 @@ export function SchoolSubscriptions() {
   const { data, error, loading, reload } = useApi<any[]>('subscriptions.schools'); const [st, setSt] = useState(''); const [plan, setPlan] = useState('')
   const rows = (data ?? []).filter((r) => (!st || r.status === st) && (!plan || r.plan_code === plan))
   return <><PageHeader title="School subscriptions" description="Every school’s package, status and renewal date." /><ErrorState error={error} retry={reload} />
-    {loading && !data ? <Loading /> : data && <Card><DataTable rows={rows} searchKeys={['school_name', 'school_id']} exportName="school-subscriptions" empty="No schools match."
+    {loading && !data ? <PageLoading /> : data && <Card><DataTable rows={rows} searchKeys={['school_name', 'school_id']} exportName="school-subscriptions" empty="No schools match."
       toolbar={<><select aria-label="Status" value={st} onChange={(e) => setSt(e.target.value)}><option value="">All statuses</option>{[...new Set(data.map((r) => r.status))].map((s) => <option key={s} value={s}>{title(s)}</option>)}</select><select aria-label="Package" value={plan} onChange={(e) => setPlan(e.target.value)}><option value="">All packages</option>{[...new Set(data.map((r) => r.plan_code))].map((s) => <option key={s}>{s}</option>)}</select></>}
       columns={[{ key: 'school_name', label: 'School', render: (r) => <><Link to={`/p/acadamix/subscriptions/schools/${r.school_id}`}>{r.school_name}</Link><small className="muted block">{r.school_id}</small></> }, { key: 'plan_name', label: 'Package', render: (r) => <>{r.plan_name}{!r.latest_version && <small className="muted block">older version {r.version_no}</small>}</> }, { key: 'status', label: 'Status', render: (r) => <SubBadge value={r.status} /> },
         { key: 'price_paise', label: 'Price', render: (r) => (r.basis === 'paid' ? `${money(r.price_paise)} ${intervalLabel(r.interval).toLowerCase()}` : r.basis === 'complimentary' ? 'Given by RADX' : '—') }, { key: 'ends_at', label: 'Ends or renews', render: (r) => (r.ends_at ? fmtDate(r.ends_at) : 'No end date') },
@@ -26,7 +26,7 @@ export function SchoolSubscription() {
   const { data: d, error, loading, reload } = useApi<any>('subscriptions.school', { p_school_id: id }); const cat = useApi<any>('subscriptions.catalog')
   const [tab, setTab] = useState('subscription'); const [dlg, setDlg] = useState<Kind | null>(null); const [ask, dialog] = useAsk()
   if (error) return <ErrorState error={error} retry={reload} />
-  if ((loading && !d) || !d) return <Loading />
+  if ((loading && !d) || !d) return <PageLoading />
   const s = d.subscription, e = d.entitlements, wouldBlock = d.events.filter((x: any) => x.event_type === 'monitor.would_block')
   const names: Record<string, string> = Object.fromEntries((cat.data?.modules ?? []).flatMap((m: any) => m.features.map((f: any) => [f.feature_key, f.name])))
   const quick = (t: string, desc: string, label: string, action: string, params: any, danger = false) => ask({ title: t, description: desc, confirmLabel: label, danger, run: async (r) => { await schoolAction(id, action, params, r); reload() } })

@@ -4,7 +4,7 @@ import { Archive, ArrowDown, ArrowLeft, ArrowUp, Copy, Pencil, Plus, Search, Sta
 import { useAuth } from '../../auth/AuthProvider'
 import { useApi } from '../../lib/useApi'
 import { fmtDate, fmtNum } from '../../lib/format'
-import { Badge, Card, DataTable, Empty, ErrorState, Loading, Modal, Note, PageHeader, Tabs } from '../../components/ui'
+import { Badge, Card, DataTable, Empty, ErrorState, Modal, Note, PageHeader, Tabs, PageLoading } from '../../components/ui'
 import { ENFORCEMENT, endOfDay, Field, fmtLimit, GB, INTERVALS, intervalLabel, isoDay, money, MoneyInput, planAction, SubBadge, toast, useAsk } from './shared'
 
 const priceLine = (v: any) => { const on = (v?.prices ?? []).filter((p: any) => p.is_enabled); return on.length ? on.map((p: any) => `${money(p.amount_paise)} ${intervalLabel(p.billing_interval).toLowerCase()}`).join(' · ') : 'No prices set' }
@@ -26,7 +26,7 @@ export function PackageList() {
     <div className="filters"><div className="search"><Search size={15} /><input placeholder="Search packages" aria-label="Search packages" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <select aria-label="State" value={state} onChange={(e) => setState(e.target.value)}><option value="all">All except archived</option>{['published', 'scheduled', 'draft', 'ended', 'archived'].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select></div>
     <ErrorState error={error} retry={reload} />
-    {loading && !d ? <Loading /> : d && (rows.length ? <div className="plan-grid">{rows.map((p: any) => { const v = p.current ?? p.draft; return <article key={p.code} className={`plan-card ${p.is_recommended ? 'recommended' : ''}`}>
+    {loading && !d ? <PageLoading /> : d && (rows.length ? <div className="plan-grid">{rows.map((p: any) => { const v = p.current ?? p.draft; return <article key={p.code} className={`plan-card ${p.is_recommended ? 'recommended' : ''}`}>
       <header><div><h2>{v?.name}</h2><span className="tag">{p.code}</span></div><SubBadge value={p.state} /></header>
       <p className="muted small">{v?.description || 'No description'}</p>
       <strong className="plan-price">{p.category === 'trial' ? `${v?.trial_days ?? '—'} day free trial` : priceLine(v)}</strong>
@@ -37,7 +37,7 @@ export function PackageList() {
           {p.status === 'published' ? <button className="btn btn-sm" onClick={() => act(p, 'unpublish', `Unpublish ${v.name}?`, 'New schools can no longer buy it. Schools already on it keep it.', 'Unpublish')}>Unpublish</button>
             : p.status === 'archived' ? <button className="btn btn-sm" onClick={() => act(p, 'restore', `Restore ${v.name}?`, 'It returns as a draft and stays off sale until you publish it.', 'Restore')}>Restore</button>
             : <button className="btn btn-sm" onClick={() => act(p, 'archive', `Archive ${v.name}?`, `${p.schools} school(s) on this package keep it. It is hidden from this list.`, 'Archive', true)}><Archive size={13} />Archive</button>}
-          <span className="spacer" /><button className="icon-btn" aria-label={`Move ${v.name} earlier`} onClick={() => move(p, -1)}><ArrowUp size={14} /></button><button className="icon-btn" aria-label={`Move ${v.name} later`} onClick={() => move(p, 1)}><ArrowDown size={14} /></button></>}</footer>
+          <span className="spacer" /><span className="nowrap"><button className="icon-btn" aria-label={`Move ${v.name} earlier`} onClick={() => move(p, -1)}><ArrowUp size={14} /></button><button className="icon-btn" aria-label={`Move ${v.name} later`} onClick={() => move(p, 1)}><ArrowDown size={14} /></button></span></>}</footer>
     </article> })}</div> : <Empty title="No packages match">Change the search or filter.</Empty>)}
     {creating && <CreateDialog from={creating.from} onClose={() => setCreating(null)} onDone={(code) => nav(`/p/acadamix/subscriptions/packages/${code}`)} />}
     {compare && d && <CompareDialog d={d} onClose={() => setCompare(false)} />}
@@ -83,7 +83,7 @@ export function PackageEditor() {
   const dirty = !!doc && JSON.stringify(doc) !== saved
   useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h) }, [dirty])
   if (error) return <ErrorState error={error} retry={reload} />
-  if (loading && !d) return <Loading />
+  if (loading && !d) return <PageLoading />
   if (!plan || !doc) return <Empty title="Package not found"><Link to="/p/acadamix/subscriptions/packages">Back to packages</Link></Empty>
   const set = (p: Partial<Doc>) => setDoc({ ...doc, ...p })
   const payload = () => ({ ...doc, name: doc.name.trim(), labels: doc.labels.filter(Boolean), highlights: doc.highlights.filter(Boolean), prices: doc.prices.map((p) => (p.promo_amount_paise === null ? { ...p, promo_starts_at: null, promo_ends_at: null } : p)) })

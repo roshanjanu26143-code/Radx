@@ -5,14 +5,14 @@ import { useAuth } from '../../auth/AuthProvider'
 import { api } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
 import { fmtDate, fmtNum, title } from '../../lib/format'
-import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, Loading, Note, PageHeader } from '../../components/ui'
+import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, Note, PageHeader, PageLoading } from '../../components/ui'
 import { addonAction, Field, fmtLimit, GB, INTERVALS, money, MoneyInput, SubBadge, useAsk } from './shared'
 
 export function Addons() {
   const { can } = useAuth(); const manage = can('subscriptions.manage'); const { data: d, error, loading, reload } = useApi<any>('subscriptions.catalog'); const [edit, setEdit] = useState<any>(null); const [ask, dialog] = useAsk()
   const names: Record<string, string> = Object.fromEntries((d?.modules ?? []).flatMap((m: any) => m.features.map((f: any) => [f.feature_key, f.name])))
   return <><PageHeader title="Add-ons" description="Extras a school can buy on top of its package." actions={manage && <button className="btn btn-primary" onClick={() => setEdit({})}><Plus size={15} />Create add-on</button>} /><ErrorState error={error} retry={reload} />
-    {loading && !d ? <Loading /> : d && <div className="plan-grid">{d.addons.map((a: any) => <article className="plan-card" key={a.code}><header><div><h2>{a.current?.name ?? a.code}</h2><span className="tag">{a.code}</span></div><SubBadge value={a.status} /></header><p className="muted small">{a.current?.description}</p>
+    {loading && !d ? <PageLoading /> : d && <div className="plan-grid">{d.addons.map((a: any) => <article className="plan-card" key={a.code}><header><div><h2>{a.current?.name ?? a.code}</h2><span className="tag">{a.code}</span></div><SubBadge value={a.status} /></header><p className="muted small">{a.current?.description}</p>
       <strong className="plan-price">{a.current?.monthly_price_paise === null ? 'Priced by RADX' : `${money(a.current?.monthly_price_paise)} a month`}</strong>
       <div className="chips">{Object.entries(a.current?.grant_limits ?? {}).map(([k, v]) => { const l = d.limits.find((x: any) => x.limit_key === k); return <span className="chip" key={k}>+{fmtLimit(l?.unit, v)} {l?.name.toLowerCase()}</span> })}{(a.current?.grant_features ?? []).map((k: string) => <span className="chip" key={k}>{names[k] ?? k}</span>)}</div>
       <p className="small muted">{fmtNum(a.schools)} school(s){a.current?.eligible_plan_codes?.length ? ` · for ${a.current.eligible_plan_codes.join(', ')}` : ' · for every paid package'}</p>
@@ -37,7 +37,7 @@ export function TrialRules() {
   const { can } = useAuth(); const manage = can('subscriptions.manage'); const { data: d, error, loading, reload } = useApi<any>('subscriptions.catalog'); const [s, setS] = useState<any>(null); const [ask, dialog] = useAsk()
   useEffect(() => { if (d) setS(d.settings) }, [d])
   if (error) return <ErrorState error={error} retry={reload} />
-  if ((loading && !d) || !s) return <Loading />
+  if ((loading && !d) || !s) return <PageLoading />
   const set = (p: any) => setS({ ...s, ...p }); const changed = Object.fromEntries(Object.entries(s).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(d.settings[k])))
   const days = (t: string) => [...new Set(t.split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0 && n <= 120))].sort((a, b) => b - a)
   const num = (k: string, label: string, hint?: string) => <Field label={label} hint={hint}><input type="number" min={0} value={s[k]} onChange={(e) => set({ [k]: Number(e.target.value) })} /></Field>
@@ -69,7 +69,7 @@ export function SubHistory({ audit }: { audit?: boolean }) {
   const rows = audit ? d?.audit : d?.events
   return <><PageHeader title={audit ? 'Audit log' : 'Subscription history'} description={audit ? 'Every change RADX administrators made to packages, prices, schools and payments. It cannot be edited.' : 'Everything that happened to school subscriptions.'} />
     <div className="filters"><div className="search"><Search size={15} /><input placeholder="Search by school ID or event" aria-label="Search history" value={q} onChange={(e) => setQ(e.target.value)} /></div></div><ErrorState error={error} retry={reload} />
-    {loading && !d ? <Loading /> : d && (rows === null ? <Empty title="Not available for your role">Reading the audit log needs the audit permission.</Empty> : <Card>{audit
+    {loading && !d ? <PageLoading /> : d && (rows === null ? <Empty title="Not available for your role">Reading the audit log needs the audit permission.</Empty> : <Card>{audit
       ? <DataTable pageSize={100} rows={rows} empty="No changes recorded." columns={[{ key: 'created_at', label: 'Date', render: (r: any) => fmtDate(r.created_at, true) }, { key: 'admin_email', label: 'Administrator' }, { key: 'action', label: 'Action', render: (r: any) => title(r.action.replace('subscription.', '')) }, { key: 'target_id', label: 'Item' }, { key: 'reason', label: 'Reason' }, { key: 'outcome', label: 'Result', render: (r: any) => <Badge value={r.outcome} /> }, { key: 'new_value', label: '', render: (r: any) => <details><summary>Before and after</summary><pre>{JSON.stringify({ before: r.previous_value, after: r.new_value }, null, 1)}</pre></details> }]} />
       : <DataTable pageSize={100} rows={rows} empty="Nothing has happened yet." columns={[{ key: 'created_at', label: 'Date', render: (r: any) => fmtDate(r.created_at, true) }, { key: 'school_name', label: 'School', render: (r: any) => (r.school_id ? <Link to={`/p/acadamix/subscriptions/schools/${r.school_id}`}>{r.school_name ?? r.school_id}</Link> : '—') }, { key: 'event_type', label: 'Event', render: (r: any) => title(r.event_type) }, { key: 'actor_type', label: 'By', render: (r: any) => title(r.actor_type) }, { key: 'detail', label: 'Detail', render: (r: any) => <span className="code-sm">{JSON.stringify(r.detail ?? r.payload ?? {})}</span> }]} />}
       <div className="pager"><button className="btn btn-sm" disabled={!page} onClick={() => setPage(page - 1)}>Newer</button><button className="btn btn-sm" disabled={rows.length < 100} onClick={() => setPage(page + 1)}>Older</button></div></Card>)}</>

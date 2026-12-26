@@ -5,7 +5,7 @@ import { useApi } from '../lib/useApi'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthProvider'
 import { fmtAgo, fmtBytes, fmtDate, fmtInr, fmtNum, fmtUsd, title } from '../lib/format'
-import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, KV, Kpi, Loading, Meter, Note, PageHeader, Tabs } from '../components/ui'
+import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, KV, Kpi, Meter, Note, PageHeader, Tabs, PageLoading } from '../components/ui'
 import { BarList } from '../components/Chart'
 
 export function SchoolsPage() {
@@ -15,22 +15,23 @@ export function SchoolsPage() {
   const rows = (data ?? []).filter((s) => !status || (status === 'suspended' ? s.account_status === 'suspended' : s.plan_status === status))
   return (
     <>
-      <PageHeader title="Schools & Tenants" description="Every school registered in Acadamix, read directly from the school records (no copies)." />
+      <PageHeader title="Schools" description="Every school registered in Acadamix, read directly from the school records (no copies)." />
       <ErrorState error={error} retry={reload} />
-      {loading && !data ? <Loading /> : data && (
+      {loading && !data ? <PageLoading /> : data && (
         <Card>
           <DataTable rows={rows} exportName="schools" searchKeys={['school_name', 'school_id', 'city', 'state', 'contact_email']} onRow={(r) => navigate(`/p/acadamix/schools/${r.school_id}`)}
             toolbar={<select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status"><option value="">All statuses</option><option value="trial">Trial</option><option value="active">Active subscription</option><option value="pending_payment">Awaiting payment</option><option value="expired">Expired</option><option value="suspended">Suspended</option></select>}
             columns={[
-              { key: 'school_name', label: 'School', render: (r) => <div className="cell-school">{r.logo_url ? <img src={r.logo_url} alt="" /> : <span className="logo-ph">{r.school_name.slice(0, 1)}</span>}<div><strong>{r.school_name}</strong><small className="muted">{r.school_id}</small></div></div> },
+              { key: 'school_name', label: 'School', render: (r) => <div className="cell-school">{r.logo_url ? <img src={r.logo_url} alt="" /> : <span className="logo-ph">{r.school_name.slice(0, 1)}</span>}<div><strong>{r.school_name}</strong><small className="muted">{[r.city, r.state].filter(Boolean).join(', ') || r.school_id}</small></div></div> },
+              { key: 'school_id', label: 'School ID', exportOnly: true },
               { key: 'registered_at', label: 'Registered', render: (r) => fmtDate(r.registered_at), sort: (r) => r.registered_at },
-              { key: 'city', label: 'Location', render: (r) => [r.city, r.state].filter(Boolean).join(', ') || '—' },
+              { key: 'city', label: 'Location', exportOnly: true, csv: (r) => [r.city, r.state].filter(Boolean).join(', ') },
               { key: 'contact_email', label: 'Contact' },
               { key: 'plan_code', label: 'Plan', render: (r) => <span>{r.plan_code ?? '—'} <Badge value={r.plan_status} /></span> },
               { key: 'expiry', label: 'Expiry', render: (r) => fmtDate(r.plan_status === 'trial' ? r.trial_ends_at : r.subscription_ends_at), sort: (r) => (r.plan_status === 'trial' ? r.trial_ends_at : r.subscription_ends_at) ?? '' },
               { key: 'students', label: 'Students', align: 'right', render: (r) => fmtNum(r.students) },
               { key: 'staff', label: 'Staff', align: 'right', render: (r) => fmtNum(r.staff) },
-              { key: 'storage_bytes', label: 'Storage', align: 'right', render: (r) => fmtBytes(r.storage_bytes) },
+              { key: 'storage_bytes', label: 'Storage', exportOnly: true },
               { key: 'account_status', label: 'Account', render: (r) => <Badge value={r.account_status} /> },
               { key: 'last_activity', label: 'Last activity', render: (r) => fmtAgo(r.last_activity), sort: (r) => r.last_activity ?? '' },
             ]} />
@@ -51,7 +52,7 @@ export function SchoolDetailPage() {
   const [form, setForm] = useState<Record<string, any>>({})
   const act = (action: string, params: Record<string, unknown> = {}) => async (reason: string) => { await api('schools.action', { p_school_id: id, p_action: action, p_params: params, p_reason: reason }); reload() }
 
-  if (loading && !d) return <Loading />
+  if (loading && !d) return <PageLoading />
   if (error) return <><Link to="/p/acadamix/schools" className="back"><ArrowLeft size={14} />Schools</Link><ErrorState error={error} retry={reload} /></>
   if (!d) return null
   const s = d.school, sub = d.subscription
