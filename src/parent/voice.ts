@@ -5,13 +5,18 @@ import { serverNow } from '../transport2/shared/ui'
 import { ask, type Home, type Said, type SaidLine } from './data'
 import { languageNow } from './i18n'
 import { due, region, voiceFor } from './voice-rules'
+import { clipsFor, hasClips } from './clip-rules'
+import { allowClips, clipsWork, hushClips, playClips } from './clips'
 
-// The phone speaks by itself: the browser hands each sentence to the text-to-speech engine of the phone, with the voices installed there.
-// No sound is made, bought or stored on a server, and only the short sentence itself is spoken. It works while the portal is open.
+// English is spoken by the text-to-speech engine of the phone. For Tamil and Telugu many phones and most computers have no voice, or list one that
+// stays silent, so those are played from clips that come with the portal (clips.ts). A parent whose phone has such a voice may choose it instead: it
+// also says the names of the stop and the child. No sound is made or bought for an announcement. It works while the portal is open.
 
 const engine = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? speechSynthesis : null
-export const voiceWorks = () => !!engine()
-const LAST = 'parent-voice-last'
+export const voiceWorks = () => !!engine() || (hasClips(languageNow()) && clipsWork())
+const LAST = 'parent-voice-last', OWN = 'parent-voice-phone'
+export const phoneVoice = () => store.get<boolean>(OWN) === true
+export const setPhoneVoice = (v: boolean) => store.set(OWN, v)
 
 let list: SpeechSynthesisVoice[] = []
 /** Phones hand over the list of voices a moment after the first question. */
@@ -24,14 +29,18 @@ export const voices = () => new Promise<SpeechSynthesisVoice[]>(yes => {
 })
 /** The language this phone can really speak: the chosen one, or English while its voice is missing. */
 export async function voiceLanguage(l: Language): Promise<Language | null> {
+  if (hasClips(l) && clipsWork()) return l
   const all = await voices()
   // some phones speak a language without listing any voice, so an empty list is no reason to stay silent
   return !engine() ? null : !all.length || voiceFor(l, all) ? l : voiceFor('en', all) ? 'en' : null
 }
 
+/** Whether this phone itself has a voice for the language, so that the parent can choose between the two. */
+export const hasPhoneVoice = async (l: Language) => !!voiceFor(l, await voices())
+
 let now: SpeechSynthesisUtterance | null = null     // kept, because browsers lose the end of a sentence that nobody holds
 /** Resolves when the sentence is over. "blocked": the browser wants a tap first. */
-export function speak(text: string, l: Language) {
+function speak(text: string, l: Language) {
   return new Promise<'said' | 'blocked' | 'failed'>(yes => {
     const e = engine(); if (!e) { yes('failed'); return }
     const u = new SpeechSynthesisUtterance(text), v = voiceFor(l, list), over = (r: 'said' | 'blocked' | 'failed') => { clearTimeout(wait); if (now === u) now = null; yes(r) }
@@ -42,9 +51,17 @@ export function speak(text: string, l: Language) {
     e.resume(); e.speak(u)
   })
 }
-export const hush = () => { engine()?.cancel() }
+export const hush = () => { engine()?.cancel(); hushClips() }
+/** Says `text`, or in Tamil and Telugu the clips with the same meaning. What fails in one way is tried in the other. */
+export async function tell(text: string, l: Language, clips: string[] | null) {
+  if (!hasClips(l)) return speak(text, l)
+  // Tamil or Telugu text in the hands of an English voice is noise or silence
+  if (!clips) return await hasPhoneVoice(l) ? speak(text, l) : 'failed' as const
+  const own = phoneVoice() && await hasPhoneVoice(l), first = own ? await speak(text, l) : await playClips(l, clips)
+  return first !== 'failed' ? first : own ? playClips(l, clips) : await hasPhoneVoice(l) ? speak(text, l) : first
+}
 /** An iPhone allows speech only after one that began in a tap. This one is empty. */
-const unlock = () => { const e = engine(); if (e && !e.speaking) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; e.speak(u) } }
+const unlock = () => { allowClips(); const e = engine(); if (e && !e.speaking) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; e.speak(u) } }
 
 /** The sentence of one announcement as it was true at `at`, in a language this phone can speak. */
 export function sentence(e: SaidLine, texts: Texts, l: Language, at: number, home: Home) {
@@ -57,7 +74,7 @@ export function sentence(e: SaidLine, texts: Texts, l: Language, at: number, hom
  * 10 seconds, and at once when a notification arrives. What was spoken is remembered on the phone, so nothing is said twice.
  */
 export function useVoice(home: Home | null, watching: boolean) {
-  const on = !!home?.notify.voice && voiceWorks(), running = !!home?.children.some(c => c.bus?.running), [waiting, setWaiting] = useState(''), busy = useRef(false), family = useRef(home); family.current = home
+  const on = !!home?.notify.voice && voiceWorks(), running = !!home?.children.some(c => c.bus?.running), [waiting, setWaiting] = useState<{ text: string; line: SaidLine } | null>(null), busy = useRef(false), family = useRef(home); family.current = home
   const look = useCallback(async () => {
     if (busy.current || document.hidden || !family.current) return
     busy.current = true
@@ -69,7 +86,7 @@ export function useVoice(home: Home | null, watching: boolean) {
         // written down before it is spoken: a second window of the portal then stays quiet
         if ((store.get<number>(LAST) ?? 0) >= e.id) continue
         store.set(LAST, e.id)
-        setWaiting(await speak(text, l) === 'blocked' ? text : '')     // while the browser waits for a tap, the newest one is offered
+        setWaiting(await tell(text, l, clipsFor(e.kind, e.data, serverNow())) === 'blocked' ? { text, line: e } : null)     // while the browser waits for a tap, the newest one is offered
       }
       if (top > (store.get<number>(LAST) ?? 0)) store.set(LAST, top)
     } catch { /* offline: the next round asks again */ } finally { busy.current = false }
@@ -97,5 +114,5 @@ export function useVoice(home: Home | null, watching: boolean) {
     hold(); document.addEventListener('visibilitychange', hold)
     return () => { live = false; document.removeEventListener('visibilitychange', hold); void lock?.release().catch(() => undefined) }
   }, [active, watching])
-  return { waiting, play: () => { const text = waiting; setWaiting(''); void voiceLanguage(languageNow()).then(l => { if (l) void speak(text, l) }) }, drop: () => setWaiting('') }
+  return { waiting: waiting?.text ?? '', play: () => { const w = waiting; setWaiting(null); allowClips(); if (w) void voiceLanguage(languageNow()).then(l => { if (l) void tell(w.text, l, clipsFor(w.line.kind, w.line.data, serverNow()) ?? clipsFor(w.line.kind, w.line.data, Date.parse(w.line.at))) }) }, drop: () => setWaiting(null) }
 }

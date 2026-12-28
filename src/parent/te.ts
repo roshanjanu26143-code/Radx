@@ -401,6 +401,8 @@ export const te: Record<string, string> = {
   "This browser cannot speak. The announcements still appear as notifications.": "ఈ బ్రౌజర్ మాట్లాడలేదు. ప్రకటనలు నోటిఫికేషన్‌లుగా వస్తూనే ఉంటాయి.",
   "Listen to an example": "ఒక ఉదాహరణ వినండి",
   "In the language chosen below": "కింద ఎంచుకున్న భాషలో",
+  "Use the voice of this phone": "ఈ ఫోన్ వాయిస్‌ను వాడండి",
+  "It also says the names of the stop and the child, but it is silent on some phones. Listen to the example.": "ఇది స్టాప్ పేరు, పిల్లల పేరు కూడా చెబుతుంది. కానీ కొన్ని ఫోన్‌లలో వినిపించదు. ఉదాహరణ వినండి.",
   "This phone has no voice for your language yet, so it speaks English. Add the voice in the settings of the phone under “Text-to-speech”.": "ఈ ఫోన్‌లో మీ భాష వాయిస్ ఇంకా లేదు, అందుకే ఇంగ్లీష్‌లో మాట్లాడుతుంది. ఫోన్ సెట్టింగ్‌లలో “Text-to-speech” కింద వాయిస్‌ను జోడించండి.",
   "This phone has no voice yet. Add one in the settings of the phone under “Text-to-speech”.": "ఈ ఫోన్‌లో ఇంకా వాయిస్ లేదు. ఫోన్ సెట్టింగ్‌లలో “Text-to-speech” కింద ఒకటి జోడించండి.",
 }

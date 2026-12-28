@@ -6,7 +6,9 @@ import { busIn } from '../../supabase/functions/_shared/parent/messages.ts'
 import { useAsk, useBus, type BusView, type Child, type Home, type Person, type Said, type Stage } from './data'
 import { ago, clock, languageNow, metres, planned, t, when } from './i18n'
 import { Children, Head, Stale, to, Wait } from './parts'
-import { sentence, speak, voiceLanguage, voiceWorks } from './voice'
+import { sentence, tell, voiceLanguage, voiceWorks } from './voice'
+import { clipsFor } from './clip-rules'
+import { allowClips } from './clips'
 
 const BusMap = lazy(() => import('../transport2/shared/BusMap'))
 const ORDER: Stage[] = ['scheduled', 'started', 'on_route', 'approaching', 'reached', 'completed']
@@ -67,7 +69,7 @@ function View({ b, kids, offline, home, child }: { b: BusView; kids: React.React
 /** What was announced about the bus of this child in the last 30 days, word for word, and to be heard again. */
 function Announced({ home, child, now }: { home: Home; child: Child; now: number }) {
   const { data, problem } = useAsk<Said>('portal_said', { student: child.id }, 60_000), [all, setAll] = useState(false), l = languageNow(), items = data?.items ?? [], texts = data?.language === l ? data.texts : {}
-  const again = (e: Said['items'][number]) => void voiceLanguage(l).then(v => { const text = v && sentence(e, texts, v, Date.parse(e.at), home); if (text) void speak(text, v) })
+  const again = (e: Said['items'][number]) => { allowClips(); void voiceLanguage(l).then(v => { const at = Date.parse(e.at), text = v && sentence(e, texts, v, at, home); if (text) void tell(text, v, clipsFor(e.kind, e.data, at)) }) }
   return <section className="card"><div className="pad-head section-head"><h2>{t('Bus announcements')}</h2>{voiceWorks() && !home.notify.voice && <a className="link" href={to('account')}>{t('Turn the voice on')}</a>}</div>
     {!data ? <p className="pad soft">{problem ? t(problem) : t('Loading')}</p> : !items.length ? <p className="pad soft">{t('Announcements about this bus are kept here for 30 days.')}</p> : <ul className="list">{items.slice(0, all ? 80 : 5).map(e => { const text = sentence(e, texts, l, Date.parse(e.at), home); return text && <li key={e.id} className="line-row said"><span><b>{text}</b><small>{when(e.at, now)}</small></span>{voiceWorks() && <button className="round" aria-label={t('Play again')} onClick={() => again(e)}><Volume2 size={20}/></button>}</li> })}</ul>}
     {!all && items.length > 5 && <button className="link wide-link" onClick={() => setAll(true)}>{t('See all')}</button>}</section>

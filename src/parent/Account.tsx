@@ -8,7 +8,9 @@ import { ask, dropPush, NAME, pushAllowed, pushBlocked, pushHello, pushOff, push
 import { classOf, day, languageNow, LANGUAGES, t, type Language } from './i18n'
 import { addBiometrics, biometricsHere, PinPad, PinSetup } from './Lock'
 import { colourOf, Head, Photo, Problem, Switch } from './parts'
-import { hush, speak as sayIt, voiceLanguage, voiceWorks } from './voice'
+import { hasPhoneVoice, hush, phoneVoice, setPhoneVoice, tell, voiceLanguage, voiceWorks } from './voice'
+import { hasClips } from './clip-rules'
+import { allowClips } from './clips'
 
 /** The way to the permission on this kind of phone, step by step. */
 const howToAllow = () => isApple() ? [t('Open Settings on the iPhone and tap Notifications.'), t('Choose {name}.', { name: 'Parent Portal' }), t('Switch on “Allow Notifications” and come back here.')]
@@ -73,13 +75,14 @@ export default function Account({ home, load, speak, lockNow }: { home: Home; lo
 
 /** The phone's own voice, in the language of the portal. The tap that switches it on also gives the browser its permission to speak. */
 function Voice({ on, set, bus }: { on: boolean; set: (v: boolean) => void; bus: boolean }) {
-  const l = languageNow(), works = voiceWorks(), [able, setAble] = useState<Language | null | undefined>(), [problem, setProblem] = useState('')
-  useEffect(() => { let live = true; void voiceLanguage(l).then(x => { if (live) setAble(x) }); return () => { live = false } }, [l])
-  const try_ = () => { setProblem(''); hush(); void sayIt(able === 'en' && l !== 'en' ? 'The announcements are on. This is how the bus is announced.' : t('The announcements are on. This is how the bus is announced.'), able ?? l).then(r => { if (r !== 'said') setProblem(t('The phone did not speak. Check the volume and the voice in the settings of the phone.')) }) }
+  const l = languageNow(), works = voiceWorks(), [able, setAble] = useState<Language | null | undefined>(), [problem, setProblem] = useState(''), [choice, setChoice] = useState(false), [own, setOwn] = useState(phoneVoice)
+  useEffect(() => { let live = true; void voiceLanguage(l).then(x => { if (live) setAble(x) }); void hasPhoneVoice(l).then(x => { if (live) setChoice(x && hasClips(l)) }); return () => { live = false } }, [l])
+  const try_ = () => { setProblem(''); hush(); allowClips(); void tell(able === 'en' && l !== 'en' ? 'The announcements are on. This is how the bus is announced.' : t('The announcements are on. This is how the bus is announced.'), able ?? l, ['example']).then(r => { if (r !== 'said') setProblem(t('The phone did not speak. Check the volume and the voice in the settings of the phone.')) }) }
   if (!bus) return null
   const missing = works && able !== undefined && able !== l
   return <section><h2 className="group">{t('Bus announcements')}</h2><div className="card list"><Switch on={on && works} disabled={!works} set={v => { set(v); if (v) try_(); else hush() }} label={t('Voice announcements')} text={works ? t('Your phone speaks when the bus is near your stop, delayed, has arrived or has left. This works while the portal is open on the screen.') : t('This browser cannot speak. The announcements still appear as notifications.')}/>
     {on && works && <button className="line-row" onClick={try_}><Volume2 size={20} aria-hidden/><span><b>{t('Listen to an example')}</b><small>{t('In the language chosen below')}</small></span></button>}
+    {on && choice && <Switch on={own} set={v => { setPhoneVoice(v); setOwn(v); try_() }} label={t('Use the voice of this phone')} text={t('It also says the names of the stop and the child, but it is silent on some phones. Listen to the example.')}/>}
     {on && missing && <div className="line-row"><p className="soft small">{able ? t('This phone has no voice for your language yet, so it speaks English. Add the voice in the settings of the phone under “Text-to-speech”.') : t('This phone has no voice yet. Add one in the settings of the phone under “Text-to-speech”.')}</p></div>}
     {problem && <div className="line-row"><Problem>{problem}</Problem></div>}</div></section>
 }

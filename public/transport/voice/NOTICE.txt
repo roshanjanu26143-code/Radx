@@ -1,0 +1,6 @@
+The Tamil and Telugu clips in this folder were made with Indic-TTS by AI4Bharat (https://github.com/AI4Bharat/Indic-TTS).
+
+Indic-TTS: MIT License. Copyright (c) AI4Bharat.
+Its voices were trained on the IndicTTS database: COPYRIGHT 2016 TTS Consortium, TDIL, Meity, represented by Hema A Murthy & S Umesh, Department of Computer Science and Engineering and Electrical Engineering, IIT Madras. ALL RIGHTS RESERVED.
+
+They are ready-made computer voices. How they were made: scripts/voice/make.py in the repository.

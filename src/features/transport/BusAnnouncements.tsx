@@ -3,6 +3,8 @@ import { Volume2 } from 'lucide-react'
 import { SPOKEN, spoken, STANDARD, type Facts, type Language, type Spoken, type Texts } from '../../../supabase/functions/_shared/parent/messages.ts'
 import { supabase } from '../../lib/supabase'
 import { region, voiceFor } from '../../parent/voice-rules'
+import { clipsFor, hasClips } from '../../parent/clip-rules'
+import { hushClips, playClips } from '../../parent/clips'
 import DetailView from '../common/DetailView'
 
 type Data = { off: string[]; near_minutes: number; very_near_minutes: number; texts: Record<Language, Texts>; voices: number; parents: number }
@@ -29,7 +31,15 @@ export default function BusAnnouncements({ schoolId, run, error, onBack }: { sch
     return bad !== undefined ? `{${bad}} cannot be used here.` : !v.includes('{bus}') ? 'Name the bus with {bus}.' : v.length < 5 || v.length > 200 ? 'Use 5 to 200 characters.' : ''
   }
   const mistakes = LANGUAGES.flatMap(([g, name]) => SPOKEN.filter(k => wrong(g, k)).map(k => `${name}, ${info[k][0]}`))
-  const listen = (text: string) => { const e = window.speechSynthesis; if (!e) { setHeard('This browser cannot speak.'); return } const v = voiceFor(l, e.getVoices()), u = new SpeechSynthesisUtterance(text); u.lang = v?.lang ?? region[l]; if (v) u.voice = v; u.rate = .95; setHeard(v || l === 'en' ? '' : 'This computer may have no voice for this language. The phones of the parents use their own.'); e.cancel(); e.speak(u) }
+  const listen = async (k: Spoken, text: string) => {
+    const e = window.speechSynthesis; e?.cancel(); hushClips(); setHeard('')
+    // Tamil and Telugu: what most parents hear are the clips that come with the portal
+    const clips = hasClips(l) && clipsFor(k, sample(k, data), Date.now())
+    if (hasClips(l) && clips && await playClips(l, clips) !== 'failed') { setHeard('This is the ready-made voice. It says “your stop” and keeps to the standard sentence. Your own wording is in the notification, and is spoken where a parent has chosen the voice of the phone.'); return }
+    if (!e) { setHeard('This browser cannot speak.'); return }
+    const v = voiceFor(l, e.getVoices()), u = new SpeechSynthesisUtterance(text); u.lang = v?.lang ?? region[l]; if (v) u.voice = v; u.rate = .95; e.speak(u)
+    if (!v && l !== 'en') setHeard('This computer has no voice for this language.')
+  }
   const save = async (e: FormEvent) => {
     e.preventDefault(); if (mistakes.length) return; setBusy(true)
     const changed = Object.fromEntries(LANGUAGES.map(([g]) => [g, Object.fromEntries(SPOKEN.filter(k => (texts[g][k] ?? '') !== (data.texts[g][k] ?? '')).map(k => [k, texts[g][k]?.trim() === STANDARD[g][k] ? '' : texts[g][k] ?? '']))]))
@@ -38,7 +48,7 @@ export default function BusAnnouncements({ schoolId, run, error, onBack }: { sch
   }
   return <DetailView title="Bus announcements" subtitle={`${data.voices} of ${data.parents} parents have the voice switched on`} back="Bus devices" onBack={onBack}>
     {(error || problem) && <p className="pg-note is-error" role="alert">{error || problem}</p>}
-    <p className="pg-hint">Parents get these as notifications. Whoever switches the voice on in the parent portal also hears them, spoken by their own phone in their own language. Nothing is paid for each announcement.</p>
+    <p className="pg-hint">Parents get these as notifications. Whoever switches the voice on in the parent portal also hears them, in their own language. Nothing is paid for each announcement.</p>
     <form onSubmit={save}><div className="pg-tabs" role="tablist" aria-label="Language">{LANGUAGES.map(([g, name]) => <button key={g} type="button" role="tab" aria-selected={l === g} onClick={() => setL(g)}>{name}</button>)}</div>
       {heard && <p className="pg-hint" role="status">{heard}</p>}
       {SPOKEN.map(k => { const on = !off.includes(k), own = texts[l][k] ?? '', bad = wrong(l, k), text = spoken(l, k, sample(k, data), Date.now(), bad ? {} : { [k]: own || undefined }) ?? ''
@@ -46,7 +56,7 @@ export default function BusAnnouncements({ schoolId, run, error, onBack }: { sch
           <label className="td-check"><input type="checkbox" checked={on} onChange={() => setOff(on ? [...off, k] : off.filter(x => x !== k))}/> <span><b>{info[k][0]}</b><small>{info[k][1]}</small></span></label>
           {on && <><label className="sr-only" htmlFor={'say-' + k}>Sentence</label><textarea id={'say-' + k} className="pg-input" rows={2} maxLength={200} lang={l} value={own || STANDARD[l][k]} aria-invalid={!!bad} onChange={e => set(k, e.target.value)}/>
             <div className="td-facts"><span>Add</span>{allowed(k).map(x => <button key={x} type="button" title={FACTS[x]} onClick={() => set(k, `${(own || STANDARD[l][k]).trimEnd()} {${x}}`)}>{`{${x}}`}</button>)}{own && own !== STANDARD[l][k] && <button type="button" className="pg-view" onClick={() => set(k, '')}>Standard text</button>}</div>
-            {bad ? <p className="pg-hint td-bad" role="alert">{bad}</p> : <p className="td-heard"><button type="button" className="secondary-action" onClick={() => listen(text)} aria-label={`Listen: ${info[k][0]}`}><Volume2 size={15}/> Listen</button><span lang={l}>{text}</span></p>}</>}</fieldset> })}
+            {bad ? <p className="pg-hint td-bad" role="alert">{bad}</p> : <p className="td-heard"><button type="button" className="secondary-action" onClick={() => void listen(k, text)} aria-label={`Listen: ${info[k][0]}`}><Volume2 size={15}/> Listen</button><span lang={l}>{text}</span></p>}</>}</fieldset> })}
       {mistakes.length > 0 && <p className="pg-note is-warn">Please correct: {mistakes.join('; ')}.</p>}
       <div className="pg-actions"><button className="primary-action" disabled={busy || mistakes.length > 0}>Save</button><button type="button" className="secondary-action" onClick={onBack}>Cancel</button></div></form></DetailView>
 }

@@ -401,6 +401,8 @@ export const ta: Record<string, string> = {
   "This browser cannot speak. The announcements still appear as notifications.": "இந்த பிரவுசரால் பேச முடியாது. அறிவிப்புகள் எழுத்தில் தொடர்ந்து வரும்.",
   "Listen to an example": "ஒரு எடுத்துக்காட்டைக் கேளுங்கள்",
   "In the language chosen below": "கீழே தேர்ந்தெடுத்த மொழியில்",
+  "Use the voice of this phone": "இந்த போனின் குரலைப் பயன்படுத்து",
+  "It also says the names of the stop and the child, but it is silent on some phones. Listen to the example.": "இது நிறுத்தத்தின் பெயரையும் பிள்ளையின் பெயரையும் சொல்லும். ஆனால் சில போன்களில் ஒலிக்காது. எடுத்துக்காட்டைக் கேட்டுப் பாருங்கள்.",
   "This phone has no voice for your language yet, so it speaks English. Add the voice in the settings of the phone under “Text-to-speech”.": "இந்த போனில் உங்கள் மொழிக்கான குரல் இன்னும் இல்லை, அதனால் ஆங்கிலத்தில் பேசும். போன் அமைப்புகளில் “Text-to-speech” பகுதியில் குரலைச் சேர்க்கவும்.",
   "This phone has no voice yet. Add one in the settings of the phone under “Text-to-speech”.": "இந்த போனில் இன்னும் குரல் இல்லை. போன் அமைப்புகளில் “Text-to-speech” பகுதியில் ஒன்றைச் சேர்க்கவும்.",
 }
