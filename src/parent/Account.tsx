@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppVersion } from '../transport2/shared/UpdateNotice'
-import { ChevronRight, Fingerprint, KeyRound, LogOut, Moon, Smartphone, SmartphoneNfc, Sun, Timer } from 'lucide-react'
+import { ChevronRight, Fingerprint, KeyRound, LogOut, Moon, Smartphone, SmartphoneNfc, Sun, Timer, Volume2 } from 'lucide-react'
 import { messageOf } from '../transport2/shared/api'
 import { Dialog, isApple, isInstalled, setTheme, theme, type Theme } from '../transport2/shared/ui'
 import { InstallOffer } from './Activate'
@@ -8,6 +8,7 @@ import { ask, dropPush, NAME, pushAllowed, pushBlocked, pushHello, pushOff, push
 import { classOf, day, languageNow, LANGUAGES, t, type Language } from './i18n'
 import { addBiometrics, biometricsHere, PinPad, PinSetup } from './Lock'
 import { colourOf, Head, Photo, Problem, Switch } from './parts'
+import { hush, speak as sayIt, voiceLanguage, voiceWorks } from './voice'
 
 /** The way to the permission on this kind of phone, step by step. */
 const howToAllow = () => isApple() ? [t('Open Settings on the iPhone and tap Notifications.'), t('Choose {name}.', { name: 'Parent Portal' }), t('Switch on “Allow Notifications” and come back here.')]
@@ -44,6 +45,7 @@ export default function Account({ home, load, speak, lockNow }: { home: Home; lo
       <Switch on={on && notify.announcements} disabled={!on} set={pick('announcements')} label={t('School announcements')}/><Switch on={on && notify.bus} disabled={!on} set={pick('bus')} label={t('Bus')} text={t('Start, near your stop, reached, delay and end of the trip')}/>
       <Switch on={on && notify.academic} disabled={!on} set={pick('academic')} label={t('Results')}/><Switch on={on && notify.important} disabled={!on} set={pick('important')} label={t('Important alerts')} text={t('Announcements that the school marks as important')}/></div></section>
 
+    <Voice on={!!notify.voice} set={pick('voice')} bus={home.children.some(c => c.bus)}/>
     <section><h2 className="group">{t('Appearance')}</h2><div className="seg" role="radiogroup" aria-label={t('Appearance')}>{([['light', t('Light'), Sun], ['dark', t('Dark'), Moon], ['auto', t('System'), Smartphone]] as const).map(([k, label, Icon]) => <button key={k} role="radio" aria-checked={look === k} onClick={() => { setLook(k); setTheme(k) }}><Icon size={18} aria-hidden/>{label}</button>)}</div></section>
     <section><h2 className="group">{t('Language')}</h2><div className="seg" role="radiogroup" aria-label={t('Language')}>{LANGUAGES.map(([k, name]) => <button key={k} role="radio" lang={k} aria-checked={languageNow() === k} onClick={() => { speak(k); void act(() => ask('portal_prefs', { language: k })) }}>{name}</button>)}</div></section>
 
@@ -67,4 +69,17 @@ export default function Account({ home, load, speak, lockNow }: { home: Home; lo
     <Dialog open={open === 'sign-out'} onClose={() => setOpen(null)} label={t('Sign out')}><div className="stack"><h2>{t('Sign out on this phone?')}</h2><p>{t('Notifications stop and the portal is closed. The phone stays activated, so your PIN opens it again without a new code.')}</p><button className="btn" disabled={busy} onClick={() => void act(async () => { await lockNow(true); await dropPush() }).then(() => setOpen(null))}>{t('Sign out')}</button><button className="btn quiet" onClick={() => setOpen(null)}>{t('Cancel')}</button></div></Dialog>
     <Dialog open={open === 'sign-out-pin'} onClose={() => setOpen(null)} label={t('Choose a PIN')}><PinSetup has={false} why={t('With this PIN you sign in again on this phone, without a new code from the school.')} cancel={() => setOpen(null)} done={() => void load().then(() => setOpen('sign-out'))}/></Dialog>
     <Dialog open={open === 'device'} onClose={() => setOpen(null)} label={t('Deactivate this phone')}><div className="stack"><h2>{t('Deactivate this phone?')}</h2><p>{t('The portal is removed from this phone at once. To use it again you need a new access code from the school office.')}</p><button className="btn danger" disabled={busy} onClick={() => { setBusy(true); ask('parent_logout').then(async () => { await dropPush(); signals.dispatchEvent(new CustomEvent('out', { detail: '' })) }, e => { setProblem(messageOf(e)); setOpen(null); setBusy(false) }) }}>{t('Deactivate')}</button><button className="btn quiet" onClick={() => setOpen(null)}>{t('Cancel')}</button></div></Dialog></>
+}
+
+/** The phone's own voice, in the language of the portal. The tap that switches it on also gives the browser its permission to speak. */
+function Voice({ on, set, bus }: { on: boolean; set: (v: boolean) => void; bus: boolean }) {
+  const l = languageNow(), works = voiceWorks(), [able, setAble] = useState<Language | null | undefined>(), [problem, setProblem] = useState('')
+  useEffect(() => { let live = true; void voiceLanguage(l).then(x => { if (live) setAble(x) }); return () => { live = false } }, [l])
+  const try_ = () => { setProblem(''); hush(); void sayIt(able === 'en' && l !== 'en' ? 'The announcements are on. This is how the bus is announced.' : t('The announcements are on. This is how the bus is announced.'), able ?? l).then(r => { if (r !== 'said') setProblem(t('The phone did not speak. Check the volume and the voice in the settings of the phone.')) }) }
+  if (!bus) return null
+  const missing = works && able !== undefined && able !== l
+  return <section><h2 className="group">{t('Bus announcements')}</h2><div className="card list"><Switch on={on && works} disabled={!works} set={v => { set(v); if (v) try_(); else hush() }} label={t('Voice announcements')} text={works ? t('Your phone speaks when the bus is near your stop, delayed, has arrived or has left. This works while the portal is open on the screen.') : t('This browser cannot speak. The announcements still appear as notifications.')}/>
+    {on && works && <button className="line-row" onClick={try_}><Volume2 size={20} aria-hidden/><span><b>{t('Listen to an example')}</b><small>{t('In the language chosen below')}</small></span></button>}
+    {on && missing && <div className="line-row"><p className="soft small">{able ? t('This phone has no voice for your language yet, so it speaks English. Add the voice in the settings of the phone under “Text-to-speech”.') : t('This phone has no voice yet. Add one in the settings of the phone under “Text-to-speech”.')}</p></div>}
+    {problem && <div className="line-row"><Problem>{problem}</Problem></div>}</div></section>
 }

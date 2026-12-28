@@ -7,13 +7,13 @@ import Scanner from '../shared/Scanner'
 import { started, updatesFor } from '../shared/update'
 import UpdateNotice, { AppVersion } from '../shared/UpdateNotice'
 import { ahead, mapsLink, MOST } from './maps'
-import { deviceInfo, native, TOKEN, Tracker, type Gps, type Status } from './tracker'
+import { deviceInfo, native, TOKEN, Tracker, type Config, type Gps, type Status } from './tracker'
 
 const BusMap = lazy(() => import('../shared/BusMap'))
 
 type Person = { name: string; phone: string | null } | null
 type Bus = { number: string | null; registration: string; status: string; capacity: number | null; students: number }
-type State = { now: string; school: School; bus: Bus; driver: Person; cleaner: Person; route: { name: string | null; start: string | null; end: string | null; stops: { name: string; pickup: string | null; drop: string | null; placed: boolean; lat?: number | null; lng?: number | null }[] }; place?: { lat: number; lng: number } | null; device: { activated_at: string }; config: { moving_seconds: number; idle_seconds: number }; trip: Trip | null; last_trip: Trip | null; next: NextTrip }
+type State = { now: string; school: School; bus: Bus; driver: Person; cleaner: Person; route: { name: string | null; start: string | null; end: string | null; stops: { name: string; pickup: string | null; drop: string | null; placed: boolean; lat?: number | null; lng?: number | null }[] }; place?: { lat: number; lng: number } | null; device: { activated_at: string }; config: Config; trip: Trip | null; last_trip: Trip | null; next: NextTrip }
 type Peek = { school: School; replaces: boolean; bus: { number: string | null; registration: string; route: string | null } }
 
 const codeIn = (text: string) => { const m = /#activate=([\w-]{20,100})/.exec(text); return m ? m[1] : /^[\w-]{20,100}$/.test(text.trim()) ? text.trim() : null }
@@ -101,6 +101,7 @@ function Dashboard({ token, fresh, onSeen, onEnded }: { token: string; fresh: bo
   const [tone, headline, say]: ['good' | 'wait' | 'bad', string, string] = asking ? ['bad', 'Allow location', 'Tap “Allow” when this phone asks for its location.'] : !gps.good && s.gps !== 'weak' ? [s.gps === 'searching' ? 'wait' : 'bad', 'No location', `${gps.label}. ${gps.help}`]
     : !s.online ? ['wait', 'Saving offline', `No internet${waiting && ', ' + waiting}. Nothing is lost.`]
     : late && s.queued ? ['wait', 'Catching up', `${waiting}, being sent now.`]
+    : s.fix && !s.tracking ? ['good', 'Ready for the next trip', 'The location is sent only during a trip.']
     : s.fix ? ['good', 'Sending location', s.gps === 'weak' ? `Weak signal. ${gps.help}` : s.queued ? waiting : `All sent, ${synced || 'just now'}`] : ['wait', 'Finding location', 'This takes a moment under the open sky.']
   const Icon = tone === 'good' ? Check : tone === 'bad' ? TriangleAlert : s.online ? LocateFixed : WifiOff
   const alarm = tone === 'bad' || lowBattery || (s.native && !s.background)

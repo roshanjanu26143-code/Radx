@@ -6,6 +6,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
+import java.time.format.DateTimeParseException
 
 /** What the phone remembers: the key of this bus, and every position the school has not confirmed yet. Both stay in the private storage of the app. */
 class Store private constructor(context: Context) : SQLiteOpenHelper(context, "bus.db", null, 1) {
@@ -17,6 +19,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context, "b
     val api: String? get() = prefs.getString("api", null)
     val movingSeconds: Int get() = prefs.getInt("moving", 10)
     val idleSeconds: Int get() = prefs.getInt("idle", 60)
+    /** Positions are kept only during a trip, and from shortly before the next planned one. */
+    val tracking: Boolean get() { val from = prefs.getLong("from", 0); return prefs.getBoolean("track", true) || (from > 0 && System.currentTimeMillis() + skew >= from) }
     /** Why the school ended this device, until a new one is activated. */
     val ended: String? get() = prefs.getString("ended", null)
     var skew: Long
@@ -26,13 +30,17 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context, "b
         get() = prefs.getLong("sync", 0)
         set(v) { prefs.edit().putLong("sync", v).apply() }
 
-    fun register(newToken: String, api: String, moving: Int, idle: Int) {
+    fun register(newToken: String, api: String, config: JSONObject) {
         if (newToken != token) { clearQueue(); prefs.edit().remove("ended").remove("sync").commit() }
         prefs.edit().putString("api", api).commit()
-        configure(moving, idle)
+        configure(config)
         token = newToken
     }
-    fun configure(moving: Int, idle: Int) { prefs.edit().putInt("moving", moving.coerceIn(5, 120)).putInt("idle", idle.coerceIn(15, 600)).apply() }
+    fun configure(c: JSONObject) {
+        val from = if (c.isNull("from")) 0L else try { instant(c.getString("from")).toEpochMilli() } catch (_: DateTimeParseException) { 0L }
+        // a server that does not know about trips says nothing: then every position is kept, as before
+        prefs.edit().putInt("moving", c.optInt("moving_seconds", 10).coerceIn(5, 120)).putInt("idle", c.optInt("idle_seconds", 60).coerceIn(15, 600)).putBoolean("track", c.optBoolean("track", true)).putLong("from", from).apply()
+    }
     fun end(reason: String?) { clearQueue(); prefs.edit().remove("token").remove("sync").putString("ended", reason).commit() }
 
     override fun onCreate(db: SQLiteDatabase) = db.execSQL("create table points(id integer primary key autoincrement, body text not null)")
@@ -53,6 +61,8 @@ class Store private constructor(context: Context) : SQLiteOpenHelper(context, "b
     @Synchronized private fun clearQueue() { writableDatabase.delete("points", null, null) }
 
     companion object {
+        /** The times of the server always end in +00:00, which older Androids cannot read. */
+        fun instant(s: String): Instant = Instant.parse(s.replace(Regex("([+-]\\d\\d:?\\d\\d)$"), "Z"))
         @Volatile private var one: Store? = null
         fun of(context: Context): Store = one ?: synchronized(this) { one ?: Store(context.applicationContext).also { one = it } }
     }

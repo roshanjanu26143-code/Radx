@@ -35,7 +35,7 @@ createServer(async (req, res) => {
       if (action === 'products.list') return send(200, { data: { can_manage: true, products: [{ id: '1', slug: 'acadamix', name: 'Acadamix', tagline: '', status: 'live', customer_label: 'Schools', accent_color: null, is_public: true, sort_order: 1, customers: null, latest_release: null, releases_published: 0, downloads_30d: 0 }] } })
       const f = RPC[action]; if (!f || Object.keys(params).some((k) => !f.params.includes(k))) return send(400, { error: 'unknown', message: `Not in the demo: ${action}` })
       const out = await call(OWNER, true, f.fn, Object.fromEntries(f.params.map((k) => [k, params[k] ?? null])))
-      if (/^(usage|requests|storage)\.action$/.test(action)) await sql('select private.stg_scan(); select private.platform_collect();')
+      if (/^(usage|requests|storage|transport)\.action$/.test(action)) await sql('select private.stg_scan(); select private.platform_collect();')
       return send(200, `{"data":${out || 'null'}}`)
     }
     const rpc = /^\/rest\/v1\/rpc\/(\w+)$/.exec(url.pathname)

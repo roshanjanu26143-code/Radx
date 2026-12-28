@@ -2,7 +2,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { ta } from '../src/parent/ta'
 import { te } from '../src/parent/te'
-import { say, type Language } from '../supabase/functions/_shared/parent/messages'
+import { say, SPOKEN, spoken, STANDARD, type Language } from '../supabase/functions/_shared/parent/messages'
+import { due, voiceFor } from '../src/parent/voice-rules'
 import { summary, type Exam, type Paper } from '../src/parent/results'
 
 let bad = 0
@@ -39,8 +40,26 @@ for (const [name, dict] of Object.entries({ ta, te })) {
   for (const w of Object.keys(dict)) ok(words.has(w), `${name} has a sentence nobody uses: ${w}`)
 }
 const facts = { bus: 'Bus 7', at: '2027-01-04T02:16:00Z', stop: 'Gandhi Nagar', eta: '2027-01-04T02:20:00Z', minutes: 12, exam: 'Half Yearly', names: 'Asha' }
-for (const l of ['en', 'ta', 'te'] as Language[]) for (const direction of ['morning', 'evening'] as const) for (const k of ['trip_started', 'near', 'stop_reached', 'delayed', 'trip_completed', 'results']) { const m = say(l, k, { ...facts, direction }); ok(!!m && !/undefined|null/.test(m.title + m.body), `${l} ${k}`) }
+for (const l of ['en', 'ta', 'te'] as Language[]) for (const direction of ['morning', 'evening'] as const) for (const k of ['trip_started', 'near', 'very_near', 'one_minute', 'held_up', 'departed', 'stop_reached', 'delayed', 'trip_completed', 'results']) { const m = say(l, k, { ...facts, direction }); ok(!!m && !/undefined|null/.test(m.title + m.body), `${l} ${k}`) }
 ok(say('en', 'near', { bus: 'Bus 7', at: facts.at }) === null, 'nothing is said without the facts')
+
+// the voice: whole sentences in every language, minutes from the arrival time, and nothing without the facts
+const at = Date.parse(facts.at)
+for (const l of ['en', 'ta', 'te'] as Language[]) for (const k of SPOKEN) { const m = spoken(l, k, facts, at); ok(!!m && !/[{}]|undefined|null/.test(m) && /7/.test(m), `voice ${l} ${k}: ${m}`); ok(/\{bus\}/.test(STANDARD[l][k]), `voice ${l} ${k} names the bus`) }
+ok(spoken('en', 'near', facts, at) === 'Bus 7 will reach Gandhi Nagar in about 4 minutes.', 'the true minutes are said, not the name of the step')
+ok(spoken('en', 'one_minute', facts, at + 200_000) === 'Bus 7 will reach Gandhi Nagar in about 1 minute.', 'one minute')
+ok(spoken('en', 'near', facts, at + 400_000) === null && spoken('en', 'near', { ...facts, eta: undefined }, at) === null, 'nothing is said without an arrival time, or after it')
+ok(spoken('en', 'stop_reached', { ...facts, stop: undefined }, at) === null, 'nor without the stop')
+ok(spoken('en', 'stop_reached', facts, at, {}, 'Asha') === 'Asha. Bus 7 has arrived at Gandhi Nagar.', 'the child is named first')
+ok(spoken('en', 'stop_reached', facts, at, { stop_reached: '{child}: {bus} is here' }, 'Asha') === 'Asha: Bus 7 is here', 'the wording of the school')
+ok(spoken('en', 'near', facts, at, { near: '{bus} at {child}, {nothing}' }) === 'Bus 7 will reach Gandhi Nagar in about 4 minutes.', 'a wording that cannot be filled is not used')
+const line = (id: number, kind: string, ago = 5, trip = 'a') => ({ id, trip, kind, title: '', body: '', data: facts, at: new Date(at - ago * 1000).toISOString(), students: ['1'] }), ids = (x: { id: number }[]) => x.map(e => e.id).join()
+ok(ids(due([line(3, 'one_minute'), line(2, 'very_near'), line(1, 'near')], 0, at)) === '3', 'only the newest step is said')
+ok(ids(due([line(3, 'departed'), line(2, 'stop_reached'), line(1, 'near')], 0, at)) === '2,3', 'no step after the bus has arrived')
+ok(ids(due([line(2, 'near', 5, 'b'), line(1, 'near')], 0, at)) === '1,2', 'two children on two buses are both heard')
+ok(ids(due([line(2, 'near'), line(1, 'delayed', 400)], 0, at)) === '2' && ids(due([line(2, 'near')], 2, at)) === '', 'nothing old and nothing twice')
+const v = (lang: string, localService: boolean) => ({ lang, localService, name: lang + localService }) as SpeechSynthesisVoice, some = [v('en-US', true), v('ta-IN', false), v('ta_IN', true), v('en-IN', true)]
+ok(voiceFor('ta', some) === some[2] && voiceFor('en', some) === some[3] && !voiceFor('te', some), 'the installed Indian voice comes first')
 
 // results
 const paper = (o: Partial<Paper>): Paper => ({ id: 'x', subject: 'Maths', date: '', max: 100, pass: 35, ready: true, mark: 80, absent: false, missing: false, remark: null, ...o }), exam = (papers: Paper[]) => summary({ papers } as Exam)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BusFront, CircleUserRound, ClipboardList, House } from 'lucide-react'
+import { BusFront, CircleUserRound, ClipboardList, House, Volume2, X } from 'lucide-react'
 import { ApiError, isOffline, messageOf, store } from '../transport2/shared/api'
 import { started, updatesFor } from '../transport2/shared/update'
 import UpdateNotice from '../transport2/shared/UpdateNotice'
@@ -14,6 +14,7 @@ import { LockScreen } from './Lock'
 import { NoticePage, Notices } from './Notices'
 import { Problem, Spinner, Stale, to, useRoute, Wait, type Route } from './parts'
 import Report, { Profile } from './Report'
+import { useVoice } from './voice'
 
 /** Starting again would interrupt somebody who is typing. */
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')
@@ -72,7 +73,7 @@ const tabOf = (p: Route['page']) => p === 'child' || p === 'group' || p === 'not
 function Portal({ speak, lock }: { speak: (l: Language) => void; lock: (signOut: boolean) => Promise<void> }) {
   useEffect(() => updatesFor(store.get<string>(SESSION)), [])
   useEffect(() => forget, [])   // locked or signed out: nothing about the children stays behind
-  const { data: home, problem, offline, load } = useAsk<HomeData>('portal_home', {}, 30_000), route = useRoute(), [chosen, setChosen] = useState(() => store.get<string>(CHILD)), told = useRef(false)
+  const { data: home, problem, offline, load } = useAsk<HomeData>('portal_home', {}, 30_000), route = useRoute(), [chosen, setChosen] = useState(() => store.get<string>(CHILD)), told = useRef(false), voice = useVoice(home, route.page === 'bus')
   // the language chosen on another phone comes along once; after that this phone decides
   useEffect(() => { if (home && !told.current) { told.current = true; if (!store.get(LANGUAGE) && home.language !== languageNow()) speak(home.language) } }, [home, speak])
   const looked = useRef(false)
@@ -86,5 +87,6 @@ function Portal({ speak, lock }: { speak: (l: Language) => void; lock: (signOut:
   const page = !home ? null : route.page === 'home' ? <Home home={home} choose={choose}/> : route.page === 'account' ? <Account home={home} load={load} speak={speak} lockNow={lock}/> : route.page === 'notices' ? <Notices list={home.children} refresh={load}/> : route.page === 'notice' ? <NoticePage id={route.id} list={home.children} refresh={load}/>
     : !child ? <div className="empty"><b>{named ? t('This child is not linked to your number') : t('No child is linked to your number any more')}</b><a className="btn quiet" href={to('home')}>{t('Back to Home')}</a></div> : route.page === 'group' ? <GroupPage key={child.id} child={child}/> : route.page === 'child' ? <Profile key={child.id} home={home} child={child}/> : route.page === 'bus' ? <Bus home={home} child={child} choose={choose}/> : <Report home={home} child={child} choose={choose}/>
   return <><main className={'page ' + route.page} key={route.page + (named || route.page === 'notice' ? route.id : '')}>{page ? <>{offline && route.page !== 'bus' && <Stale on/>}{!offline && problem && <Problem>{t(problem)}</Problem>}{page}</> : <Wait problem={problem} offline={offline} retry={load}/>}</main>
-    <nav className="tabs" aria-label={t('Main menu')} style={{ '--at': TABS.findIndex(x => x[0] === tab) } as React.CSSProperties}><span className="tab-mark" aria-hidden/>{TABS.map(([k, label, Icon]) => <a key={k} href={to(k)} aria-current={tab === k ? 'page' : undefined}><Icon size={24} strokeWidth={tab === k ? 2.4 : 2} aria-hidden/><span>{t(label)}</span>{k === 'home' && !!home?.unread && tab !== 'home' && <i aria-hidden/>}</a>)}</nav><UpdateNotice t={t} quiet={() => !typing()}/></>
+    <nav className="tabs" aria-label={t('Main menu')} style={{ '--at': TABS.findIndex(x => x[0] === tab) } as React.CSSProperties}><span className="tab-mark" aria-hidden/>{TABS.map(([k, label, Icon]) => <a key={k} href={to(k)} aria-current={tab === k ? 'page' : undefined}><Icon size={24} strokeWidth={tab === k ? 2.4 : 2} aria-hidden/><span>{t(label)}</span>{k === 'home' && !!home?.unread && tab !== 'home' && <i aria-hidden/>}</a>)}</nav><UpdateNotice t={t} quiet={() => !typing()}/>
+    {voice.waiting && <div className="speak-now" role="alert"><button onClick={voice.play}><Volume2 size={24} aria-hidden/><span><b>{t('Tap to hear the announcement')}</b><small>{voice.waiting}</small></span></button><button className="round" aria-label={t('Close')} onClick={voice.drop}><X size={18}/></button></div>}</>
 }

@@ -80,7 +80,7 @@ try {
   sql("update public.transport_trips set started_at = started_at - interval '4 minutes' where status = 'running'")   // the school counts as reached only after the first minutes of a trip, and this test drives fast
   for (const f of [1.8, 2]) { await move(along(f)); await dev.waitForTimeout(5200) }
   await par.getByRole('heading', { name: 'The bus reached your stop' }).waitFor({ timeout: 20000 }); ok(await par.locator('.timeline li.here').textContent().then(x => x.includes('Reached the pickup stop')), 'the parent sees that the bus reached the own stop'); await shot(par, 'parent-7-reached')
-  for (const f of [2.4, 2.8, 3, 3.5, 4]) { await move(along(f)); await dev.waitForTimeout(5200) }
+  for (const f of [2.4, 2.8, 3, 3.3, 3.65, 4]) { await move(along(f)); await dev.waitForTimeout(5200) }
   await dev.getByText('No trip is running').waitFor({ timeout: 20000 }); ok(sql("select end_reason from public.transport_trips order by started_at desc limit 1") === 'arrived', 'the trip ends by itself at the school')
   await par.getByText('The bus reached school').waitFor({ timeout: 30000 }); await shot(par, 'parent-9-done', { fullPage: true }); await par.goto(APP + '/parent/#notices'); await par.getByRole('tab', { name: /Bus and results/ }).click(); await par.getByText(/has started/).first().waitFor(); await par.waitForTimeout(400); await shot(par, 'parent-10-alerts'); ok(await par.getByText(/reached Gandhi Nagar/).isVisible(), 'the parent was told about the start and the own stop')
   await par.locator('.tabs').getByText('Account').click(); await par.waitForTimeout(300); await shot(par, 'parent-11-account', { fullPage: true })

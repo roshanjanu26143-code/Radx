@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RealtimeChannel, RealtimeClient } from '@supabase/realtime-js'
-import type { Facts, Language } from '../../supabase/functions/_shared/parent/messages.ts'
+import type { Facts, Language, Texts } from '../../supabase/functions/_shared/parent/messages.ts'
 import { api, ApiError, isOffline, messageOf, store } from '../transport2/shared/api'
 import type { Direction, NextTrip, Position, School, Trip } from '../transport2/shared/types'
 import { setServerNow } from '../transport2/shared/ui'
 import type { Exam } from './results'
 
-export type Notify = { all: boolean; announcements: boolean; bus: boolean; academic: boolean; important: boolean }
+export type Notify = { all: boolean; announcements: boolean; bus: boolean; academic: boolean; important: boolean; voice?: boolean }
 export type Child = { id: string; name: string; admission: string; standard: string; section: string; group: string | null; roll: string | null; year: string; status: string; photo: string | null; bus: { name: string; running: boolean } | null }
 export type NoticeLine = { id: string; title: string; body: string; priority: 'general' | 'important'; circular: boolean; published_at: string; running?: boolean; read: boolean; students: string[]; files: number }
 export type Notice = Omit<NoticeLine, 'files'> & { files: { name: string; url: string | null }[] }
 export type Event = { id: number; kind: string; title: string; body: string; data: Facts; at: string; read: boolean; students: string[] }
+/** An announcement of the bus, and all of them with the wording of the school in the language of the parent. */
+export type SaidLine = { id: number; trip: string; kind: string; title: string; body: string; data: Facts; at: string; students: string[] }
+export type Said = { now: string; language: Language; texts: Texts; items: SaidLine[] }
 export type Feed = { now: string; notices: NoticeLine[]; events: Event[] }
 export type Home = { now: string; school: School; phone: string; name: string | null; language: Language; notify: Notify; push: boolean; unread: number; device: { name: string | null; activated_at: string; pin: boolean; passkey: boolean; minutes: number }; notices: NoticeLine[]; children: Child[] }
 export type Gate = { locked: boolean; signed_out: boolean; pin: boolean; minutes: number; passkey: boolean; school: School; phone_end: string; language: Language }

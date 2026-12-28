@@ -21,6 +21,7 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
@@ -29,7 +30,6 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -48,6 +48,7 @@ class TrackerService : Service(), LocationListener {
     private var kept: Location? = null
     private var keptAt = 0L
     private var pause = 0L
+    private var following: Boolean? = null
     @Volatile private var nextTry = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -72,13 +73,20 @@ class TrackerService : Service(), LocationListener {
         wake = system<PowerManager>().newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "radx:bus").apply { acquire() }
         state.gps = if (locations.isProviderEnabled(LocationManager.GPS_PROVIDER)) "starting" else "off"
         // The satellite receiver only: a guess from the mobile network is not a place on a road.
-        locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 0f, this, Looper.getMainLooper())
+        follow()
         network = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(n: Network) { state.online = true; nextTry = 0; worker?.execute(::send) }
             override fun onLost(n: Network) { state.online = online() }
         }.also { system<ConnectivityManager>().registerDefaultNetworkCallback(it) }
         state.online = online()
         worker = Executors.newSingleThreadScheduledExecutor().apply { scheduleWithFixedDelay(::beat, 1, 5, TimeUnit.SECONDS) }
+    }
+
+    /** Between trips the receiver rests most of the time: it only has to show that it works. */
+    @SuppressLint("MissingPermission")
+    private fun follow() {
+        val now = store.tracking
+        if (now != following) { following = now; locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, if (now) 2000L else 30_000L, 0f, this, Looper.getMainLooper()) }
     }
 
     override fun onDestroy() {
@@ -99,6 +107,7 @@ class TrackerService : Service(), LocationListener {
         state.gps = if (accuracy > 100) "weak" else "ok"
         state.fix = JSONObject().put("lat", l.latitude).put("lng", l.longitude).put("accuracy", accuracy.roundToInt()).put("speed", speed ?: JSONObject.NULL).put("at", now); state.fixAt = now
         if (accuracy > 200 || (Build.VERSION.SDK_INT >= 31 && l.isMock) || (Build.VERSION.SDK_INT < 31 && @Suppress("DEPRECATION") l.isFromMockProvider)) return
+        if (!store.tracking) return // no trip: where the bus is stays on this phone
         val before = kept; val moving = (speed ?: 0.0) >= 5 || before == null || before.distanceTo(l) > max(40f, accuracy)
         if (before != null && now - keptAt < (if (moving) store.movingSeconds else store.idleSeconds) * 1000L - 500) return
         kept = l; keptAt = now
@@ -112,6 +121,7 @@ class TrackerService : Service(), LocationListener {
     // ---- sending ----
     private fun beat() {
         try {
+            if (store.tracking != following) Handler(Looper.getMainLooper()).post { if (worker != null) follow() }
             if (state.gps == "ok" && System.currentTimeMillis() - state.fixAt > 90_000) state.gps = "searching"
             if (state.gps == "starting" && System.currentTimeMillis() - state.startedAt > 30_000) state.gps = "searching"
             if (System.currentTimeMillis() - store.lastSync > store.idleSeconds * 1000L || store.count() > 0) send()
@@ -131,10 +141,10 @@ class TrackerService : Service(), LocationListener {
                 if (status == 401) { end(answer.optString("error", "This device is not registered.")); return }
                 if (status != 200) throw IOException("$status ${answer.optString("error")}")
                 if (points.length() > 0) store.drop(last)
-                val now = System.currentTimeMillis(); val off = Instant.parse(answer.getString("now").replace(Regex("([+-]\\d\\d:?\\d\\d)$"), "Z")).toEpochMilli() - now
+                val now = System.currentTimeMillis(); val off = Store.instant(answer.getString("now")).toEpochMilli() - now
                 store.skew = if (abs(off) > 20_000) off else 0; store.lastSync = now; pause = 0; nextTry = now + 4000; state.online = true; state.error = ""
                 state.trip = answer.optJSONObject("trip")
-                answer.optJSONObject("config")?.let { store.configure(it.optInt("moving_seconds", 10), it.optInt("idle_seconds", 60)) }
+                answer.optJSONObject("config")?.let(store::configure)
             } while (points.length() == 200)
         } catch (e: IOException) {
             pause = min(120_000L, max(5000L, pause * 2)); nextTry = System.currentTimeMillis() + pause; state.online = online()

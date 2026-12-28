@@ -3,7 +3,7 @@ import webpush from "npm:web-push@3.6.7";
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from "npm:@simplewebauthn/server@14.2.1";
 import { randomToken, serviceClient, sha256Hex } from "../_shared/sms/http.ts";
 import { vapidKeys } from "../_shared/safety/push.ts";
-import { IMPORTANT, say, type Language } from "../_shared/parent/messages.ts";
+import { IMPORTANT, say, SPOKEN, spoken, type Language } from "../_shared/parent/messages.ts";
 
 // The only door for bus devices (/bus-device) and parents (/parent/). Neither has a portal login or a database role:
 // each holds a random 256-bit token, of which only the hash is stored. verify_jwt is off because every action checks its own
@@ -53,9 +53,16 @@ async function sendPush(db: Db) {
     let ok = false;
     const lang = (job.language ?? "en") as Language, d = job.data ?? {}, notice = job.kind === "announcement";
     const words = notice ? { title: d.priority === "important" ? `${IMPORTANT[lang]}: ${job.title}` : job.title, body: job.body } : say(lang, job.kind, d) ?? { title: job.title, body: job.body };
-    const payload = JSON.stringify({ ...words, tag: notice ? `notice-${d.announcement}` : job.kind === "results" ? `results-${d.exam_id}` : `bus-${job.trip}-${job.kind}`, url: notice ? `/parent/#notice/${d.announcement}` : job.kind === "results" ? "/parent/#report" : "/parent/#bus" });
+    // the school's own wording, and for whom: a parent may have children on two buses
+    const own = job.text ? spoken(lang, job.kind, d, Date.now(), { [job.kind]: job.text }) : null, bus = !!job.trip;
+    if (own) words.body = own;
+    if (bus && d.names && !words.body.includes(d.names)) words.body = `${d.names}: ${words.body}`;
+    // the steps before one stop replace each other in the list of the phone
+    const step = (SPOKEN as readonly string[]).includes(job.kind) && job.kind !== "delayed" ? "stop" : job.kind;
+    const soon = ["near", "very_near", "one_minute", "held_up"].includes(job.kind);   // an old "5 minutes" must not arrive late
+    const payload = JSON.stringify({ ...words, tag: notice ? `notice-${d.announcement}` : job.kind === "results" ? `results-${d.exam_id}` : `bus-${job.trip}-${step}`, url: notice ? `/parent/#notice/${d.announcement}` : job.kind === "results" ? "/parent/#report" : "/parent/#bus" });
     await Promise.all((job.to ?? []).map(async (to: Any) => {
-      try { await webpush.sendNotification(to.push, payload, { TTL: 900, urgency: "high", timeout: 10_000 }); ok = true; }
+      try { await webpush.sendNotification(to.push, payload, { TTL: soon ? 180 : 900, urgency: "high", timeout: 10_000 }); ok = true; }
       catch (e: Any) { if (e?.statusCode === 404 || e?.statusCode === 410) dead.push(to.id); }
     }));
     if (ok) sent++;
@@ -196,6 +203,7 @@ Deno.serve(async (req: Request) => {
         return json(await call(db, "transport_api_portal_group_select", { p_session_hash: hash, p_student: text(body.student, 80), p_group: group, p_note: text(body.note, 300) || null }));
       }
       case "portal_feed": return json(await call(db, "transport_api_portal_feed", { p_session_hash: hash }));
+      case "portal_said": return json(await call(db, "transport_api_portal_said", { p_session_hash: hash, p_student: text(body.student, 80) || null }));
       case "portal_notice": {
         const id = text(body.id, 40);
         if (!/^[0-9a-f-]{36}$/.test(id)) throw new Refused(404, "This announcement is not available.");

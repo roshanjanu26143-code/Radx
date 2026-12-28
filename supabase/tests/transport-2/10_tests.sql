@@ -103,10 +103,10 @@ create function tt.drive(p_token text, p_from timestamptz, p_x float8, p_step fl
 create function tt.trip() returns public.transport_trips language sql stable as $$ select * from public.transport_trips where bus_id = '40000000-0000-0000-0000-000000000001' order by started_at desc limit 1 $$;
 create function tt.reached() returns text language sql stable as $$ select string_agg(stop_key, ',' order by seq) from (select case stop_key when 'school' then 'school' else right(stop_key,1) end stop_key, seq from public.transport_trip_stops where trip_id = (tt.trip()).id and arrived_at is not null) q $$;
 
--- outside every plan a position is stored, but no trip begins and parents see nothing
+-- outside every trip the phone gets its answer, but the place of the bus is not kept, no trip begins and parents see nothing
 select now()-interval '3 hours' as t0 \gset
-select tt.ok('positions are stored', (tt.drive('dev1', :'t0', -500, 100, 10, 3)->>'accepted')::int = 3);
-select tt.ok('sending the same ones again stores nothing twice', (tt.drive('dev1', :'t0', -500, 100, 10, 3) is not null) and (select count(*) from public.school_bus_gps_positions) = 3);
+select tt.ok('positions are taken', (tt.drive('dev1', :'t0', -500, 100, 10, 3)->>'accepted')::int = 3);
+select tt.ok('but nobody follows a bus without a trip', (select count(*) from public.school_bus_gps_positions) = 0 and (select x->'track' = 'false' from private.tp_device_config(:'s1', :'bus') x));
 select tt.ok('no trip without a plan or the driver', not exists (select 1 from public.transport_trips));
 select tt.ok('so the place of the bus is not shown to parents', public.transport_api_parent_live(tt.sha('p1'),'ST1')->'position' = 'null');
 select tt.ok('bad positions are left out, good ones kept', (select (x->>'accepted')::int = 1 and (x->>'refused')::int = 5 from public.transport_api_device_sync(tt.sha('dev1'), jsonb_build_array(
@@ -121,6 +121,8 @@ do $$ declare d int; base timestamptz; begin
   perform tt.drive('dev1', base, -600, 83.3, 10, 90);
  end loop; end $$;
 select tt.ok('trips start by themselves and end at school', (select count(*) = 3 and bool_and(status = 'completed' and end_reason = 'arrived' and started_by = 'schedule') from public.transport_trips));
+select tt.ok('sending the same positions again stores nothing twice', (select count(*) = count(distinct recorded_at) from public.school_bus_gps_positions));
+select tt.ok('and nothing is kept from after the end of a trip', not exists (select 1 from public.school_bus_gps_positions g where not exists (select 1 from public.transport_trips t where g.recorded_at <= t.ended_at and g.recorded_at >= t.started_at - interval '5 minutes')));
 select tt.ok('every stop was reached in order', tt.reached() = '1,2,3,school');
 select tt.ok('the road was learned once', (select count(*) = 1 and min(jsonb_array_length(points)) > 50 from public.transport_route_paths));
 select tt.ok('old trips do not send messages', not exists (select 1 from public.transport_notifications));
@@ -134,7 +136,7 @@ select tt.ok('estimates go in the order of the stops', (select bool_and(eta > be
 select tt.ok('the parent sees the live bus', (select x->'position'->>'lat' like '12.78%' and x->'trip'->>'status' = 'running' and x->>'stop_key' like '%002' and x->>'channel' like 'bus-%' from public.transport_api_parent_live(tt.sha('p1'),'ST1') x));
 select tt.ok('the other child''s bus is not running', public.transport_api_parent_live(tt.sha('p1'),'ST2')->'trip' = 'null');
 select tt.ok('both parents of this bus hear that it started', (select count(*) = 2 from public.transport_notifications where kind = 'trip_started'));
-select tt.ok('only the parent at stop 2 hears that it is near', (select count(*) = 1 and min(student_ids[1]) = 'ST1' from public.transport_notifications where kind = 'near' and title like '%Stop 2'));
+select tt.ok('only the parent at stop 2 hears that it is near, and only the most urgent step', (select count(*) = 1 and min(student_ids[1]) = 'ST1' and min(kind) = 'one_minute' from public.transport_notifications where kind in ('near','very_near','one_minute') and title like '%Stop 2'));
 select tt.ok('two children with one number: only the one on this bus is named', (select student_ids = array['ST1'] from public.transport_notifications n join public.transport_parents p on p.id = n.parent_id where kind = 'trip_started' and p.phone = '+919876500001'));
 
 -- a detour: 900 m north of the road for more than a minute
