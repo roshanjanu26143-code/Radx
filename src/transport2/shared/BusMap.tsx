@@ -38,7 +38,8 @@ export default function BusMap({ position, stops, path, mine, stale, label, deta
     m.attributionControl.setPrefix(false)
     m.on('dragstart', () => setView(null)); m.on('zoomend', () => apart.current()); places.current = L.layerGroup().addTo(m); map.current = m
     const size = new ResizeObserver(() => m.invalidateSize({ pan: false })); size.observe(host.current!)
-    return () => { cancelAnimationFrame(frame.current); size.disconnect(); m.remove(); map.current = null; bus.current = null; fitted.current = '' }
+    // Leaflet ends a running zoom by a timer that it does not stop when the map is removed; the mark tells that timer to do nothing
+    return () => { cancelAnimationFrame(frame.current); size.disconnect(); (m as unknown as { _animatingZoom: boolean })._animatingZoom = false; m.remove(); map.current = null; bus.current = null; fitted.current = '' }
   }, [])
   // the pictures under it all; when satellite pictures do not come, the streets do
   useEffect(() => {
