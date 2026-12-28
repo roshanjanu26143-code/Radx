@@ -1,11 +1,12 @@
 import { lazy, Suspense, useState } from 'react'
-import { BusFront, Check, MapPin, Phone, Satellite, UserRound } from 'lucide-react'
+import { BusFront, Check, MapPin, Phone, Satellite, UserRound, Volume2 } from 'lucide-react'
 import type { TripStop } from '../transport2/shared/types'
 import { useNow } from '../transport2/shared/ui'
 import { busIn } from '../../supabase/functions/_shared/parent/messages.ts'
-import { useBus, type BusView, type Child, type Home, type Person, type Stage } from './data'
+import { useAsk, useBus, type BusView, type Child, type Home, type Person, type Said, type Stage } from './data'
 import { ago, clock, languageNow, metres, planned, t, when } from './i18n'
-import { Children, Head, Stale, Wait } from './parts'
+import { Children, Head, Stale, to, Wait } from './parts'
+import { sentence, speak, voiceLanguage, voiceWorks } from './voice'
 
 const BusMap = lazy(() => import('../transport2/shared/BusMap'))
 const ORDER: Stage[] = ['scheduled', 'started', 'on_route', 'approaching', 'reached', 'completed']
@@ -24,7 +25,7 @@ export default function Bus({ home, child, choose }: { home: Home; child: Child;
   const { data, problem, offline, load } = useBus(child.id), kids = <Children list={home.children} value={child.id} onChange={choose}/>
   if (!data) return <><Head title={t('Bus')}/>{kids}<Wait problem={problem} offline={offline} retry={load} shape="map"/></>
   if (!data.on || !data.bus) return <><Head title={t('Bus')}/>{kids}<div className="empty enter"><BusFront size={34} aria-hidden/><b>{data.on ? t('No school bus for {name}', { name: child.name }) : t('Bus tracking is not available')}</b><p>{data.on ? t('The school has not assigned a bus. Please ask the school office if this is not right.') : t('Your school does not use live bus tracking at the moment.')}</p></div></>
-  return <View key={child.id} b={data} kids={kids} offline={offline}/>
+  return <View key={child.id} b={data} kids={kids} offline={offline} home={home} child={child}/>
 }
 
 /** What is true about the bus right now, in one sentence, with the minutes to the own stop when they are known. Home and Bus say the same. */
@@ -37,19 +38,22 @@ export function says(b: BusView, now: number, offline: boolean) {
   return { mine, seen, live, reached, eta, title, line, away: live && !reached && b.distance ? metres(b.distance.metres) : '', minutes: eta ? Math.max(1, Math.round((Date.parse(eta) - now) / 60_000)) : null }
 }
 
-function View({ b, kids, offline }: { b: BusView; kids: React.ReactNode; offline: boolean }) {
+function View({ b, kids, offline, home, child }: { b: BusView; kids: React.ReactNode; offline: boolean; home: Home; child: Child }) {
   const now = useNow(5000), stops = stopsOf(b), trip = b.trip, evening = b.direction === 'evening', bus = busIn(languageNow(), b.bus!.name), stage = b.stage
   const { mine, seen, live, reached, eta, title, line, minutes, away } = says(b, now, offline), next = trip ? stops.find(s => !s.arrived_at && !s.passed) : undefined
+  // where the bus is driving to, when that is not the own stop
+  const on = live && next?.eta && next.key !== b.stop_key ? { name: next.key === 'school' ? t('School') : next.name, n: Math.max(1, Math.round((Date.parse(next.eta) - now) / 60_000)), time: clock(next.eta) } : null
   // the map has the whole screen first; the details take its lower part when the parent asks for them
   const [large, setLarge] = useState(true), resize = (v: boolean) => { setLarge(v); scrollTo(0, 0) }
   const words = { streets: t('Streets'), satellite: t('Satellite'), hybrid: t('Satellite with names'), kind: t('Map type'), large: t('Large map'), noPhoto: t('The satellite pictures could not be loaded. The street map is shown.'), map: t('Map with the bus'), yours: t('Your stop'), school: t('School'), bus: t('Bus'), route: t('Whole route'), show: t('Show on the map'), closer: t('Closer'), wider: t('Wider'), failed: t('The street map could not be loaded. The bus and the stops are still shown.') }
   return <><h1 className="sr">{t('Bus')}</h1><div className={'bus-map' + (large ? ' large' : '')}><Suspense fallback={<div className="bones map"><i/></div>}><BusMap position={b.position} stops={stops} path={b.road || null} mine={b.stop_key} stale={!live} label={bus} detail={live ? minutes ? t('{n} min', { n: minutes }) : away : seen ? when(seen, now) : ''} words={words} top={96} large={large} setLarge={resize}>
-      {large && <section className="map-now"><div aria-live="polite"><h2>{title}</h2><p>{minutes && !reached ? <><b className="num">{t('{n} min', { n: minutes })}</b> {t('about {time}', { time: clock(eta!) })}</> : trip && !live ? seen ? t('Last update: {when}', { when: when(seen, now) }) : t('Waiting for the first GPS position') : line}</p></div><button className="btn" onClick={() => resize(false)}>{t('Details')}</button></section>}</BusMap></Suspense><div className="bus-kids">{kids}</div></div>
+      {large && <section className="map-now"><div aria-live="polite"><h2>{title}</h2><p>{minutes && !reached ? <><b className="num">{t('{n} min', { n: minutes })}</b> {t('about {time}', { time: clock(eta!) })}</> : trip && !live ? seen ? t('Last update: {when}', { when: when(seen, now) }) : t('Waiting for the first GPS position') : line}</p>{on && <p className="next-stop">{t('Next stop: {name}, {n} min', { name: on.name, n: on.n })}</p>}</div><button className="btn" onClick={() => resize(false)}>{t('Details')}</button></section>}</BusMap></Suspense><div className="bus-kids">{kids}</div></div>
     {!large && <div className="bus-sheet enter"><Stale on={offline}/>
       <section className={'card now-card' + (live ? ' live' : '')}><div aria-live="polite"><h2 className="now-title">{title}</h2><p>{line}</p></div>
         {trip && !reached && <div className="now-cells">{eta && <span className="now-min"><small>{t('At your stop')}</small><b className="num">{t('{n} min', { n: minutes! })}</b><small>{t('about {time}', { time: clock(eta) })}</small></span>}
           {live && b.distance && <span className={eta ? '' : 'now-min'}><small>{t('Distance')}</small><b className="num">{metres(b.distance.metres)}</b><small>{b.distance.basis === 'road' ? t('along the road') : t('in a straight line')}</small></span>}
-          {!eta && <span><small>{t('At your stop')}: {t('no estimate yet')}</small></span>}</div>}
+          {!eta && <span><small>{t('At your stop')}: {t('no estimate yet')}</small></span>}
+          {on && <span><small>{t('Next stop')}</small><b className="next-name">{on.name}</b><small className="num">{t('{n} min', { n: on.n })}, {t('about {time}', { time: on.time })}</small></span>}</div>}
         {stage && <Timeline b={b} stage={stage} mine={mine}/>}
         {trip && <p className={'gps ' + (live ? 'good' : 'bad')}><Satellite size={20} aria-hidden/><span>{live ? <>{t('GPS connected')}<small>{t('Updated {ago}', { ago: ago(seen!, now) })}</small></> : <>{seen ? t('Location temporarily unavailable') : t('Waiting for the first GPS position')}{seen && <small>{t('Last update: {when}', { when: when(seen, now) })}</small>}</>}</span></p>}
         {trip && (trip.delay_minutes ?? 0) >= 5 && live && <p className="note warn">{t('About {n} minutes behind the timetable.', { n: trip.delay_minutes! })}</p>}</section>
@@ -57,7 +61,16 @@ function View({ b, kids, offline }: { b: BusView; kids: React.ReactNode; offline
         <ul className="list"><Crew role={t('Driver')} who={b.driver}/><Crew role={t('Cleaner')} who={b.cleaner}/></ul>
         <dl className="facts">{([[t('Bus'), b.bus!.number], [t('Route'), b.bus!.route], [t('Your stop'), b.stops.find(s => s.key === b.stop_key)?.name || t('Not set by the school')], [t('Pickup, by timetable'), time(b, 'pickup')], [t('Drop-off, by timetable'), time(b, 'drop')]] as [string, string | null][]).filter(f => f[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>
       <section className="card pad"><h2>{t('Stops')}</h2><ol className="stops">{stops.map(s => { const done = !!s.arrived_at || s.passed, plan = b.stops.find(x => x.key === s.key)?.[evening ? 'drop' : 'pickup']; return <li key={s.key} className={(done ? 'done' : s === next ? 'next' : '') + (s.key === b.stop_key ? ' mine' : '')}><i aria-hidden>{done ? <Check size={14} strokeWidth={4}/> : s === next && <BusFront size={16} strokeWidth={2.6}/>}</i><span><b>{s.key === 'school' ? t('School') : s.name}</b>{s.key === b.stop_key && <em>{t('Your stop')}</em>}</span><time className="num">{s.arrived_at ? clock(s.arrived_at) : s.passed ? t('not recorded') : live && s.eta ? t('about {time}', { time: clock(s.eta) }) : s.planned_at ? clock(s.planned_at) : plan ? planned(plan) : ''}<span className="sr">{done ? t('completed') : t('upcoming')}</span></time></li> })}</ol>
-        <p className="soft small"><MapPin size={16} aria-hidden/> {t('A stop counts as reached when the bus is within {n} m of it.', { n: b.radius })}</p></section></div>}</>
+        <p className="soft small"><MapPin size={16} aria-hidden/> {t('A stop counts as reached when the bus is within {n} m of it.', { n: b.radius })}</p></section>
+      <Announced home={home} child={child} now={now}/></div>}</>
+}
+/** What was announced about the bus of this child in the last 30 days, word for word, and to be heard again. */
+function Announced({ home, child, now }: { home: Home; child: Child; now: number }) {
+  const { data, problem } = useAsk<Said>('portal_said', { student: child.id }, 60_000), [all, setAll] = useState(false), l = languageNow(), items = data?.items ?? [], texts = data?.language === l ? data.texts : {}
+  const again = (e: Said['items'][number]) => void voiceLanguage(l).then(v => { const text = v && sentence(e, texts, v, Date.parse(e.at), home); if (text) void speak(text, v) })
+  return <section className="card"><div className="pad-head section-head"><h2>{t('Bus announcements')}</h2>{voiceWorks() && !home.notify.voice && <a className="link" href={to('account')}>{t('Turn the voice on')}</a>}</div>
+    {!data ? <p className="pad soft">{problem ? t(problem) : t('Loading')}</p> : !items.length ? <p className="pad soft">{t('Announcements about this bus are kept here for 30 days.')}</p> : <ul className="list">{items.slice(0, all ? 80 : 5).map(e => { const text = sentence(e, texts, l, Date.parse(e.at), home); return text && <li key={e.id} className="line-row said"><span><b>{text}</b><small>{when(e.at, now)}</small></span>{voiceWorks() && <button className="round" aria-label={t('Play again')} onClick={() => again(e)}><Volume2 size={20}/></button>}</li> })}</ul>}
+    {!all && items.length > 5 && <button className="link wide-link" onClick={() => setAll(true)}>{t('See all')}</button>}</section>
 }
 const time = (b: BusView, k: 'pickup' | 'drop') => { const v = b.stops.find(s => s.key === b.stop_key)?.[k]; return v ? planned(v) : null }
 

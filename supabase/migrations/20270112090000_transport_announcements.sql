@@ -280,7 +280,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare p public.transport_parents := private.tp_parent(p_session_hash); v_ids text[];
 begin
  if p_student is not null then perform private.pp_child(p, p_student); v_ids := array[p_student]; else select array_agg(k.person_id) into v_ids from private.tp_children(p.school_id, p.phone) k; end if;
- return jsonb_build_object('now', now(), 'texts', private.tp_texts(p.school_id, p.language), 'items', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'trip', n.trip_id, 'kind', n.kind, 'title', n.title, 'body', n.body, 'data', n.data, 'at', n.at, 'students', n.student_ids) order by n.id desc)
+ return jsonb_build_object('now', now(), 'language', p.language, 'texts', private.tp_texts(p.school_id, p.language), 'items', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'trip', n.trip_id, 'kind', n.kind, 'title', n.title, 'body', n.body, 'data', n.data, 'at', n.at, 'students', n.student_ids) order by n.id desc)
   from (select * from public.transport_notifications x where x.parent_id = p.id and x.trip_id is not null and x.student_ids && v_ids
     and x.at > now() - (case when p_student is null then interval '4 minutes' else interval '30 days' end) order by x.id desc limit case when p_student is null then 20 else 80 end) n), '[]'));
 end; $$;

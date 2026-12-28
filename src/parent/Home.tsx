@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bell, BellRing, BusFront, CalendarCheck, ChevronRight, ClipboardList, Fingerprint, Megaphone, Paperclip, X } from 'lucide-react'
+import { Bell, BellRing, BusFront, CalendarCheck, ChevronRight, ClipboardList, Fingerprint, Megaphone, Paperclip, Volume2, X } from 'lucide-react'
 import { store } from '../transport2/shared/api'
 import { useNow } from '../transport2/shared/ui'
 import { says } from './Bus'
@@ -7,6 +7,7 @@ import { pushAllowed, pushWorks, useAsk, type BusView, type Child, type Home as 
 import { classOf, clock, t, when } from './i18n'
 import { colourOf, Crest, Photo, to } from './parts'
 import { share, summary } from './results'
+import { voiceWorks } from './voice'
 
 /** Who the child is, at the top of the child's own page. */
 export function ChildCard({ child, list }: { child: Child; list: Child[] }) {
@@ -42,7 +43,7 @@ export function NoticeRow({ n, list, now }: { n: NoticeLine; list: Child[]; now:
 /** One suggestion at a time, and never again after it was closed. */
 function Suggestion({ home }: { home: HomeData }) {
   const [closed, setClosed] = useState(() => store.get<string[]>('parent-closed') || [])
-  const next = [{ id: 'push', on: pushWorks() && !(home.push && home.notify.all && pushAllowed()), Icon: Bell, title: t('Hear it when the bus is near'), text: t('Turn on notifications for the bus, announcements and results.') }, { id: 'lock', on: !home.device.pin, Icon: Fingerprint, title: t('Protect the portal'), text: t('Lock it with a PIN, your fingerprint or your face.') }].find(x => x.on && !closed.includes(x.id))
+  const next = [{ id: 'push', on: pushWorks() && !(home.push && home.notify.all && pushAllowed()), Icon: Bell, title: t('Hear it when the bus is near'), text: t('Turn on notifications for the bus, announcements and results.') }, { id: 'voice', on: voiceWorks() && !home.notify.voice && home.children.some(c => c.bus), Icon: Volume2, title: t('Let the phone speak'), text: t('Hear in your language when the bus is near your stop.') }, { id: 'lock', on: !home.device.pin, Icon: Fingerprint, title: t('Protect the portal'), text: t('Lock it with a PIN, your fingerprint or your face.') }].find(x => x.on && !closed.includes(x.id))
   if (!next) return null
   const close = () => { const c = [...closed, next.id]; setClosed(c); store.set('parent-closed', c) }
   return <div className="card suggest"><next.Icon size={24} aria-hidden/><a href={to('account')}><b>{next.title}</b><small>{next.text}</small></a><button className="round" aria-label={t('Not now')} onClick={close}><X size={18}/></button></div>

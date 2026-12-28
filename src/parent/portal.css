@@ -90,6 +90,12 @@ button.line-row:hover,a.line-row:hover{background:color-mix(in srgb,var(--inset)
 .suggest{display:flex;align-items:center;gap:13px;padding:14px 12px 14px 17px}.suggest>svg{flex:none;color:var(--accent)}.suggest a{flex:1;display:grid}.suggest small{color:var(--soft)}.suggest .round{box-shadow:none;background:none;color:var(--soft)}
 .article{padding:20px 18px;display:grid;gap:11px}.article h2{font-size:26px;overflow-wrap:anywhere}.article .body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:19px;line-height:1.5;padding-top:4px}.files{display:grid;gap:10px;padding-top:8px}.files .btn{justify-content:flex-start;text-align:start}.files .btn span{overflow-wrap:anywhere}
 
+/* what the bus phone announced */
+.said{align-items:flex-start}.said b{font-weight:550;line-height:1.35}.said .round{width:46px;height:46px;box-shadow:none;background:var(--inset)}.wide-link{display:block;width:100%;border-top:1px solid var(--line)}
+.next-stop{font-size:16px;color:var(--soft);overflow-wrap:anywhere}.now-cells .next-name{font-size:20px;line-height:1.25;overflow-wrap:anywhere;letter-spacing:0}
+.speak-now{position:fixed;z-index:950;inset:auto max(14px,calc((100vw - 640px)/2)) calc(var(--foot) + 12px);display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:var(--r);background:var(--board);color:var(--on-board);box-shadow:var(--float);animation:arrive .4s var(--ease)}
+.speak-now>button:first-child{flex:1;display:flex;align-items:center;gap:13px;min-height:54px}.speak-now svg{flex:none}.speak-now>button:first-child svg{color:var(--bus)}.speak-now span{display:grid}.speak-now small{color:var(--board-soft);line-height:1.35}.speak-now .round{background:none;box-shadow:none;color:inherit}
+
 /* choosing */
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:17px;background:var(--inset)}
 .seg button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:50px;padding:6px 8px;border-radius:13px;font-weight:600;font-size:17px;line-height:1.25;color:var(--soft);text-align:center;transition:background .2s,color .2s}
