@@ -64,7 +64,7 @@
 /* while the road is shown, a location that is being sent needs no words */
 .drive.good .guided .map-say{padding:7px}.drive.good .guided .map-say b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(min-width:760px) and (min-height:481px){.on-map .map-foot{right:auto;width:440px}.map-turn{width:440px}}
-@media(max-height:620px) and (orientation:portrait){.drive-map.guided .map-views{display:none}.map-turn{min-height:72px;padding-block:6px}.map-turn i{width:50px;height:50px}.map-turn b{font-size:26px}.map-turn span{font-size:17px}.map-next h2{font-size:22px}.map-next .map-road{min-height:44px;margin-top:6px;font-size:16px}}
+@media(max-height:620px) and (orientation:portrait){.drive-map:has(.map-roads,.map-go) .map-turn{display:none}.drive-map.guided .map-views{display:none}.map-turn{min-height:72px;padding-block:6px}.map-turn i{width:50px;height:50px}.map-turn b{font-size:26px}.map-turn span{font-size:17px}.map-next h2{font-size:22px}.map-next .map-road{min-height:44px;margin-top:6px;font-size:16px}}
 @media(orientation:landscape) and (max-height:480px){.map-top{display:flex;align-items:start}.map-turn{width:min(400px,52%);min-height:70px;padding-block:6px}.map-turn i{width:52px;height:52px}.drive-map.guided{--map-top:78px}.drive-map.guided .map-views{display:none}.map-roads,.map-go{max-height:calc(100dvh - 110px);overflow:auto}.drive-map:has(.map-roads,.map-go) .map-turn{display:none}.drive-map:has(.map-roads,.map-go) .map-top{justify-content:flex-end;right:76px}}
 
 .wide-only{display:none}
