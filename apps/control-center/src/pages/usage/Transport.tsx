@@ -25,8 +25,8 @@ type School = { can_edit: boolean; money: boolean; school: Row; days: Day[]; pac
 const BASE = `${USAGE}/transport`
 const act = (action: string, params: Record<string, unknown>, reason: string) => api('transport.action', { p_action: action, p_params: params, p_reason: reason })
 const WHAT: Record<Limit['key'], string> = { buses: 'Active buses', students: 'Bus students', announcements: 'Announcements today', gps: 'GPS updates today' }
-const max = (n: number | null) => (n === null ? 'unlimited' : fmtNum(n))
-const termsText = (t: Terms, withMoney = true) => `${withMoney ? `${money(t.price_paise)} a month, ` : ''}${max(t.bus_limit)} active buses, ${max(t.student_limit)} bus students, GPS every ${t.gps_seconds} seconds`
+const count = (n: number | null, one: string, many: string) => (n === null ? `Unlimited ${many}` : `${fmtNum(n)} ${n === 1 ? one : many}`)
+const termsText = (t: Terms, withMoney = true) => `${withMoney ? `${money(t.price_paise)} a month, ` : ''}${count(t.bus_limit, 'active bus', 'active buses')}, ${count(t.student_limit, 'bus student', 'bus students')}, GPS every ${t.gps_seconds} seconds`
 
 /** Always text and colour together. 80 and 100 percent are the two alert steps. */
 function Use({ row }: { row: Pick<Row, 'percent' | 'fullest'> }) {
@@ -39,21 +39,21 @@ function Use({ row }: { row: Pick<Row, 'percent' | 'fullest'> }) {
 export function TransportUsage() {
   const { data: d, error, loading, reload } = useApi<Overview>('transport.overview')
   const [edit, setEdit] = useState<Pack | null>(null), [change, setChange] = useState<Row | null>(null), [decide, setDecide] = useState<Row | null>(null), [pack, setPack] = useState(''), [use, setUse] = useState('')
-  const rows = d?.schools.filter((s) => (!pack || s.package_code === pack) && (!use || (use === 'request' ? !!s.request : use === 'full' ? s.percent >= 100 : s.percent >= 80 && s.percent < 100))) ?? []
+  const rows = d?.schools.filter((s) => (!pack || s.package_code === pack) && (!use || (use === 'request' ? !!s.request : use === 'full' ? s.percent >= 100 : s.percent >= 80 && s.percent < 100))).sort((a, b) => Number(!!b.request) - Number(!!a.request) || b.percent - a.percent || a.school_name.localeCompare(b.school_name)) ?? []
   const sum = (k: 'active_buses' | 'buses' | 'students' | 'announcements_today' | 'gps_today') => d?.schools.reduce((n, s) => n + s[k], 0) ?? 0
   const waiting = d?.schools.filter((s) => s.request) ?? [], full = d?.schools.filter((s) => s.percent >= 100).length ?? 0, high = d?.schools.filter((s) => s.percent >= 80 && s.percent < 100).length ?? 0
   const columns: Column<Row>[] = [
-    { key: 'school_name', label: 'School', render: (s) => <Link to={`${BASE}/${s.school_id}`}>{s.school_name}<small className="muted block">{s.school_id}</small></Link>, csv: (s) => s.school_name },
+    { key: 'school_name', label: 'School', width: '190px', render: (s) => <Link to={`${BASE}/${s.school_id}`}>{s.school_name}<small className="muted block">{s.school_id}</small></Link>, csv: (s) => s.school_name },
     { key: 'school_id', label: 'School ID', exportOnly: true },
     { key: 'name', label: 'Package', render: (s) => <>{s.name}{s.pending_name && s.pending_from && <small className="muted block">{s.pending_name === s.name ? 'New terms' : s.pending_name} from {fmtDate(s.pending_from)}</small>}</>, csv: (s) => s.name },
-    { key: 'buses', label: 'Buses', align: 'right', render: (s) => <>{fmtNum(s.active_buses)} active<small className="muted block">{fmtNum(s.buses)} registered</small></>, sort: (s) => s.active_buses, csv: (s) => s.buses },
+    { key: 'buses', label: 'Buses', align: 'right', render: (s) => <span className="nowrap">{fmtNum(s.active_buses)} active<small className="muted block">{fmtNum(s.buses)} registered</small></span>, sort: (s) => s.active_buses, csv: (s) => s.buses },
     { key: 'active_buses', label: 'Active buses', exportOnly: true },
     { key: 'students', label: 'Bus students', align: 'right', render: (s) => fmtNum(s.students) },
-    { key: 'announcements_today', label: 'Announcements today', align: 'right', render: (s) => fmtNum(s.announcements_today) },
-    { key: 'gps_today', label: 'GPS updates today', align: 'right', render: (s) => fmtNum(s.gps_today) },
+    { key: 'announcements_today', label: 'Announced today', align: 'right', render: (s) => fmtNum(s.announcements_today) },
+    { key: 'gps_today', label: 'GPS today', align: 'right', render: (s) => fmtNum(s.gps_today) },
     { key: 'percent', label: 'Use', width: '190px', render: (s) => <Use row={s} />, csv: (s) => `${s.percent}%` },
     ...(d?.money ? [{ key: 'price_paise', label: 'Per month', align: 'right' as const, render: (s: Row) => money(s.price_paise), csv: (s: Row) => (s.price_paise ?? 0) / 100 }] : []),
-    ...(d?.can_edit ? [{ key: 'actions', label: '', render: (s: Row) => s.request ? <button className="btn btn-sm btn-primary" onClick={() => setDecide(s)}>Answer request</button> : <button className="btn btn-sm" onClick={() => setChange(s)}>Change package</button>, csv: () => '' }] : []),
+    ...(d?.can_edit ? [{ key: 'actions', label: '', render: (s: Row) => s.request ? <button className="btn btn-sm btn-primary" onClick={() => setDecide(s)}>Answer</button> : <button className="btn btn-sm" aria-label={`Change package of ${s.school_name}`} onClick={() => setChange(s)}>Change</button>, csv: () => '' }] : []),
   ]
   return <>
     <PageHeader title="Transport usage and billing" description="Counts and money only. RADX does not see where a bus is, and no child or parent." />
@@ -76,7 +76,7 @@ export function TransportUsage() {
       </div>
       <Card title="Packages" subtitle="A new price or limit counts for schools that choose the package from now on. Present schools keep their terms unless you apply the change to them.">
         <div className="tpacks">{d.packages.map((k) => <section key={k.code} className={k.active ? '' : 'off'}><header><h4>{k.name}</h4>{d.can_edit && <button className="icon-btn" aria-label={`Edit ${k.name}`} title={`Edit ${k.name}`} onClick={() => setEdit(k)}><Pencil size={15} /></button>}</header>
-          <strong>{k.by_radx ? 'By agreement' : money(k.price_paise)}</strong><ul><li>{max(k.bus_limit)} active buses</li><li>{max(k.student_limit)} bus students</li><li>GPS every {k.gps_seconds} seconds</li>{k.daily_announcements !== null && <li>{fmtNum(k.daily_announcements)} announcements a day</li>}{k.daily_gps !== null && <li>{fmtNum(k.daily_gps)} GPS updates a day</li>}</ul><small className="muted">{k.active ? `${fmtNum(k.schools)} school${k.schools === 1 ? '' : 's'}` : 'Not offered'}</small></section>)}</div></Card>
+          <strong>{k.by_radx ? 'By agreement' : money(k.price_paise)}</strong><ul><li>{count(k.bus_limit, 'active bus', 'active buses')}</li><li>{count(k.student_limit, 'bus student', 'bus students')}</li><li>GPS every {k.gps_seconds} seconds</li>{k.daily_announcements !== null && <li>{fmtNum(k.daily_announcements)} announcements a day</li>}{k.daily_gps !== null && <li>{fmtNum(k.daily_gps)} GPS updates a day</li>}</ul><small className="muted">{k.active ? `${fmtNum(k.schools)} school${k.schools === 1 ? '' : 's'}` : 'Not offered'}</small></section>)}</div></Card>
     </>}
     {edit && <EditPackage pack={edit} onClose={() => setEdit(null)} done={reload} />}
     {change && d && <ChangePackage row={change} packages={d.packages.filter((k) => k.active)} onClose={() => setChange(null)} done={reload} />}
@@ -117,7 +117,7 @@ const Enforce = ({ on, set }: { on: boolean; set: (v: boolean) => void }) => <la
 
 function Decide({ row, onClose, done }: { row: Row; onClose: () => void; done: () => Promise<void> }) {
   const q = row.request!, custom = q.package_code === 'CUSTOM', [yes, setYes] = useState(true), [enforce, setEnforce] = useState(row.enforcement === 'enforce'), [t, setT] = useState<Terms>({ price_paise: 0, bus_limit: null, student_limit: null, gps_seconds: 5, daily_announcements: null, daily_gps: null })
-  return <ActionDialog title="Answer package request" confirmLabel={yes ? 'Approve' : 'Decline'} danger={!yes} onClose={onClose} onConfirm={async (reason) => { await act('decide_request', { request_id: q.id, decision: yes ? 'approve' : 'reject', ...(yes ? { enforce, ...(custom ? t : {}) } : {}) }, reason); toast(yes ? 'Request approved' : 'Request declined'); await done() }}
+  return <ActionDialog title="Answer package request" confirmLabel={yes ? 'Approve request' : 'Decline request'} danger={!yes} onClose={onClose} onConfirm={async (reason) => { await act('decide_request', { request_id: q.id, decision: yes ? 'approve' : 'reject', ...(yes ? { enforce, ...(custom ? t : {}) } : {}) }, reason); toast(yes ? 'Request approved' : 'Request declined'); await done() }}
     description={<><b>{row.school_name}</b> asks for {q.name} instead of {q.from_name}{q.price_paise > 0 && <> and agreed to {money(q.price_paise)} a month</>}.{q.note && <> “{q.note}”</>}</>}>
     <div className="seg" role="group" aria-label="Answer"><button type="button" aria-pressed={yes} onClick={() => setYes(true)}>Approve</button><button type="button" aria-pressed={!yes} onClick={() => setYes(false)}>Decline</button></div>
     {yes ? <>{custom && <TermFields t={t} set={setT} />}<Enforce on={enforce} set={setEnforce} /><Note>A larger package starts now and is paid from next month. A smaller one starts next month.</Note></> : <p className="muted small">The school reads your reason.</p>}

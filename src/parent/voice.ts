@@ -69,7 +69,7 @@ export function useVoice(home: Home | null, watching: boolean) {
         // written down before it is spoken: a second window of the portal then stays quiet
         if ((store.get<number>(LAST) ?? 0) >= e.id) continue
         store.set(LAST, e.id)
-        if (await speak(text, l) === 'blocked') { setWaiting(text); break } else setWaiting('')
+        setWaiting(await speak(text, l) === 'blocked' ? text : '')     // while the browser waits for a tap, the newest one is offered
       }
       if (top > (store.get<number>(LAST) ?? 0)) store.set(LAST, top)
     } catch { /* offline: the next round asks again */ } finally { busy.current = false }
