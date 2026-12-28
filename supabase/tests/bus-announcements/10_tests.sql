@@ -145,6 +145,11 @@ select tt.ok('it is kept for each language', (select x->'texts'->'ta'->>'near' =
 select tt.no('a sentence cannot ask for an unknown fact', format('select public.transport_save_announcements(%L, %L)', :'s1', '{"texts":{"en":{"departed":"{bus} left, {minutes}"}}}'), 'cannot be used');
 select tt.no('nor hide which bus it is', format('select public.transport_save_announcements(%L, %L)', :'s1', '{"texts":{"en":{"near":"The bus is near"}}}'), 'must name the bus');
 select tt.no('nor hold a web address', format('select public.transport_save_announcements(%L, %L)', :'s1', '{"texts":{"en":{"near":"{bus} see https://x.test"}}}'), 'web address');
+select tt.ok('a school begins with the female voice', public.transport_announcements(:'s1')->>'voice' = 'female');
+select public.transport_save_announcements(:'s1','{"voice":"male"}') \g /dev/null
+select tt.ok('the school chooses the voice, and nothing else changes', (select x->>'voice' = 'male' and x->'off' = '["departed"]' and x->'texts'->'en'->>'stop_reached' = '{bus} is here.' from public.transport_announcements(:'s1') x));
+select tt.no('there are only two voices', format('select public.transport_save_announcements(%L, %L)', :'s1', '{"voice":"robot"}'), 'female or the male');
+select tt.no('and one of them is needed', format('select public.transport_save_announcements(%L, %L)', :'s1', '{"voice":null}'), 'female or the male');
 select tt.no('unknown announcements are refused', format('select public.transport_save_announcements(%L, %L)', :'s1', '{"off":["trip_started"]}'), 'not known');
 select tt.no('the table cannot be read around the functions', 'select * from public.transport_announcement_texts', 'permission denied');
 select public.transport_save_announcements(:'s1','{"texts":{"en":{"stop_reached":""}}}') \g /dev/null

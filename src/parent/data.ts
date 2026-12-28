@@ -13,7 +13,7 @@ export type Notice = Omit<NoticeLine, 'files'> & { files: { name: string; url: s
 export type Event = { id: number; kind: string; title: string; body: string; data: Facts; at: string; read: boolean; students: string[] }
 /** An announcement of the bus, and all of them with the wording of the school in the language of the parent. */
 export type SaidLine = { id: number; trip: string; kind: string; title: string; body: string; data: Facts; at: string; students: string[] }
-export type Said = { now: string; language: Language; texts: Texts; items: SaidLine[] }
+export type Said = { now: string; language: Language; voice?: 'female' | 'male'; texts: Texts; items: SaidLine[] }
 export type Feed = { now: string; notices: NoticeLine[]; events: Event[] }
 export type Home = { now: string; school: School; phone: string; name: string | null; language: Language; notify: Notify; push: boolean; unread: number; device: { name: string | null; activated_at: string; pin: boolean; passkey: boolean; minutes: number }; notices: NoticeLine[]; children: Child[] }
 export type Gate = { locked: boolean; signed_out: boolean; pin: boolean; minutes: number; passkey: boolean; school: School; phone_end: string; language: Language }
