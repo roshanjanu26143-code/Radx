@@ -4,6 +4,7 @@ import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthe
 import { randomToken, serviceClient, sha256Hex } from "../_shared/sms/http.ts";
 import { vapidKeys } from "../_shared/safety/push.ts";
 import { IMPORTANT, say, SPOKEN, spoken, type Language } from "../_shared/parent/messages.ts";
+import { ahead, roads } from "../_shared/transport/road.ts";
 
 // The only door for bus devices (/bus-device) and parents (/parent/). Neither has a portal login or a database role:
 // each holds a random 256-bit token, of which only the hash is stored. verify_jwt is off because every action checks its own
@@ -177,6 +178,21 @@ Deno.serve(async (req: Request) => {
         await call(db, "transport_api_device_trip", { p_token_hash: hash, p_action: text(body.do, 10), p_direction: text(body.direction, 10) || null });
         later(sendPush(db));
         return json({ ok: true });
+
+      // The road for the driver. The stops come from the database, only the own place comes from the phone. Without a key the app shows no road.
+      case "device_road": {
+        const key = Deno.env.get("GEOAPIFY_KEY");
+        const state = await call(db, "transport_api_device_state", { p_token_hash: hash });
+        if (!key) return json({ on: false, roads: [] });
+        const at = body.at, here = Number.isFinite(at?.lat) && Number.isFinite(at?.lng) && Math.abs(at.lat) <= 85 && Math.abs(at.lng) <= 180 ? [{ lat: at.lat, lng: at.lng }] : [];
+        const places = [...here, ...ahead(state, text(body.direction, 10))].slice(0, 40);
+        if (places.length < 2) return json({ on: true, roads: [] });
+        // one bus cannot use up what the service gives to all of them
+        await limit(db, `road:${hash.slice(0, 32)}`, 30, 3600);
+        await limit(db, "road:all", 400, 86_400);
+        try { return json({ on: true, roads: await roads(key, places, body.all === true, Deno.env.get("GEOAPIFY_URL") || undefined) }); }
+        catch (e) { console.error("device_road", e instanceof Error ? e.message : "failed"); throw new Refused(503, "The road could not be worked out just now."); }
+      }
 
       case "parent_home": {
         const r = await call(db, "transport_api_parent_home", { p_session_hash: hash });

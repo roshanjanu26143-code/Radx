@@ -43,7 +43,7 @@ A browser stops reading the GPS when the screen goes off. The bus app keeps the 
 
 ## Costs
 
-No paid service is used: no SMS, no map key, no push provider. The street map comes from OpenStreetMap's public tiles, as in Live tracking. Their usage policy allows normal use but gives no guarantee for heavy traffic; with thousands of parents a paid or own tile server would be the next step.
+No paid service is used: no SMS, no key for the map, no push provider. The driver's road needs a key of the routing service Geoapify, whose free plan is enough for a small fleet: save it as the function secret `GEOAPIFY_KEY`. Without it the Bus Device offers only Google Maps. The key stays in `transport-api`; the phone sends its place, and Geoapify gets that place and the stops, no names. The street map comes from OpenStreetMap's public tiles, as in Live tracking. Their usage policy allows normal use but gives no guarantee for heavy traffic; with thousands of parents a paid or own tile server would be the next step.
 
 ## Tests
 
