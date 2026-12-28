@@ -6,8 +6,8 @@ import * as queue from './queue'
 
 export const VERSION = APP === 'original' ? 'web 2.0' : 'web ' + APP
 export type Gps = 'starting' | 'ok' | 'weak' | 'searching' | 'blocked' | 'off' | 'none'
-export type Fix = { lat: number; lng: number; accuracy: number | null; speed: number | null; at: number }
-export type Status = { native: boolean; gps: Gps; fix: Fix | null; queued: number; lastSync: number | null; online: boolean; error: string; battery: number | null; charging: boolean | null; awake: boolean; background: boolean; trip: Trip | null; ended: string }
+export type Fix = { lat: number; lng: number; accuracy: number | null; speed: number | null; heading: number | null; at: number }
+export type Status = { native: boolean; gps: Gps; fix: Fix | null; queued: number; lastSync: number | null; online: boolean; error: string; battery: number | null; charging: boolean | null; awake: boolean; background: boolean; asking: boolean; trip: Trip | null; ended: string }
 type Config = { moving_seconds: number; idle_seconds: number }
 
 /** What the Android app offers to this page. It does the GPS and the sending itself, also while the screen is off. */
@@ -23,7 +23,7 @@ export const deviceInfo = () => {
 
 /** Reads the GPS of this phone, keeps every position until the school has it, and sends in batches. */
 export class Tracker {
-  status: Status = { native: !!native(), gps: 'starting', fix: null, queued: 0, lastSync: store.get<number>('transport-device-sync'), online: navigator.onLine, error: '', battery: null, charging: null, awake: false, background: !!native(), trip: null, ended: '' }
+  status: Status = { native: !!native(), gps: 'starting', fix: null, queued: 0, lastSync: store.get<number>('transport-device-sync'), online: navigator.onLine, error: '', battery: null, charging: null, awake: false, background: !!native(), asking: false, trip: null, ended: '' }
   private config: Config = { moving_seconds: 10, idle_seconds: 60 }
   private watch = 0; private timers: number[] = []; private last: { lat: number; lng: number; at: number } | null = null
   private skew = store.get<number>('transport-device-skew') || 0; private busy = false; private wait = 0; private nextTry = 0; private lock: WakeLockSentinel | null = null; private running = false
@@ -61,16 +61,18 @@ export class Tracker {
   private listen() {
     if (!navigator.geolocation) { this.set({ gps: 'none' }); return }
     navigator.geolocation.clearWatch(this.watch)
+    // until somebody answers the question of the phone there is neither a place nor an error
+    navigator.permissions?.query({ name: 'geolocation' }).then(p => { const f = () => this.set({ asking: p.state === 'prompt' }); f(); p.onchange = f }).catch(() => {})
     this.watch = navigator.geolocation.watchPosition(this.seenAt, e => this.set({ gps: e.code === 1 ? 'blocked' : e.code === 2 ? 'off' : 'searching' }), { enableHighAccuracy: true, maximumAge: 0, timeout: 30_000 })
   }
   private seenAt = (g: GeolocationPosition) => {
-    const c = g.coords, now = Date.now(), speed = c.speed === null || Number.isNaN(c.speed) ? null : Math.round(c.speed * 36) / 10
-    this.set({ gps: c.accuracy > 100 ? 'weak' : 'ok', fix: { lat: c.latitude, lng: c.longitude, accuracy: Math.round(c.accuracy), speed, at: now } })
+    const c = g.coords, now = Date.now(), speed = c.speed === null || Number.isNaN(c.speed) ? null : Math.round(c.speed * 36) / 10, heading = c.heading === null || Number.isNaN(c.heading) ? null : Math.round(c.heading)
+    this.set({ asking: false, gps: c.accuracy > 100 ? 'weak' : 'ok', fix: { lat: c.latitude, lng: c.longitude, accuracy: Math.round(c.accuracy), speed, heading, at: now } })
     if (c.accuracy > 200) return // a guess from the mobile network, not a place on a road
     const moved = this.last ? metres(this.last.lat, this.last.lng, c.latitude, c.longitude) : Infinity, moving = (speed ?? 0) >= 5 || moved > Math.max(40, c.accuracy)
     if (this.last && now - this.last.at < (moving ? this.config.moving_seconds : this.config.idle_seconds) * 1000 - 500) return
     this.last = { lat: c.latitude, lng: c.longitude, at: now }
-    void queue.add({ lat: c.latitude, lng: c.longitude, speed, heading: c.heading === null || Number.isNaN(c.heading) ? null : Math.round(c.heading), accuracy: Math.round(c.accuracy), t: now + this.skew })
+    void queue.add({ lat: c.latitude, lng: c.longitude, speed, heading, accuracy: Math.round(c.accuracy), t: now + this.skew })
       .then(() => this.sync()).catch(() => this.set({ error: 'This phone has no space left to keep positions.' }))
   }
   private beat = () => {

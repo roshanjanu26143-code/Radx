@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BatteryCharging, BatteryLow, BatteryMedium, BusFront, Check, CloudUpload, LocateFixed, MapPin, MonitorSmartphone, Phone, Play, RefreshCw, Route, ScanLine, Signal, SignalZero, Smartphone, Square, Sunrise, Sunset, TriangleAlert, UsersRound, WifiOff } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { BatteryCharging, BatteryLow, BatteryMedium, BusFront, Check, CloudUpload, LocateFixed, Map as MapIcon, MapPin, MonitorSmartphone, Phone, Play, RefreshCw, Route, ScanLine, Signal, SignalZero, Smartphone, Square, Sunrise, Sunset, TriangleAlert, UsersRound, WifiOff } from 'lucide-react'
 import { api, ApiError, isOffline, messageOf, store } from '../shared/api'
 import { ago, atStop, clock, dayIn, directionName, nextStop, planTime, type Direction, type NextTrip, type School, type Trip, type TripStop } from '../shared/types'
 import { Crest, Dialog, Install, Loading, Problem, RouteLine, serverNow, setServerNow, ThemeChoice } from '../shared/ui'
@@ -8,9 +8,11 @@ import { started, updatesFor } from '../shared/update'
 import UpdateNotice, { AppVersion } from '../shared/UpdateNotice'
 import { deviceInfo, native, TOKEN, Tracker, type Gps, type Status } from './tracker'
 
+const BusMap = lazy(() => import('../shared/BusMap'))
+
 type Person = { name: string; phone: string | null } | null
 type Bus = { number: string | null; registration: string; status: string; capacity: number | null; students: number }
-type State = { now: string; school: School; bus: Bus; driver: Person; cleaner: Person; route: { name: string | null; start: string | null; end: string | null; stops: { name: string; pickup: string | null; drop: string | null; placed: boolean }[] }; device: { activated_at: string }; config: { moving_seconds: number; idle_seconds: number }; trip: Trip | null; last_trip: Trip | null; next: NextTrip }
+type State = { now: string; school: School; bus: Bus; driver: Person; cleaner: Person; route: { name: string | null; start: string | null; end: string | null; stops: { name: string; pickup: string | null; drop: string | null; placed: boolean; lat?: number | null; lng?: number | null }[] }; place?: { lat: number; lng: number } | null; device: { activated_at: string }; config: { moving_seconds: number; idle_seconds: number }; trip: Trip | null; last_trip: Trip | null; next: NextTrip }
 type Peek = { school: School; replaces: boolean; bus: { number: string | null; registration: string; route: string | null } }
 
 const codeIn = (text: string) => { const m = /#activate=([\w-]{20,100})/.exec(text); return m ? m[1] : /^[\w-]{20,100}$/.test(text.trim()) ? text.trim() : null }
@@ -66,8 +68,8 @@ const GPS: Record<Gps, { label: string; good: boolean; help?: string }> = {
   blocked: { label: 'Not allowed', good: false, help: 'Allow location for this app in the phone settings.' }, off: { label: 'Switched off', good: false, help: 'Turn on Location in the phone settings.' }, none: { label: 'No GPS', good: false, help: 'This device has no GPS. Use another phone.' },
 }
 
-type Tab = 'trip' | 'stops' | 'crew' | 'phone'
-const TABS: [Tab, string, typeof Route][] = [['trip', 'Trip', BusFront], ['stops', 'Stops', Route], ['crew', 'Crew', UsersRound], ['phone', 'Phone', Smartphone]]
+type Tab = 'trip' | 'map' | 'stops' | 'crew' | 'phone'
+const TABS: [Tab, string, typeof Route][] = [['trip', 'Trip', BusFront], ['map', 'Map', MapIcon], ['stops', 'Stops', Route], ['crew', 'Crew', UsersRound], ['phone', 'Phone', Smartphone]]
 
 /**
  * One screen for a driver who has a second to look. The field at the top says whether the bus can be seen: yellow is fine, grey waits
@@ -94,24 +96,25 @@ function Dashboard({ token, fresh, onSeen, onEnded }: { token: string; fresh: bo
   if (!state || !s) return problem ? <main className="center"><Problem>{problem}</Problem><button className="btn" onClick={() => void load()}>Try again</button></main> : <Loading label={s && !s.online ? 'Waiting for an internet connection' : 'Opening your bus'}/>
   const { bus, route } = state, trip = s.lastSync ? s.trip : state.trip, gps = GPS[s.gps], late = !s.lastSync || Date.now() - s.lastSync > 3 * 60_000, lowBattery = s.battery !== null && s.battery < 25 && !s.charging
   const synced = s.lastSync ? ago(new Date(s.lastSync).toISOString(), Date.now()) : '', waiting = s.queued ? `${s.queued} waiting` : ''
-  const fixable = s.gps === 'blocked' || s.gps === 'off'
-  const [tone, headline, say]: ['good' | 'wait' | 'bad', string, string] = !gps.good && s.gps !== 'weak' ? [s.gps === 'searching' ? 'wait' : 'bad', 'No location', `${gps.label}. ${gps.help}`]
+  const asking = s.asking && !s.fix, fixable = asking || s.gps === 'blocked' || s.gps === 'off'
+  const [tone, headline, say]: ['good' | 'wait' | 'bad', string, string] = asking ? ['bad', 'Allow location', 'Tap “Allow” when this phone asks for its location.'] : !gps.good && s.gps !== 'weak' ? [s.gps === 'searching' ? 'wait' : 'bad', 'No location', `${gps.label}. ${gps.help}`]
     : !s.online ? ['wait', 'Saving offline', `No internet${waiting && ', ' + waiting}. Nothing is lost.`]
     : late && s.queued ? ['wait', 'Catching up', `${waiting}, being sent now.`]
     : s.fix ? ['good', 'Sending location', s.gps === 'weak' ? `Weak signal. ${gps.help}` : s.queued ? waiting : `All sent, ${synced || 'just now'}`] : ['wait', 'Finding location', 'This takes a moment under the open sky.']
   const Icon = tone === 'good' ? Check : tone === 'bad' ? TriangleAlert : s.online ? LocateFixed : WifiOff
   const alarm = tone === 'bad' || lowBattery || (s.native && !s.background)
-  return <div className={'drive ' + tone}>
-    <header className="field"><div className="field-top"><Crest school={state.school}/><span className="plate">{bus.registration}</span></div>
+  return <div className={'drive ' + tone + (tab === 'map' ? ' on-map' : '')}>
+    {tab !== 'map' && <header className="field"><div className="field-top"><Crest school={state.school}/><span className="plate">{bus.registration}</span></div>
       {bus.number ? <h1 className="bus-no"><span>Bus</span> {bus.number}</h1> : <h1 className="bus-no named">{route.name || 'School bus'}</h1>}
-      <div className="live" role="status"><i><Icon size={26} strokeWidth={3} aria-hidden/></i><p><b>{headline}</b><span className="num">{say}</span></p>{fixable && <button className="btn dark" onClick={() => tracker.current?.fixPermissions()}>Check again</button>}</div>
-    </header>
+      <div className="live" role="status"><i><Icon size={26} strokeWidth={3} aria-hidden/></i><p><b>{headline}</b><span className="num">{say}</span></p>{fixable && <button className="btn dark" onClick={() => tracker.current?.fixPermissions()}>{asking ? 'Ask again' : 'Check again'}</button>}</div>
+    </header>}
     <main className="main" ref={main} key={tab}>
       {tab === 'trip' && <>
         {fresh && <div className="note good enter"><Check size={24} aria-hidden/><div><b>This phone is activated.</b> Keep it charging near the windscreen, with this app open.<br/><button className="text-btn" onClick={onSeen}>Got it</button></div></div>}
         <Problem>{problem || s.error}</Problem>
         {lowBattery && <div className="note bad" role="alert"><BatteryLow size={24} aria-hidden/><div><b>Battery {s.battery}%.</b> Plug in the charger.</div></div>}</>}
       {tab === 'trip' && <TripPanel key={trip?.id || 'none'} token={token} trip={trip} state={state} reload={async () => { await tracker.current?.sync(true); await load() }}/>}
+      {tab === 'map' && <DriveMap trip={trip} state={state} s={s} say={<button className="map-say" onClick={() => setTab('trip')}><i><Icon size={18} strokeWidth={3} aria-hidden/></i><b role="status">{headline}</b></button>}/>}
       {tab === 'stops' && <Stops trip={trip} state={state}/>}
       {tab === 'crew' && <section className="stack enter"><h2>Crew</h2><ul className="sheet">{([['Driver', state.driver], ['Attendant', state.cleaner]] as [string, Person][]).map(([role, p]) => <li key={role} className="person"><div><span className="soft">{role}</span><b>{p?.name || 'Not assigned'}</b>{p?.phone && <span className="num">{p.phone}</span>}</div>{p?.phone && <a className="btn call" href={'tel:' + p.phone.replace(/[^\d+]/g, '')} aria-label={`Call ${p.name}`}><Phone size={22} aria-hidden/>Call</a>}</li>)}</ul></section>}
       {tab === 'phone' && <>
@@ -134,6 +137,16 @@ function Dashboard({ token, fresh, onSeen, onEnded }: { token: string; fresh: bo
   </div>
 }
 const Health = ({ icon, name, value, sub, good }: { icon: ReactNode; name: string; value: string; sub?: string; good: boolean }) => <div className={good ? '' : 'is-bad'}><dt>{icon}{name}</dt><dd><b className="num">{value}</b>{sub && <span className="soft num">{sub}</span>}</dd></div>
+
+/** The map alone on the screen: this bus where the phone knows it to be, the stops, and the next one. Without a trip the stops of the route. */
+const WORDS = { map: 'Map with this bus', yours: 'Next stop', school: 'School', bus: 'Bus', route: 'Whole route', show: 'Show on the map', closer: 'Closer', wider: 'Wider', streets: 'Streets', satellite: 'Satellite', hybrid: 'Satellite with names', kind: 'Map type', large: 'Large map', failed: 'The street map could not be loaded. The bus and the stops are still shown.', noPhoto: 'The satellite pictures could not be loaded. The street map is shown.' }
+function DriveMap({ trip, state: { bus, route, place, next: plan }, s, say }: { trip: Trip | null; state: State; s: Status; say: ReactNode }) {
+  const blank = { planned_at: null, arrived_at: null, departed_at: null, passed: false, eta: null, basis: null } as const, { fix } = s
+  const stops: TripStop[] = trip ? trip.stops : [...route.stops.map((x, i) => ({ key: String(i), name: x.name, lat: x.lat ?? null, lng: x.lng ?? null, ...blank })), ...(place ? [{ key: 'school', name: 'School', ...place, ...blank }] : [])]
+  const at = trip && atStop(trip), next = trip && nextStop(trip), show = at || next, old = !fix || Date.now() - fix.at > 90_000, time = show && (show.arrived_at || show.eta || show.planned_at)
+  return <Suspense fallback={<Loading label="Opening the map"/>}><BusMap position={fix && { lat: fix.lat, lng: fix.lng, speed: fix.speed, heading: fix.heading ?? null, at: new Date(fix.at).toISOString() }} stops={stops} path={null} mine={next?.key || null} stale={old} label={bus.number ? 'Bus ' + bus.number : 'This bus'} detail={!old && fix?.speed != null ? `${Math.round(fix.speed)} km/h` : ''} top={78} words={WORDS}>
+    <section className="map-next"><p>{at ? 'Now at' : next ? 'Next stop' : trip ? directionName(trip.direction) : 'No trip is running'}</p><div><h2>{show ? show.name : trip ? trip.stops.length ? 'All stops reached' : 'Trip is running' : plan ? directionName(plan.direction) : 'Ready to start'}</h2>{(time || (!trip && plan)) && <b className="num">{clock(time || plan!.at)}</b>}</div></section></BusMap>{say}</Suspense>
+}
 
 /** The whole route: with its times while a trip runs, otherwise the timetable of both ways. */
 function Stops({ trip, state: { route } }: { trip: Trip | null; state: State }) {

@@ -378,4 +378,11 @@ export const te: Record<string, string> = {
   "Show on the map": "మ్యాప్‌లో చూపించు",
   "Closer": "దగ్గరగా",
   "Wider": "దూరంగా",
+  "Streets": "వీధులు",
+  "Satellite": "శాటిలైట్",
+  "Satellite with names": "శాటిలైట్, పేర్లతో",
+  "Map type": "మ్యాప్ రకం",
+  "Large map": "పెద్ద మ్యాప్",
+  "Details": "వివరాలు",
+  "The satellite pictures could not be loaded. The street map is shown.": "శాటిలైట్ చిత్రాలు లోడ్ కాలేదు. వీధి మ్యాప్ చూపిస్తున్నాం.",
 }

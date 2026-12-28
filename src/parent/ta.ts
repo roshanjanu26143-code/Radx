@@ -378,4 +378,11 @@ export const ta: Record<string, string> = {
   "Show on the map": "வரைபடத்தில் காட்டு",
   "Closer": "பெரிதாக்கு",
   "Wider": "சிறிதாக்கு",
+  "Streets": "தெருக்கள்",
+  "Satellite": "செயற்கைக்கோள்",
+  "Satellite with names": "செயற்கைக்கோள், பெயர்களுடன்",
+  "Map type": "வரைபட வகை",
+  "Large map": "பெரிய வரைபடம்",
+  "Details": "விவரங்கள்",
+  "The satellite pictures could not be loaded. The street map is shown.": "செயற்கைக்கோள் படங்களை ஏற்ற முடியவில்லை. தெரு வரைபடம் காட்டப்படுகிறது.",
 }
