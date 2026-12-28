@@ -19,7 +19,13 @@ Built on [transport-2.md](transport-2.md) and [parent-portal.md](parent-portal.m
 
 ## The voice
 
-The phone speaks with its own text-to-speech engine through the browser (Web Speech API). There is no speech service, no key and no cost for each announcement. The language is the one chosen under Account. If the phone has no Tamil or Telugu voice, it speaks English and Account explains how to add one.
+There is no speech service, no key and no cost for each announcement. The language is the one chosen under Account.
+
+- **English** is spoken by the text-to-speech engine of the phone, through the browser (Web Speech API).
+- **Tamil and Telugu** are played from ready-made clips in `public/transport/voice`, because most computers and many phones have no voice for them. `src/parent/clip-rules.ts` picks the clips and `clips.ts` joins them. A phone loads only the clips it needs (about 8 KB each) and keeps them. Clips cannot say names: they say "your stop", and a long registration number is shortened to its last four digits. They keep to the standard sentence; the school's own wording is in the notification.
+- A phone that has its own Tamil or Telugu voice offers it under Account. That voice also says the stop, the child and the school's own wording. If one way fails, the other is tried.
+
+The words of the clips are in `scripts/voice/make.py`, which makes them again with Indic-TTS of AI4Bharat (MIT). The notice that must stay with them is `public/transport/voice/NOTICE.txt`.
 
 **Limit:** a web page can speak only while it is open on the screen. With the phone locked, the announcement arrives as a written notification. On the Bus page the screen stays on while the bus is on its way. Speaking with the phone locked would need a native Android app for parents.
 

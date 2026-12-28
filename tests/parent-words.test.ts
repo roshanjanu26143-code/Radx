@@ -4,6 +4,7 @@ import { ta } from '../src/parent/ta'
 import { te } from '../src/parent/te'
 import { say, SPOKEN, spoken, STANDARD, type Language } from '../supabase/functions/_shared/parent/messages'
 import { due, voiceFor } from '../src/parent/voice-rules'
+import { busClips, clipsFor } from '../src/parent/clip-rules'
 import { summary, type Exam, type Paper } from '../src/parent/results'
 
 let bad = 0
@@ -68,4 +69,16 @@ s = exam([paper({}), paper({ mark: 34 })]); ok(s.status === 'Fail' && s.grade !=
 s = exam([paper({}), paper({ mark: null, absent: true })]); ok(s.percent === 40 && s.status === 'Fail', 'absent counts as 0 of the maximum')
 s = exam([paper({}), paper({ mark: null, missing: true })]); ok(s.status === 'Incomplete' && s.grade === '' && s.max === 100, 'a missing mark is not invented')
 s = exam([paper({}), paper({ mark: null, ready: false })]); ok(s.status === 'Incomplete' && s.max === 100 && s.open === 1, 'nor one that is not published')
+// ---- the ready-made Tamil and Telugu clips ----
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b), T0 = Date.parse('2027-01-11T02:30:00Z'), eta = (min: number) => new Date(T0 + min * 60_000).toISOString()
+ok(same(busClips('Bus 7'), ['b7']) && same(busClips('Bus 07'), ['b7']) && same(busClips('TN 01 AB 4079'), ['bus', 'd4', 'd0', 'd7', 'd9']) && same(busClips('Bus 7B'), ['bus', 'd7', 'lB']) && same(busClips('Bus Lotus'), ['school-bus']) && same(busClips('Bus 0'), ['bus', 'd0']) && same(busClips('Bus 101'), ['bus', 'd1', 'd0', 'd1']), 'the number of a bus in clips')
+ok(same(clipsFor('near', { bus: 'Bus 7', eta: eta(4.8) }, T0), ['b7', 'near', 'm5']) && same(clipsFor('held_up', { bus: 'Bus 7', eta: eta(90) }, T0), ['b7', 'held-up', 'near', 'hour']) && same(clipsFor('delayed', { bus: 'Bus 7', minutes: 12 }, T0), ['b7', 'late-by', 'm12', 'late']), 'the minutes are the real ones')
+ok(clipsFor('near', { bus: 'Bus 7' }, T0) === null && clipsFor('one_minute', { bus: 'Bus 7', eta: eta(-1) }, T0) === null && clipsFor('delayed', { bus: 'Bus 7' }, T0) === null && clipsFor('near', { eta: eta(3) }, T0) === null && clipsFor('results', { bus: 'Bus 7' }, T0) === null, 'nothing is said that is not known')
+const need = new Set(['example', 'started', 'at-school', 'finished'])
+ok(same(clipsFor('trip_started', { bus: 'Bus 7' }, T0), ['b7', 'started']) && same(clipsFor('trip_completed', { bus: 'Bus 7', direction: 'evening' }, T0), ['b7', 'finished']) && same(clipsFor('trip_completed', { bus: 'Bus 7', direction: 'morning' }, T0), ['b7', 'at-school']), 'the start and the end of a trip')
+for (let n = 1; n <= 100; n++) need.add(`b${n}`)
+for (const c of '0123456789') need.add('d' + c); for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') need.add('l' + c)
+for (const kind of SPOKEN) for (let n = 1; n <= 61; n++) for (const bus of ['Bus 7', 'KA 05 1234', 'Bus Lotus']) for (const c of clipsFor(kind, { bus, minutes: n, eta: eta(n) }, T0) ?? []) need.add(c)
+for (const l of ['ta', 'te']) { const there = new Set(readdirSync(`public/transport/voice/${l}`).map(f => f.replace('.mp3', ''))); ok([...need].every(c => there.has(c)) && [...there].every(c => need.has(c)), `every clip exists in ${l}, and none too many: ` + [...need].filter(c => !there.has(c)) + ' / ' + [...there].filter(c => !need.has(c))) }
+
 console.log(bad ? `${bad} problems` : `${words.size} sentences in Tamil and Telugu, results right`); process.exit(bad ? 1 : 0)
