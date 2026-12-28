@@ -23,7 +23,7 @@ type Spot = [number, number]
  * The view "bus" keeps the bus and the own stop in sight until somebody moves the map. `top` is covered by other
  * things; the `children` stand at the foot of the map, below its buttons.
  */
-export default function BusMap({ position, stops, path, mine, stale, label, detail, top, words, large, setLarge, children }: { position: Position | null; stops: TripStop[]; path: Spot[] | null; mine: string | null; stale: boolean; label: string; detail: string; top: number; words: MapWords; large?: boolean; setLarge?: (v: boolean) => void; children?: ReactNode }) {
+export default function BusMap({ position, stops, path, mine, stale, label, detail, others, onPick, focus, credit, top, words, large, setLarge, children }: { position: Position | null; stops: TripStop[]; path: Spot[] | null; mine: string | null; stale: boolean; label: string; detail: string; others?: { key: string; line: Spot[] }[]; onPick?: (key: string) => void; focus?: Spot; credit?: string; top: number; words: MapWords; large?: boolean; setLarge?: (v: boolean) => void; children?: ReactNode }) {
   const host = useRef<HTMLDivElement>(null), map = useRef<L.Map | null>(null), foot = useRef<HTMLDivElement>(null), bus = useRef<L.Marker | null>(null), places = useRef<L.LayerGroup | null>(null), frame = useRef(0), [view, setView] = useState<View | null>('bus'), [failed, setFailed] = useState(false), [kind, setKind] = useState<Kind>(() => { const k = store.get<Kind>('map-kind'); return k && KINDS.includes(k) ? k : 'streets' }), [noPhoto, setNoPhoto] = useState(false), [asking, setAsking] = useState(false), fitted = useRef('')
   const placed = stops.filter(s => s.lat !== null && s.lng !== null), own = placed.find(s => s.key === mine), marks = placed.map(s => s.key + s.lat + s.lng + (s.arrived_at || s.passed ? 1 : 0)).join()
   // the name of the own stop steps aside when the bus stands right next to it
@@ -41,6 +41,8 @@ export default function BusMap({ position, stops, path, mine, stale, label, deta
     // Leaflet ends a running zoom by a timer that it does not stop when the map is removed; the mark tells that timer to do nothing
     return () => { cancelAnimationFrame(frame.current); size.disconnect(); (m as unknown as { _animatingZoom: boolean })._animatingZoom = false; m.remove(); map.current = null; bus.current = null; fitted.current = '' }
   }, [])
+  const picked = useRef(onPick); picked.current = onPick
+  useEffect(() => { const c = map.current!.attributionControl; if (!credit) return; c.addAttribution(credit); return () => { c.removeAttribution(credit) } }, [credit])
   // the pictures under it all; when satellite pictures do not come, the streets do
   useEffect(() => {
     const m = map.current!; let bad = 0; setFailed(false)
@@ -50,6 +52,7 @@ export default function BusMap({ position, stops, path, mine, stale, label, deta
   }, [kind])
   useEffect(() => {
     const g = places.current!; g.clearLayers()
+    for (const o of others || []) { L.polyline(o.line, { color: '#fff', weight: 10, opacity: .95, interactive: false }).addTo(g); L.polyline(o.line, { color: '#6B7480', weight: 6, interactive: false }).addTo(g); L.polyline(o.line, { weight: 34, opacity: 0 }).on('click', () => picked.current?.(o.key)).addTo(g) }
     if (path && path.length > 1) { L.polyline(path, { color: '#fff', weight: 11, opacity: .95, interactive: false }).addTo(g); L.polyline(path, { color: '#B45309', weight: 6, interactive: false }).addTo(g) }
     else if (placed.length > 1) L.polyline(placed.map(s => [s.lat!, s.lng!] as Spot), { color: '#B45309', weight: 5, dashArray: '1 11', interactive: false }).addTo(g)
     for (const s of placed) {
@@ -57,7 +60,7 @@ export default function BusMap({ position, stops, path, mine, stale, label, deta
       const html = tag ? `<div class="pin">${me ? MINE : SCHOOL}<div class="pin-tag">${escape(tag)}</div></div>` : `<div class="stop-pin${s.arrived_at || s.passed ? ' done' : ''}"></div>`
       L.marker([s.lat!, s.lng!], { title: s.name, alt: s.name, keyboard: false, zIndexOffset: me ? 500 : school ? 400 : 0, icon: L.divIcon({ className: '', iconSize: [0, 0], html }) }).bindPopup(escape(s.name), { closeButton: false }).addTo(g)
     }
-  }, [marks, path, mine, words.yours, words.school]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [marks, path, others, mine, words.yours, words.school]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const m = map.current; if (!m) return
     if (!position) { bus.current?.remove(); bus.current = null; return }
@@ -78,7 +81,7 @@ export default function BusMap({ position, stops, path, mine, stale, label, deta
 
   // what the chosen view shows; without a bus the view "bus" shows the stops
   const waiting = own && !own.arrived_at && !own.passed ? own : null, all = placed.map(s => [s.lat!, s.lng!] as Spot), at: Spot | null = position && [position.lat, position.lng]
-  const spots: Spot[] = view === 'stop' && own ? [[own.lat!, own.lng!]] : view === 'bus' && at ? [at, ...(waiting ? [[waiting.lat!, waiting.lng!] as Spot] : [])] : at ? [at, ...all] : all
+  const spots: Spot[] = view === 'stop' && own ? [[own.lat!, own.lng!]] : view === 'bus' && at ? [at, ...(focus ? [focus] : waiting ? [[waiting.lat!, waiting.lng!] as Spot] : [])] : [...(at ? [at] : []), ...all, ...(path || [])]
   const key = `${large ? 1 : 0}|${view}|${at ? 1 : 0}|${waiting?.key || ''}|${placed.length}`
   useEffect(() => {
     const m = map.current; if (!m || !view || !spots.length) return
@@ -86,12 +89,12 @@ export default function BusMap({ position, stops, path, mine, stale, label, deta
     // what lies over the lower part of the map: the buttons, and what the page puts below them
     // on a phone held sideways they stand at the left
     const f = foot.current!, beside = f.offsetWidth < m.getSize().x * .6, pad = beside ? 0 : Math.max(0, m.getSize().y - f.offsetTop), left = beside ? f.offsetLeft + f.offsetWidth : 0
-    const box = L.latLngBounds(spots), first = !fitted.current, side = Math.min(86, m.getSize().x * .21), room = { paddingTopLeft: [left + side, top + 52] as L.PointTuple, paddingBottomRight: [side, pad + 36] as L.PointTuple, maxZoom: 16 }
+    const box = L.latLngBounds(spots), first = !fitted.current, side = Math.min(86, m.getSize().x * .21), room = { paddingTopLeft: [left + side, top + 52] as L.PointTuple, paddingBottomRight: [side, pad + 36] as L.PointTuple, maxZoom: focus ? 17 : 16 }
     if (fitted.current === key) {
       // the same view: move only when something has left the free part of the map, or when the bus is so near that a closer look helps
       const size = m.getSize(), free = L.bounds([left + 30, top], [size.x - 30, size.y - pad]), inside = spots.every(s => free.contains(m.latLngToContainerPoint(s)))
       if (inside && m.getBoundsZoom(box, false, L.point(left + side * 2, top + pad + 88)) < m.getZoom() + 2) return
-      if (inside && m.getZoom() >= 16) return
+      if (inside && m.getZoom() >= (focus ? 17 : 16)) return
     }
     fitted.current = key; m.fitBounds(box, { ...room, animate: !first })
   })
