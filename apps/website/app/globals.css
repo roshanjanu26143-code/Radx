@@ -44,7 +44,7 @@ code { font-family: var(--mono); font-size: .82em; overflow-wrap: anywhere; }
 /* header: takes the colour of the page */
 .site-notice { max-width: none; text-align: center; padding: 10px 24px; background: var(--ink); color: #fff; font-size: 1rem; }
 .site-head { position: sticky; top: 0; z-index: 20; background: var(--ground); } .site-head .wrap { display: flex; align-items: center; justify-content: space-between; height: 76px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; font-size: 1.7rem; font-weight: 800; font-stretch: 78%; color: var(--ink); text-decoration: none; line-height: 1; }
+.brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); } .brand-word { height: 19px; width: auto; }
 #site-nav { display: flex; align-items: center; gap: 30px; } #site-nav a:not(.btn) { color: var(--ink); font-weight: 550; text-decoration: none; padding: 8px 0; border-bottom: 3px solid transparent; } #site-nav a:not(.btn):hover, #site-nav a[aria-current] { border-color: var(--ink); }
 .menu-btn { display: none; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--ink); cursor: pointer; }
 
