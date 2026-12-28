@@ -4,7 +4,7 @@ import { api, isOffline, messageOf, store } from '../transport2/shared/api'
 import Scanner from '../transport2/shared/Scanner'
 import type { School } from '../transport2/shared/types'
 import { Dialog, isApple, isInstalled, useInstall } from '../transport2/shared/ui'
-import { ask, deviceName, SCHOOL, SESSION, type Home } from './data'
+import { ask, deviceName, NAME, SCHOOL, SESSION, type Home } from './data'
 import { classOf, languageNow, LANGUAGES, t, type Language } from './i18n'
 import { colourOf, Crest, Photo, Problem, Spinner } from './parts'
 
@@ -17,7 +17,7 @@ function keepSchoolInApp(qr: string) {
   if (!isApple() || isInstalled()) return
   const o = location.origin, link = document.querySelector<HTMLLinkElement>('link[rel=manifest]')
   history.replaceState(null, '', `/parent/?school=${qr}`)
-  if (link) link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: 'Acadamix Parent', short_name: 'Parent', start_url: `${o}/parent/?school=${qr}`, scope: `${o}/parent/`, display: 'standalone', background_color: '#14171A', theme_color: '#14171A', icons: [{ src: `${o}/transport/portal-512.png`, sizes: '512x512', type: 'image/png' }] }))
+  if (link) link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: NAME, short_name: 'Parent Portal', start_url: `${o}/parent/?school=${qr}`, scope: `${o}/parent/`, display: 'standalone', background_color: '#14171A', theme_color: '#14171A', icons: [{ src: `${o}/transport/portal-512.png`, sizes: '512x512', type: 'image/png' }] }))
 }
 export function InstallOffer() {
   const how = useInstall()
@@ -38,7 +38,7 @@ export default function Activate({ why, done, speak }: { why: string; done: () =
     return () => { live = false }
   }, [qr]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const top = <div className="speak" role="radiogroup" aria-label={t('Language')}><Languages size={18} aria-hidden/>{LANGUAGES.map(([k, name]) => <button key={k} role="radio" aria-checked={languageNow() === k} lang={k} onClick={() => speak(k)}>{name}</button>)}</div>
+  const top = <><p className="app-name"><img src="/transport/portal-192.png" alt="" width="44" height="44"/>{NAME}</p><div className="speak" role="radiogroup" aria-label={t('Language')}><Languages size={18} aria-hidden/>{LANGUAGES.map(([k, name]) => <button key={k} role="radio" aria-checked={languageNow() === k} lang={k} onClick={() => speak(k)}>{name}</button>)}</div></>
   if (family) return <main className="welcome enter"><div className="win"><span className="tick"><Check size={44} strokeWidth={3.5} aria-hidden/></span><Crest school={family.school} size={56}/><h1>{t('This phone is activated')}</h1><p>{family.school.name}</p></div>
     <ul className="card list found">{family.children.map((c, i) => <li key={c.id} className="line-row" style={{ animationDelay: .35 + i * .12 + 's' }}><Photo child={c} colour={colourOf(family.children, c.id)} size={48}/><span><b>{c.name}</b><small>{classOf(c)}</small></span></li>)}</ul>
     <button className="btn big wide" onClick={done}>{t('Open the portal')}</button><InstallOffer/></main>

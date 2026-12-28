@@ -3,7 +3,7 @@ import { Delete, Fingerprint } from 'lucide-react'
 import { platformAuthenticatorIsAvailable, startAuthentication, startRegistration, WebAuthnAbortService, type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { ApiError, messageOf } from '../transport2/shared/api'
 import { Dialog } from '../transport2/shared/ui'
-import { ask, signals, type Gate } from './data'
+import { ask, NAME, signals, type Gate } from './data'
 import { t } from './i18n'
 import { Crest, Problem } from './parts'
 
@@ -46,7 +46,7 @@ export function LockScreen({ gate, open }: { gate: Gate; open: () => void }) {
   // asked once by itself, unless the parent has signed out on purpose
   useEffect(() => { if (!gate.passkey || gate.signed_out || tried.current) return; const go = () => { if (document.hidden || tried.current) return; tried.current = true; void bio() }; go(); document.addEventListener('visibilitychange', go); return () => document.removeEventListener('visibilitychange', go) }, [gate, bio])
   const pin = async (v: string) => { WebAuthnAbortService.cancelCeremony(); setBusy(true); setProblem(''); try { await ask('portal_unlock', { pin: v }); open() } catch (e) { setProblem(messageOf(e)) } finally { setBusy(false) } }
-  return <main className="lock"><div className="lock-school"><Crest school={gate.school}/><b>{gate.school.name}</b></div>
+  return <main className="lock"><p className="app-name"><img src="/transport/portal-192.png" alt="" width="44" height="44"/>{NAME}</p><div className="lock-school"><Crest school={gate.school}/><b>{gate.school.name}</b></div>
     <PinPad title={gate.signed_out ? t('Sign in') : t('Enter your PIN')} text={gate.signed_out ? t('You signed out on this phone. Your PIN opens the portal for the number ending in {n}.', { n: gate.phone_end }) : undefined} problem={problem} busy={busy} onPin={p => void pin(p)} extra={gate.passkey ? { label: t('Use fingerprint or face'), run: () => void bio() } : undefined}/>
     <button className="link" onClick={() => setHelp(true)}>{t('Forgot your PIN?')}</button>
     <Dialog open={help} onClose={() => setHelp(false)} label={t('Forgot your PIN?')}><div className="stack"><h2>{t('Forgot your PIN?')}</h2><p>{t('Ask the school office for a new access code. Then remove the access from this phone and activate it again with the new code.')}</p>

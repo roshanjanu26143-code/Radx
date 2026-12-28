@@ -1,61 +1,90 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { LocateFixed } from 'lucide-react'
+import { BusFront, MapPin, Minus, Plus, Route } from 'lucide-react'
 import type { Position, TripStop } from './types'
 
-const BUS = '<svg viewBox="0 0 34 64" width="34" height="64" aria-hidden="true"><rect x="0" y="9" width="4" height="9" rx="2" fill="#181b1f"/><rect x="30" y="9" width="4" height="9" rx="2" fill="#181b1f"/><rect x="3" y="1" width="28" height="62" rx="7" fill="#FBBF24" stroke="#181b1f" stroke-width="2"/><path d="M7 13q10-6 20 0v6H7z" fill="#181b1f"/><path d="M7 55h20v4H7z" fill="#181b1f"/><path d="M8 24h18v26H8z" fill="#FDE08A"/><path d="M13 24h2v26h-2zM19 24h2v26h-2z" fill="#D97706"/></svg>'
+const icon = (inner: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`
+const BUS = icon('<path d="M4 6 2 7M10 6h4M22 7l-2-1"/><rect width="16" height="16" x="4" y="3" rx="2"/><path d="M4 11h16M8 15h.01M16 15h.01M6 19v2M18 21v-2"/>')
+const place = (kind: 'mine' | 'school', color: string, inner: string) => `<svg class="place ${kind}" viewBox="0 0 42 50" aria-hidden="true"><path d="M21 49C15 41 3 32 3 20a18 18 0 0 1 36 0c0 12-12 21-18 29z" fill="${color}" stroke="#fff" stroke-width="2.5"/><g transform="translate(10.5 9.5) scale(.875)" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`
+const MINE = place('mine', '#1D4ED8', '<circle cx="12" cy="7" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>'), SCHOOL = place('school', '#14171A', '<path d="M12 3 2.5 8 12 13l9.5-5zM6 10.5V16c2 2 10 2 12 0v-5.5M21.5 8v6"/>')
 const escape = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-const WORDS = { map: 'Map with the bus', yours: 'Your stop', follow: 'Follow the bus', failed: 'The street map could not be loaded. The bus and the stops are still shown.' }
+type Words = { map: string; yours: string; school: string; bus: string; route: string; show: string; closer: string; wider: string; failed: string }
+type View = 'bus' | 'stop' | 'route'
+type Spot = [number, number]
 
 /**
- * The bus, its stops and the road it usually takes. The road is only drawn when it was really driven before; with `order` the
- * stops are otherwise joined by a dotted line, which shows their order and not a road. `radius` draws the area in which a stop counts as reached.
+ * The bus, the own stop and the school on OpenStreetMap, each with its name. The road is only drawn when it was really driven before;
+ * otherwise the stops are joined by a dotted line, which shows their order and not a road. `detail` stands next to the name of the bus.
+ * The view "bus" keeps the bus and the own stop in sight until somebody moves the map. `top` and `pad` are covered by other things.
  */
-export default function BusMap({ position, stops, path, mine, stale, still, label, pad = 60, top = 60, radius, order, words = WORDS }: { position: Position | null; stops: TripStop[]; path: [number, number][] | null; mine?: string | null; stale: boolean; still?: boolean; label: string; pad?: number; top?: number; radius?: number; order?: boolean; words?: typeof WORDS }) {
-  const host = useRef<HTMLDivElement>(null), map = useRef<L.Map | null>(null), bus = useRef<L.Marker | null>(null), places = useRef<L.LayerGroup | null>(null), frame = useRef(0), [follow, setFollow] = useState(true), [failed, setFailed] = useState(false), fitted = useRef('')
+export default function BusMap({ position, stops, path, mine, stale, label, detail, pad, top, words }: { position: Position | null; stops: TripStop[]; path: Spot[] | null; mine: string | null; stale: boolean; label: string; detail: string; pad: number; top: number; words: Words }) {
+  const host = useRef<HTMLDivElement>(null), map = useRef<L.Map | null>(null), bus = useRef<L.Marker | null>(null), places = useRef<L.LayerGroup | null>(null), frame = useRef(0), [view, setView] = useState<View | null>('bus'), [failed, setFailed] = useState(false), fitted = useRef('')
+  const placed = stops.filter(s => s.lat !== null && s.lng !== null), own = placed.find(s => s.key === mine), marks = placed.map(s => s.key + s.lat + s.lng + (s.arrived_at || s.passed ? 1 : 0)).join()
+  // the name of the own stop steps aside when the bus stands right next to it
+  const apart = useRef(() => {})
+  apart.current = () => {
+    const m = map.current, tag = host.current?.querySelector<HTMLElement>('.place.mine+.pin-tag'); if (!m || !tag || !own) return
+    const gap = position && m.latLngToContainerPoint([own.lat!, own.lng!]).subtract(m.latLngToContainerPoint([position.lat, position.lng])), near = !!gap && Math.abs(gap.x) < 80 && Math.abs(gap.y) < 70
+    tag.classList.toggle('right', near && gap.x >= 0); tag.classList.toggle('left', near && gap.x < 0)
+  }
   useEffect(() => {
-    const m = L.map(host.current!, { center: [20.6, 78.9], zoom: 4, zoomControl: false, ...(still ? { dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false } : {}) })
+    const m = L.map(host.current!, { center: [20.6, 78.9], zoom: 4, zoomControl: false, zoomSnap: .5 })
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' })
     let bad = 0; tiles.on('tileerror', () => { if (++bad > 3) setFailed(true) }); tiles.on('tileload', () => { bad = 0; setFailed(false) }); tiles.addTo(m); m.attributionControl.setPrefix(false)
-    m.on('dragstart', () => setFollow(false)); places.current = L.layerGroup().addTo(m); map.current = m
+    m.on('dragstart', () => setView(null)); m.on('zoomend', () => apart.current()); places.current = L.layerGroup().addTo(m); map.current = m
     const size = new ResizeObserver(() => m.invalidateSize({ pan: false })); size.observe(host.current!)
     return () => { cancelAnimationFrame(frame.current); size.disconnect(); m.remove(); map.current = null; bus.current = null; fitted.current = '' }
-  }, [still])
-  const placed = stops.filter(s => s.lat !== null && s.lng !== null), marks = placed.map(s => s.key + (s.arrived_at || s.passed ? 1 : 0)).join()
+  }, [])
   useEffect(() => {
     const g = places.current!; g.clearLayers()
-    if (path && path.length > 1) { L.polyline(path, { color: '#fff', weight: 10, opacity: .9, interactive: false }).addTo(g); L.polyline(path, { color: '#B45309', weight: 5, interactive: false }).addTo(g) }
-    else if (order && placed.length > 1) L.polyline(placed.map(s => [s.lat!, s.lng!] as [number, number]), { color: '#D97706', weight: 4, dashArray: '1 10', interactive: false }).addTo(g)
+    if (path && path.length > 1) { L.polyline(path, { color: '#fff', weight: 11, opacity: .95, interactive: false }).addTo(g); L.polyline(path, { color: '#B45309', weight: 6, interactive: false }).addTo(g) }
+    else if (placed.length > 1) L.polyline(placed.map(s => [s.lat!, s.lng!] as Spot), { color: '#B45309', weight: 5, dashArray: '1 11', interactive: false }).addTo(g)
     for (const s of placed) {
-      const own = s.key === mine
-      if (radius) L.circle([s.lat!, s.lng!], { radius, interactive: false, color: own ? '#B45309' : '#5A626A', weight: own ? 2 : 1, fillColor: own ? '#F59E0B' : '#5A626A', fillOpacity: own ? .22 : .1 }).addTo(g)
-      L.marker([s.lat!, s.lng!], { title: s.name, alt: s.name, keyboard: false, zIndexOffset: own ? 500 : 0, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="stop-pin${s.arrived_at || s.passed ? ' done' : ''}${s.key === 'school' ? ' school' : ''}"></div>${own ? `<div class="stop-mine">${escape(words.yours)}</div>` : ''}` }) }).bindPopup(escape(s.name), { closeButton: false }).addTo(g)
+      const me = s.key === mine, school = s.key === 'school', tag = me ? words.yours : school ? words.school : ''
+      const html = tag ? `<div class="pin">${me ? MINE : SCHOOL}<div class="pin-tag">${escape(tag)}</div></div>` : `<div class="stop-pin${s.arrived_at || s.passed ? ' done' : ''}"></div>`
+      L.marker([s.lat!, s.lng!], { title: s.name, alt: s.name, keyboard: false, zIndexOffset: me ? 500 : school ? 400 : 0, icon: L.divIcon({ className: '', iconSize: [0, 0], html }) }).bindPopup(escape(s.name), { closeButton: false }).addTo(g)
     }
-  }, [marks, path, mine, still, radius, order, words.yours]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [marks, path, mine, words.yours, words.school]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const m = map.current; if (!m) return
     if (!position) { bus.current?.remove(); bus.current = null; return }
     const to = L.latLng(position.lat, position.lng)
-    if (!bus.current) bus.current = L.marker(to, { zIndexOffset: 1000, title: label, alt: label, keyboard: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="bus-pin">${BUS}</div>` }) }).addTo(m)
-    const b = bus.current, pin = b.getElement()?.querySelector<HTMLElement>('.bus-pin')
-    if (pin) { pin.classList.toggle('stale', stale); if (position.heading !== null) pin.style.rotate = position.heading + 'deg' }
+    if (!bus.current) bus.current = L.marker(to, { zIndexOffset: 1000, title: label, alt: label, keyboard: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="pin"><div class="bus-pin"><i class="bus-way" hidden></i>${BUS}</div><div class="pin-tag bus-tag"></div></div>` }) }).addTo(m)
+    const b = bus.current, el = b.getElement(), pin = el?.querySelector<HTMLElement>('.bus-pin'), way = el?.querySelector<HTMLElement>('.bus-way'), tag = el?.querySelector<HTMLElement>('.bus-tag')
+    if (pin && way && tag) {
+      for (const x of [pin, tag]) x.classList.toggle('stale', stale)
+      pin.classList.toggle('live', !stale); way.hidden = stale || position.heading === null; if (position.heading !== null) way.style.rotate = position.heading + 'deg'
+      tag.innerHTML = [label, detail].filter(Boolean).map(x => `<b>${escape(x)}</b>`).join('')
+    }
     // glide between two reported places; never beyond the last one
     const from = b.getLatLng(), t0 = performance.now(), jump = from.distanceTo(to) > 3000 || matchMedia('(prefers-reduced-motion: reduce)').matches
     cancelAnimationFrame(frame.current)
     const step = (t: number) => { const k = jump ? 1 : Math.min(1, (t - t0) / 1200), e = 1 - (1 - k) ** 3; b.setLatLng([from.lat + (to.lat - from.lat) * e, from.lng + (to.lng - from.lng) * e]); if (k < 1) frame.current = requestAnimationFrame(step) }
     step(jump ? t0 + 1200 : t0)
-    if (follow && fitted.current && !m.getBounds().pad(-.25).contains(to)) m.panTo(to)
-  }, [position, stale, label, follow, still])
-  const key = `${position ? 1 : 0}|${mine || ''}|${placed.length}`
+  }, [position, stale, label, detail])
+
+  // what the chosen view shows; without a bus the view "bus" shows the stops
+  const waiting = own && !own.arrived_at && !own.passed ? own : null, all = placed.map(s => [s.lat!, s.lng!] as Spot), at: Spot | null = position && [position.lat, position.lng]
+  const spots: Spot[] = view === 'stop' && own ? [[own.lat!, own.lng!]] : view === 'bus' && at ? [at, ...(waiting ? [[waiting.lat!, waiting.lng!] as Spot] : [])] : at ? [at, ...all] : all
+  const key = `${view}|${at ? 1 : 0}|${waiting?.key || ''}|${placed.length}`
   useEffect(() => {
-    if (fitted.current === key || !follow) return
-    const own = placed.find(s => s.key === mine && !s.arrived_at && !s.passed), all: [number, number][] = position ? [[position.lat, position.lng], ...(own ? [own] : placed.slice(0, 40)).map(s => [s.lat!, s.lng!] as [number, number])] : placed.map(s => [s.lat!, s.lng!])
-    if (!all.length) return
-    fitted.current = key; map.current!.fitBounds(L.latLngBounds(all), { paddingTopLeft: [40, top], paddingBottomRight: [40, pad], maxZoom: 16, animate: false })
+    const m = map.current; if (!m || !view || !spots.length) return
+    const box = L.latLngBounds(spots), first = !fitted.current, side = Math.min(86, m.getSize().x * .21), room = { paddingTopLeft: [side, top + 52] as L.PointTuple, paddingBottomRight: [side, pad + 36] as L.PointTuple, maxZoom: 16 }
+    if (fitted.current === key) {
+      // the same view: move only when something has left the free part of the map, or when the bus is so near that a closer look helps
+      const size = m.getSize(), free = L.bounds([30, top], [size.x - 30, size.y - pad]), inside = spots.every(s => free.contains(m.latLngToContainerPoint(s)))
+      if (inside && m.getBoundsZoom(box, false, L.point(side * 2, top + pad + 88)) < m.getZoom() + 2) return
+      if (inside && m.getZoom() >= 16) return
+    }
+    fitted.current = key; m.fitBounds(box, { ...room, animate: !first })
   })
+  useEffect(() => apart.current())
+  const VIEWS: [View, string, typeof Route, boolean][] = [['bus', words.bus, BusFront, !!at], ['stop', words.yours, MapPin, !!own], ['route', words.route, Route, placed.length > 1]]
+  const choose = (v: View) => { fitted.current = fitted.current && 'again'; setView(null); requestAnimationFrame(() => setView(v)) }
   return <div className="map" style={{ height: '100%' }}><div ref={host} role="region" aria-label={words.map}/>
-    {!still && !follow && position && <button className="icon-btn" style={{ position: 'absolute', zIndex: 600, right: 14, bottom: pad + 14, boxShadow: 'var(--shade)' }} aria-label={words.follow} onClick={() => { setFollow(true); map.current!.setView([position.lat, position.lng], Math.max(15, map.current!.getZoom())) }}><LocateFixed size={22}/></button>}
+    <div className="map-zoom"><button aria-label={words.closer} onClick={() => { setView(null); map.current!.zoomIn() }}><Plus size={24} aria-hidden/></button><button aria-label={words.wider} onClick={() => { setView(null); map.current!.zoomOut() }}><Minus size={24} aria-hidden/></button></div>
+    <div className="map-views" role="group" aria-label={words.show}>{VIEWS.filter(v => v[3]).map(([k, name, Icon]) => <button key={k} aria-pressed={view === k} onClick={() => choose(k)}><Icon size={20} aria-hidden/>{name}</button>)}</div>
     {failed && <p className="map-note" role="status">{words.failed}</p>}</div>
 }

@@ -1,7 +1,7 @@
 {
  "id": "/parent/",
- "name": "Acadamix Parent",
- "short_name": "Parent",
+ "name": "Parent Portal (-by Radx)",
+ "short_name": "Parent Portal",
  "description": "Your child's school on your phone: announcements, school bus, attendance and results.",
  "start_url": "/parent/",
  "scope": "/parent/",
