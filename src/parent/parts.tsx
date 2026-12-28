@@ -32,8 +32,8 @@ export function Children({ list, value, onChange }: { list: Child[]; value: stri
   if (list.length < 2) return null
   return <div className="kids" role="radiogroup" aria-label={t('Choose a child')}>{list.map(c => <button key={c.id} role="radio" aria-checked={c.id === value} onClick={() => onChange(c.id)}><Photo child={c} colour={colourOf(list, c.id)} size={34}/><span>{c.name}<small>{classOf(c)}</small></span></button>)}</div>
 }
-export function Switch({ on, set, label, text, disabled }: { on: boolean; set: (v: boolean) => void; label: string; text?: string; disabled?: boolean }) {
-  return <label className={'line-row switch-row' + (disabled ? ' off' : '')}><span><b>{label}</b>{text && <small>{text}</small>}</span><input type="checkbox" role="switch" className="switch" checked={on} disabled={disabled} onChange={e => set(e.target.checked)}/></label>
+export function Switch({ on, set, label, text, disabled, busy }: { on: boolean; set: (v: boolean) => void; label: string; text?: string; disabled?: boolean; busy?: boolean }) {
+  return <label className={'line-row switch-row' + (disabled ? ' off' : '')}><span><b>{label}</b>{text && <small>{text}</small>}</span><input type="checkbox" role="switch" className={'switch' + (busy ? ' busy' : '')} aria-busy={busy} checked={on} disabled={disabled} onChange={e => set(e.target.checked)}/></label>
 }
 /** A bar for one share of a whole. The number always stands next to it. */
 export const Meter = ({ value, label, low }: { value: number; label: string; low?: boolean }) => <span className={'meter' + (low ? ' low' : '')} role="img" aria-label={label}><i style={{ width: Math.max(0, Math.min(100, value)) + '%' }}/></span>

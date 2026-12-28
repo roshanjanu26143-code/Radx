@@ -39,9 +39,9 @@ export function says(b: BusView, now: number, offline: boolean) {
 
 function View({ b, kids, offline }: { b: BusView; kids: React.ReactNode; offline: boolean }) {
   const now = useNow(5000), stops = stopsOf(b), trip = b.trip, evening = b.direction === 'evening', bus = busIn(languageNow(), b.bus!.name), stage = b.stage
-  const { mine, seen, live, reached, eta, title, line, minutes } = says(b, now, offline), next = trip ? stops.find(s => !s.arrived_at && !s.passed) : undefined
-  const words = { map: t('Map with the bus'), yours: t('Your stop'), follow: t('Follow the bus'), failed: t('The street map could not be loaded. The bus and the stops are still shown.') }
-  return <><h1 className="sr">{t('Bus')}</h1><div className="bus-map"><Suspense fallback={<div className="bones map"><i/></div>}><BusMap position={b.position} stops={stops} path={b.road || null} mine={b.stop_key} stale={!live} label={bus} radius={b.radius} order words={words} pad={64} top={96}/></Suspense><div className="bus-kids">{kids}</div></div>
+  const { mine, seen, live, reached, eta, title, line, minutes, away } = says(b, now, offline), next = trip ? stops.find(s => !s.arrived_at && !s.passed) : undefined
+  const words = { map: t('Map with the bus'), yours: t('Your stop'), school: t('School'), bus: t('Bus'), route: t('Whole route'), show: t('Show on the map'), closer: t('Closer'), wider: t('Wider'), failed: t('The street map could not be loaded. The bus and the stops are still shown.') }
+  return <><h1 className="sr">{t('Bus')}</h1><div className="bus-map"><Suspense fallback={<div className="bones map"><i/></div>}><BusMap position={b.position} stops={stops} path={b.road || null} mine={b.stop_key} stale={!live} label={bus} detail={live ? minutes ? t('{n} min', { n: minutes }) : away : seen ? when(seen, now) : ''} words={words} pad={112} top={96}/></Suspense><div className="bus-kids">{kids}</div></div>
     <div className="bus-sheet enter"><Stale on={offline}/>
       <section className={'card now-card' + (live ? ' live' : '')}><div aria-live="polite"><h2 className="now-title">{title}</h2><p>{line}</p></div>
         {trip && !reached && <div className="now-cells">{eta && <span className="now-min"><small>{t('At your stop')}</small><b className="num">{t('{n} min', { n: minutes! })}</b><small>{t('about {time}', { time: clock(eta) })}</small></span>}

@@ -34,7 +34,7 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let p = {}; try { p = e.data ? e.data.json() : {}; } catch (_) {}
-  e.waitUntil(self.registration.showNotification(p.title || 'Acadamix Parent', { body: p.body || '', icon: '/transport/portal-192.png', badge: '/transport/badge.png', tag: p.tag, renotify: !!p.tag, data: { url: p.url || '/parent/' } }));
+  e.waitUntil(self.registration.showNotification(p.title || 'Parent Portal (-by Radx)', { body: p.body || '', icon: '/transport/portal-192.png', badge: '/transport/badge.png', tag: p.tag, renotify: !!p.tag, data: { url: p.url || '/parent/' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

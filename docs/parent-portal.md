@@ -40,5 +40,6 @@ npm run test:parent                        # every sentence in Tamil and Telugu,
 supabase/tests/parent-portal/run.sh        # database: codes, lock, audience, results, isolation
 MORE_SEED=supabase/tests/parent-portal/e2e/seed.sql TOOLS=/opt/t supabase/tests/transport-2/e2e/up.sh   # local stack
 node supabase/tests/parent-portal/e2e/ui.mjs     # portal and school pages in Chrome, http://localhost:4180
+node supabase/tests/parent-portal/e2e/push.mjs   # the notification switch: allowed, blocked, lost address
 ```
 The live bus drive is part of `supabase/tests/transport-2/e2e/ui.mjs`.

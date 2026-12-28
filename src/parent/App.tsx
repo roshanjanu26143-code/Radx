@@ -6,7 +6,7 @@ import UpdateNotice from '../transport2/shared/UpdateNotice'
 import Account from './Account'
 import Activate from './Activate'
 import Bus from './Bus'
-import { ask, CHILD, dropPush, forget, LANGUAGE, SESSION, signals, useAsk, type Gate, type Home as HomeData } from './data'
+import { ask, CHILD, dropPush, forget, keepPush, LANGUAGE, SESSION, signals, useAsk, type Gate, type Home as HomeData } from './data'
 import GroupPage from './Groups'
 import Home from './Home'
 import { languageNow, setLanguage, t, type Language } from './i18n'
@@ -75,6 +75,8 @@ function Portal({ speak, lock }: { speak: (l: Language) => void; lock: (signOut:
   const { data: home, problem, offline, load } = useAsk<HomeData>('portal_home', {}, 30_000), route = useRoute(), [chosen, setChosen] = useState(() => store.get<string>(CHILD)), told = useRef(false)
   // the language chosen on another phone comes along once; after that this phone decides
   useEffect(() => { if (home && !told.current) { told.current = true; if (!store.get(LANGUAGE) && home.language !== languageNow()) speak(home.language) } }, [home, speak])
+  const looked = useRef(false)
+  useEffect(() => { if (home && !looked.current) { looked.current = true; void keepPush(home).then(done => { if (done) void load() }).catch(() => undefined) } }, [home, load])
   useIdleLock(!!home?.device.pin, home?.device.minutes ?? 5, () => void lock(false).catch(() => undefined))
   const choose = (id: string) => { setChosen(id); store.set(CHILD, id) }, tab = tabOf(route.page)
   // only children that the server has just named can be opened

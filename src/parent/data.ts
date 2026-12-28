@@ -20,6 +20,8 @@ export type BusView = { now: string; on: boolean; stage: Stage | null; radius: n
   stops: { key: string; name: string; lat: number | null; lng: number | null; pickup: string | null; drop: string | null }[]; place: { lat: number; lng: number } | null; trip: Trip | null; last: Trip | null; channel: string | null; position: Position | null; distance: { metres: number; basis: 'road' | 'straight' } | null; road?: [number, number][] | null; direction: Direction; next: NextTrip }
 export type Student = { now: string; student: Omit<Child, 'photo' | 'bus'> & { born: string | null; gender: string | null; teacher: string | null }; office: { address: string; phone: string | null }; attendance: { year: string; sessions: number; present: number }[]; absent: { date: string; sessions: string[] }[]; exams: Exam[] }
 
+/** The name of this app, the same in every language. */
+export const NAME = 'Parent Portal (-by Radx)'
 export const SESSION = 'transport-parent-token', SCHOOL = 'transport-parent-school', LANGUAGE = 'parent-language', CHILD = 'transport-parent-child'
 /** An app installed from the first parent page keeps running at its old address; everybody else is at /parent/. */
 export const BASE = location.pathname.startsWith('/parent-transport') ? '/parent-transport' : '/parent/'
@@ -86,15 +88,46 @@ export function useBus(student: string) {
 
 export const pushWorks = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 export const pushBlocked = () => pushWorks() && Notification.permission === 'denied'
-export async function switchPush(on: boolean) {
-  const reg = await navigator.serviceWorker.register('/transport-sw.js', { scope: BASE })
-  if (!on) { await ask('parent_push', { subscription: null }); await (await reg.pushManager.getSubscription())?.unsubscribe(); return }
-  if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications are blocked. Allow them for this site in the phone or browser settings.')
-  for (let i = 0; !reg.active && i < 50; i++) await new Promise(r => setTimeout(r, 100))
+export const pushAllowed = () => pushWorks() && Notification.permission === 'granted'
+const within = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), ms))])
+
+/** The background program of this portal, once it runs. On a slow phone its first start takes a while, because it stores the app for offline use. */
+async function worker() {
+  const reg = await navigator.serviceWorker.register('/transport-sw.js', { scope: BASE }), w = reg.installing ?? reg.waiting
+  if (!reg.active && w) await within(new Promise<void>((yes, no) => { const f = () => { if (w.state === 'activated') yes(); else if (w.state === 'redundant') no(new Error('redundant')) }; w.addEventListener('statechange', f); f() }), 45_000)
+  return reg
+}
+/** Gives this browser an address for messages and tells the server. `fresh`: an address from before is replaced, because it may be dead. */
+async function register(fresh: boolean) {
   const { key } = await ask<{ key: string }>('push_key'), raw = atob(key.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((key.length + 3) % 4))
-  const s = await reg.pushManager.getSubscription() ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) }).catch(() => { throw new Error('This phone could not be registered for notifications. Please try again later.') })
+  let s: PushSubscription | null
+  try {
+    const { pushManager } = await worker(), get = () => within(pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) }), 20_000)
+    s = await pushManager.getSubscription()
+    if (s && fresh) { await s.unsubscribe(); s = null }
+    s ??= await get().catch(async () => { await (await pushManager.getSubscription())?.unsubscribe(); return get() })
+  } catch { throw new Error('This phone could not be registered for notifications. Please try again later.') }
   await ask('parent_push', { subscription: s.toJSON() })
 }
+/** Must be called directly from the tap: an iPhone shows its question only then. So nothing may be waited for before it. */
+export async function pushOn() {
+  const answer = await Notification.requestPermission()
+  if (answer === 'denied') throw new Error('Notifications are blocked. Allow them for this site in the phone or browser settings.')
+  if (answer !== 'granted') throw new Error('The phone was not given permission. Switch it on again and choose “Allow”.')
+  await register(true)
+  await ask('portal_prefs', { notify: { all: true } })
+}
+/** The server stops first. What the browser still does after that cannot keep the switch on. */
+export async function pushOff() { await ask('parent_push', { subscription: null }); await ask('portal_prefs', { notify: { all: false } }); void dropPush() }
+/** The parent wants notifications and the phone allows them, but the address is missing: after signing in again, a new access code, or when the browser dropped it. */
+export async function keepPush(home: Home) {
+  if (!home.notify.all || !pushAllowed()) return false
+  const reg = await navigator.serviceWorker.getRegistration(BASE)
+  if (home.push && await reg?.pushManager.getSubscription()) return false
+  await register(false); return true
+}
+/** Shows at once that notifications arrive on this phone. */
+export const pushHello = async (title: string, body: string) => { await (await navigator.serviceWorker.getRegistration(BASE))?.showNotification(title, { body, icon: '/transport/portal-192.png', badge: '/transport/badge.png', tag: 'hello', data: { url: '/parent/#account' } }).catch(() => undefined) }
 /** Forgets the push address of this browser. The server has already stopped using it. */
 export const dropPush = async () => { const reg = await navigator.serviceWorker?.getRegistration(BASE).catch(() => undefined); await (await reg?.pushManager?.getSubscription().catch(() => null))?.unsubscribe().catch(() => false) }
 
