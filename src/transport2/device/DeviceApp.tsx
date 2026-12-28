@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BatteryCharging, BatteryLow, BatteryMedium, BusFront, Check, CloudUpload, LocateFixed, Map as MapIcon, MapPin, MonitorSmartphone, Phone, Play, RefreshCw, Route, ScanLine, Signal, SignalZero, Smartphone, Square, Sunrise, Sunset, TriangleAlert, UsersRound, WifiOff } from 'lucide-react'
+import { BatteryCharging, BatteryLow, BatteryMedium, BusFront, Check, CloudUpload, LocateFixed, Map as MapIcon, MapPin, MonitorSmartphone, Navigation, Phone, Play, RefreshCw, Route, ScanLine, Signal, SignalZero, Smartphone, Square, Sunrise, Sunset, TriangleAlert, UsersRound, WifiOff, X } from 'lucide-react'
 import { api, ApiError, isOffline, messageOf, store } from '../shared/api'
 import { ago, atStop, clock, dayIn, directionName, nextStop, planTime, type Direction, type NextTrip, type School, type Trip, type TripStop } from '../shared/types'
 import { Crest, Dialog, Install, Loading, Problem, RouteLine, serverNow, setServerNow, ThemeChoice } from '../shared/ui'
 import Scanner from '../shared/Scanner'
 import { started, updatesFor } from '../shared/update'
 import UpdateNotice, { AppVersion } from '../shared/UpdateNotice'
+import { ahead, mapsLink, MOST } from './maps'
 import { deviceInfo, native, TOKEN, Tracker, type Config, type Gps, type Status } from './tracker'
 
 const BusMap = lazy(() => import('../shared/BusMap'))
@@ -144,9 +145,15 @@ const WORDS = { map: 'Map with this bus', yours: 'Next stop', school: 'School', 
 function DriveMap({ trip, state: { bus, route, place, next: plan }, s, say }: { trip: Trip | null; state: State; s: Status; say: ReactNode }) {
   const blank = { planned_at: null, arrived_at: null, departed_at: null, passed: false, eta: null, basis: null } as const, { fix } = s
   const stops: TripStop[] = trip ? trip.stops : [...route.stops.map((x, i) => ({ key: String(i), name: x.name, lat: x.lat ?? null, lng: x.lng ?? null, ...blank })), ...(place ? [{ key: 'school', name: 'School', ...place, ...blank }] : [])]
+  const [open, setOpen] = useState(false), direction = trip?.direction || plan?.direction || (new Date(serverNow()).getHours() < 12 ? 'morning' : 'evening'), way = ahead(trip, route.stops.map(x => ({ lat: x.lat ?? null, lng: x.lng ?? null })), place, direction)
   const at = trip && atStop(trip), next = trip && nextStop(trip), show = at || next, old = !fix || Date.now() - fix.at > 90_000, time = show && (show.arrived_at || show.eta || show.planned_at)
   return <Suspense fallback={<Loading label="Opening the map"/>}><BusMap position={fix && { lat: fix.lat, lng: fix.lng, speed: fix.speed, heading: fix.heading ?? null, at: new Date(fix.at).toISOString() }} stops={stops} path={null} mine={next?.key || null} stale={old} label={bus.number ? 'Bus ' + bus.number : 'This bus'} detail={!old && fix?.speed != null ? `${Math.round(fix.speed)} km/h` : ''} top={78} words={WORDS}>
-    <section className="map-next"><p>{at ? 'Now at' : next ? 'Next stop' : trip ? directionName(trip.direction) : 'No trip is running'}</p><div><h2>{show ? show.name : trip ? trip.stops.length ? 'All stops reached' : 'Trip is running' : plan ? directionName(plan.direction) : 'Ready to start'}</h2>{(time || (!trip && plan)) && <b className="num">{clock(time || plan!.at)}</b>}</div></section></BusMap>{say}</Suspense>
+    {open && way.length > 0 ? <section className="map-go"><div><h2>Open Google Maps</h2><button className="icon-btn" aria-label="Close" onClick={() => setOpen(false)}><X size={24} aria-hidden/></button></div>
+      <a className="btn big wide" href={mapsLink(way, true)} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Navigation size={22} aria-hidden/>{way.length > 1 ? trip ? 'All stops ahead' : 'The whole route' : 'Start'}</a>
+      <a className="btn quiet wide" href={mapsLink(way.slice(0, 1), false)} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Route size={22} aria-hidden/>{way.length > 1 ? trip ? 'Roads to the next stop' : 'Roads to the first stop' : 'Possible roads'}</a>
+      {way.length > MOST && <p>Google Maps takes {MOST} stops at a time. Open it again here for the others.</p>}
+      {trip && !(s.native && s.background) && <p className="warn"><TriangleAlert size={22} aria-hidden/><span>Parents do not see the bus move while Google Maps covers this app. Come back here after looking.</span></p>}</section>
+    : <section className="map-next"><p>{at ? 'Now at' : next ? 'Next stop' : trip ? directionName(trip.direction) : 'No trip is running'}</p><div><h2>{show ? show.name : trip ? trip.stops.length ? 'All stops reached' : 'Trip is running' : plan ? directionName(plan.direction) : 'Ready to start'}</h2>{(time || (!trip && plan)) && <b className="num">{clock(time || plan!.at)}</b>}</div>{way.length > 0 && <button className="btn wide" onClick={() => setOpen(true)}><Navigation size={21} aria-hidden/>Show me the way</button>}</section>}</BusMap>{say}</Suspense>
 }
 
 /** The whole route: with its times while a trip runs, otherwise the timetable of both ways. */
