@@ -12,6 +12,7 @@
     "test:walk": "esbuild tests/walk.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/walk.test.mjs && node node_modules/.cache/walk.test.mjs",
     "test:updates": "esbuild tests/update-reminders.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/update-reminders.test.mjs && node node_modules/.cache/update-reminders.test.mjs",
     "test:parent": "esbuild tests/parent-words.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/parent-words.test.mjs && node node_modules/.cache/parent-words.test.mjs",
+    "test:road": "esbuild tests/driver-road.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/driver-road.test.mjs && node node_modules/.cache/driver-road.test.mjs",
     "test:maps": "esbuild tests/bus-maps.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/bus-maps.test.mjs && node node_modules/.cache/bus-maps.test.mjs",
     "test:seating": "esbuild tests/exam-seating.test.ts --bundle --platform=node --format=esm --log-level=warning --define:import.meta.env.VITE_SUPABASE_URL='\"http://localhost\"' --define:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY='\"test\"' --outfile=node_modules/.cache/exam-seating.test.mjs && node node_modules/.cache/exam-seating.test.mjs"
   },
