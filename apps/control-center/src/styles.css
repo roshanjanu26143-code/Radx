@@ -688,4 +688,8 @@ a.node:hover { background: var(--con-3); text-decoration: none; }
 .sw-preview b { font-size: 16px; }
 .sw-preview p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .sw-bar i { transition: none; } }
-@media (max-width: 640px) { .sw-card { padding: 16px; } .sw-note-row { grid-template-columns: 1fr auto; } .sw-log li { grid-template-columns: 1fr; gap: 0; } } 
+@media (max-width: 640px) { .sw-card { padding: 16px; } .sw-note-row { grid-template-columns: 1fr auto; } .sw-log li { grid-template-columns: 1fr; gap: 0; } } /* transport usage and billing */
+.tuse { min-width: 150px; }
+.tlimits { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; } .tlimits .row-between { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.tpacks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; } .tpacks section { display: grid; gap: 6px; align-content: start; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); } .tpacks .off { opacity: .6; }
+.tpacks header { display: flex; justify-content: space-between; align-items: center; min-height: 32px; } .tpacks h4 { margin: 0; } .tpacks strong { font-size: 20px; font-variant-numeric: tabular-nums; } .tpacks ul { margin: 0; padding-left: 16px; color: var(--text-2); font-size: 13px; line-height: 1.6; }

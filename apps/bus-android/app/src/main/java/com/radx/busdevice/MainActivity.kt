@@ -98,7 +98,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun start(token: String, api: String, config: String) {
             if (!Regex("[0-9a-f]{64}").matches(token) || !Regex("https://[a-z0-9]+\\.supabase\\.co/functions/v1/transport-api").matches(api)) return
             val c = try { JSONObject(config) } catch (_: JSONException) { JSONObject() }
-            Store.of(this@MainActivity).register(token, api, c.optInt("moving_seconds", 10), c.optInt("idle_seconds", 60))
+            Store.of(this@MainActivity).register(token, api, c)
             runOnUiThread { if (TrackerService.allowed(this@MainActivity)) TrackerService.start(this@MainActivity) else if (!askedFirst) askNext() }
         }
         @JavascriptInterface fun stop() { val s = Store.of(this@MainActivity); if (s.token != null) s.end(null); runOnUiThread { TrackerService.stop(this@MainActivity) } }

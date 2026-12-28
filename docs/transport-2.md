@@ -26,6 +26,8 @@ Two apps on the existing address, fed by the existing buses, routes, drivers and
 - `radx-transport-tick` (pg_cron, every minute) notices lost signals, late trips and trips that did not start. `radx-transport-push` starts the sender of browser notifications. The secret between them is made by the migration and kept in Vault.
 - New positions send an empty message on a random channel for that trip. The parent app then asks `transport-api` again, which checks who is asking. It also asks every 15 seconds, so it works without that channel.
 
+- What parents are told, the voice and the packages: [bus-announcements.md](bus-announcements.md).
+
 ## Security
 
 - Phones and parents have no database login. They hold a random 256-bit token; only its SHA-256 hash is stored. The `transport_api_*` functions can be called only with the service role, which only `transport-api` has.
