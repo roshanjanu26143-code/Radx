@@ -19,7 +19,8 @@ export function createBuilding(d: SchoolDesign, o: BuildingInput): Selection | s
   const width = Math.round(o.width * 100) / 100, depth = Math.round(o.depth * 100) / 100
   if (!(width >= 4) || !(depth >= 4)) return 'A building must be at least 4 m × 4 m.'
   if (width > d.campus.width || depth > d.campus.depth) return 'A building of ' + width + ' × ' + depth + ' m is larger than the campus (' + d.campus.width + ' × ' + d.campus.depth + ' m). Make the campus larger first.'
-  const spot = o.x !== undefined && o.z !== undefined ? {x: o.x, z: o.z} : findGroundSpot(d, width + 4, depth + 6, {x: 0, z: -d.campus.depth * 0.12})
+  const want = o.x !== undefined && o.z !== undefined ? {x: o.x, z: o.z} : null, clear = want && Math.abs(want.x) + width / 2 <= d.campus.width / 2 && Math.abs(want.z) + depth / 2 <= d.campus.depth / 2 && !d.buildings.some(b => rectsOverlap(b, {...want, width, depth}))
+  const spot = clear ? want : findGroundSpot(d, width + 4, depth + 6, want ?? {x: 0, z: -d.campus.depth * 0.12})
   if (!spot) return 'There is no free space of ' + width + ' × ' + depth + ' m on the campus. Make the campus larger or move something first.'
   const b = makeBuilding(d, spot.x, spot.z, width, depth, Math.min(12, Math.max(1, Math.round(o.floors ?? 1))))
   if (o.name?.trim()) b.name = o.name.trim().slice(0, 60)
@@ -63,7 +64,7 @@ export function removeFloor(d: SchoolDesign, buildingId: string, level: number):
 
 export interface RoomInput { buildingId: string; level: number; type: RoomType; name?: string; number?: string; width: number; depth: number; ceilingHeight?: number; floorMaterial?: Room['floorMaterial']; wallColor?: string; near?: {x: number; z: number} }
 /** Usual size in metres for each kind of room. */
-export const ROOM_SIZE: Record<RoomType, [number, number]> = {classroom: [9, 8], laboratory: [11, 8], computer_lab: [10, 8], library: [12, 8], staff_room: [7, 6], principal_room: [6, 5], office: [6, 5], exam_hall: [16, 11], auditorium: [18, 11], storage: [4, 4], meeting_room: [7, 5], washroom: [6, 4.5]}
+export const ROOM_SIZE: Record<RoomType, [number, number]> = {classroom: [10, 8], laboratory: [11, 8], computer_lab: [10, 8], library: [12, 8], staff_room: [7, 6], principal_room: [6, 5], office: [6, 5], exam_hall: [16, 11], auditorium: [18, 11], storage: [4, 4], meeting_room: [7, 5], washroom: [6, 4.5]}
 
 export function createRoom(d: SchoolDesign, o: RoomInput): Selection | string {
   const b = d.buildings.find(x => x.id === o.buildingId); if (!b) return 'Choose a building first.'

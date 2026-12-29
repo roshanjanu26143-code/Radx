@@ -4,7 +4,7 @@ import {Environment, Grid, Lightformer, OrbitControls, OrthographicCamera, Persp
 import {MOUSE, Spherical, Vector3} from 'three'
 import type {OrbitControls as OrbitControlsImpl} from 'three-stdlib'
 import {levelOf} from '../geometry'
-import {isInside, useDesign} from '../store'
+import {isInside, showsAll, useDesign} from '../store'
 import {cutsWall, isDoor} from '../openings'
 import {repeated} from '../textures'
 import {BuildingLayer} from './BuildingLayer'
@@ -13,6 +13,7 @@ import {ObjectsLayer, SelectionOutline, placedObjects} from './ObjectsLayer'
 import {SeatingLayer} from './SeatingLayer'
 import {LabelBridge} from './Labels'
 import {RoomInspection} from './RoomInspection'
+import {ExportBridge, MODEL_GROUP} from './exportModel'
 import {Doors, Inside} from './Inside'
 import type {SeatOverlay} from './Blueprint'
 import {DragGuides, ResizeHandles} from './Handles'
@@ -22,7 +23,7 @@ const Ground = memo(function Ground() {
   return <group>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]} receiveShadow>
       <planeGeometry args={[campus.width * 4, campus.depth * 4]}/>
-      <meshStandardMaterial map={repeated('soil', campus.width * 4, campus.depth * 4, 6)} color="#C9BCA4" roughness={1}/>
+      <meshStandardMaterial map={repeated('grass', campus.width * 4, campus.depth * 4, 9)} color="#D8D2B4" roughness={1}/>
     </mesh>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
       <planeGeometry args={[campus.width, campus.depth]}/>
@@ -126,16 +127,17 @@ const ON_FACADE = new Set(['school_name_board', 'logo_board', 'wall_light', 'wat
 
 function Scene({overlay}: {overlay?: SeatOverlay}) {
   const inspect = useDesign(s => s.inspect), inside = useDesign(isInside)
-  const design = useDesign(s => s.design)
+  const design = useDesign(s => s.design), exporting = useDesign(s => s.exporting), all = useDesign(showsAll)
   const level = useDesign(s => s.level)
   const selection = useDesign(s => s.selection)
   const mode = useDesign(s => s.mode)
   const benchEdit = useDesign(s => s.benchEdit)
-  const grid = useDesign(s => s.grid)
+  const grid = useDesign(s => s.grid), preview = useDesign(s => !!s.preview)
   const view = useDesign(s => s.view)
   const cutaway = useDesign(s => s.cutaway)
   const visible = useMemo(() => placedObjects(design, o => {
     if (o.hidden) return false
+    if (exporting) return true
     if (inside) return !isDoor(o.asset)   // doors are drawn on their own, so they can open
     if (!o.buildingId) return true
     const l = levelOf(design, o)
@@ -144,7 +146,7 @@ function Scene({overlay}: {overlay?: SeatOverlay}) {
     // with walls cut away, ceiling fittings would float over the plan
     if (cutaway && !inspect && o.y >= 2.2) return false
     return l === level
-  }), [design, level, mode, cutaway, inspect, inside])
+  }), [design, level, mode, cutaway, inspect, inside, exporting])
   const selected = useMemo(() => {
     const ids = new Set(selection.filter(s => s.kind === 'object').map(s => s.id))
     return visible.filter(p => ids.has(p.o.id))
@@ -154,15 +156,13 @@ function Scene({overlay}: {overlay?: SeatOverlay}) {
     <Sky distance={4500} sunPosition={[80, 60, 40]} turbidity={6} rayleigh={1.2} mieCoefficient={0.004}/>
     <fog attach="fog" args={['#DCE6EE', 260, 900]}/>
     <Lights/>
-    <Ground/>
-    {!inspect && !inside && <Grid position={[0, elevation + (level < 0 ? 0.005 : 0.03), 0]} args={[10, 10]} cellSize={grid} cellThickness={0.5} cellColor="#9FB0A8"
+    {!inspect && !all && !preview && <Grid position={[0, elevation + (level < 0 ? 0.005 : 0.03), 0]} args={[10, 10]} cellSize={grid} cellThickness={0.5} cellColor="#9FB0A8"
       sectionSize={5} sectionThickness={1} sectionColor={view === '2d' ? '#D97706' : '#7C8C84'} fadeDistance={view === '2d' ? 2000 : 220} fadeStrength={1.2} infiniteGrid followCamera={false}/>}
-    <BuildingLayer/>
-    <ObjectsLayer items={visible} interactive={!inside}/>
+    <group name={MODEL_GROUP}><Ground/><BuildingLayer/><ObjectsLayer items={visible} interactive={!inside}/></group><ExportBridge/>
     {inside && <Doors/>}
     {!inside && <SelectionOutline items={selected}/>}
     {overlay && !inside && <SeatingLayer overlay={overlay}/>}
-    {mode === 'design' && !inspect && !inside && <><WorkPlane/><Gizmo/><ResizeHandles/><DragGuides/></>}
+    {mode === 'design' && !inspect && !inside && !preview && <><WorkPlane/><Gizmo/><ResizeHandles/><DragGuides/></>}
     {mode === 'seating' && benchEdit && !inside && <><WorkPlane/><ResizeHandles/><DragGuides/></>}
     <CameraRig/>
     <RoomInspection/>

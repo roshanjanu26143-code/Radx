@@ -18,7 +18,7 @@ let n = 0, failed = 0
 const test = (name: string, fn: () => void) => { try { fn(); n++; console.log('ok', name) } catch (e) { failed++; console.log('FAILED', name, '\n  ', String((e as Error).stack).split('\n').slice(0, 6).join('\n   ')) } }
 const id = (r: {id: string} | string) => { assert.notEqual(typeof r, 'string', String(r)); return (r as {id: string}).id }
 const school = (shape: BuildingShape = 'rect', width = 48, depth = 24, floors = 1) => { const d = newDesign('T'); id(createBuilding(d, {shape, width, depth, floors})); return {d, b: d.buildings[0]} }
-const room = (d: SchoolDesign, type: RoomType = 'classroom', level = 0, w = ROOM_SIZE[type][0], dep = ROOM_SIZE[type][1]) => { const i = id(createRoom(d, {buildingId: d.buildings[0].id, level, type, width: w, depth: dep})); return d.rooms.find(r => r.id === i)! }
+const room = (d: SchoolDesign, type: RoomType = 'classroom', level = 0, w = type === 'classroom' ? 9 : ROOM_SIZE[type][0], dep = ROOM_SIZE[type][1]) => { const i = id(createRoom(d, {buildingId: d.buildings[0].id, level, type, width: w, depth: dep})); return d.rooms.find(r => r.id === i)! }
 const opts = (p: Partial<BenchOptions> = {}): BenchOptions => ({model: 'wood', seats: 2, count: 20, arrangement: 'rows', replace: true, ...p})
 const clean = (d: SchoolDesign) => validateDesign(d).filter(w => w.level !== 'info').map(w => w.message)
 

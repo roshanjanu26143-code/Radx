@@ -136,7 +136,7 @@ export const ASSETS: AssetDef[] = [
   {key: 'roof_slab', label: 'Roof slab / canopy', category: 'Structure', w: 6, d: 4, h: 0.2, y: 3, color: '#B7AFA2', keywords: 'shade canopy', parts: [box([0, 0, 0], [1, 1, 1])]},
 
   // ---- Rooms ----
-  ...([['classroom', 'Classroom', 8, 7], ['laboratory', 'Laboratory', 10, 7], ['computer_lab', 'Computer Lab', 10, 7], ['library', 'Library', 12, 8],
+  ...([['classroom', 'Classroom', 10, 8], ['laboratory', 'Laboratory', 10, 7], ['computer_lab', 'Computer Lab', 10, 7], ['library', 'Library', 12, 8],
     ['staff_room', 'Staff Room', 8, 6], ['principal_room', 'Principal Room', 6, 5], ['office', 'Office', 6, 5], ['exam_hall', 'Examination Hall', 14, 10],
     ['auditorium', 'Auditorium', 18, 12], ['storage', 'Storage Room', 4, 4], ['meeting_room', 'Meeting Room', 7, 5], ['washroom', 'Washroom', 5, 5]] as [RoomType, string, number, number][])
     .map(([roomType, label, w, d]): AssetDef => ({key: 'room_' + roomType, label, category: 'Rooms', w, d, h: 3, color: '#F3E8D2', special: 'room', roomType, parts: [], keywords: 'room ' + roomType})),

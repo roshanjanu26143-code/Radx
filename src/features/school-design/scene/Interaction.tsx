@@ -3,7 +3,8 @@ import {useThree, type ThreeEvent} from '@react-three/fiber'
 import {TransformControls} from '@react-three/drei'
 import {usePublishLabels, type Label} from './Labels'
 import {Plane, Raycaster, Vector2, Vector3, type Camera, type Group, type Ray} from 'three'
-import {drawRoom, drawWall, moveEntity, placeAsset, relocateObject} from '../actions'
+import {drawWall, moveEntity, relocateObject} from '../actions'
+import {drawRoomHere, placeHere} from '../ui/commands'
 import {assetOf} from '../assets'
 import {elevationAtLevel, floorElevation, snapTo} from '../geometry'
 import {useDesign, type DragInfo} from '../store'
@@ -85,7 +86,6 @@ export function WorkPlane() {
   const change = useDesign(s => s.change)
   const select = useDesign(s => s.select)
   const notify = useDesign(s => s.notify)
-  const setState = useDesign(s => s.set)
   const [start, setStart] = useState<{x: number; z: number} | null>(null)
   const [hover, setHover] = useState<{x: number; z: number} | null>(null)
   const elevation = activeElevation(level)
@@ -108,10 +108,7 @@ export function WorkPlane() {
     e.stopPropagation()
     const p = pt(e)
     if (tool === 'place' && placing) {
-      let res: Selection | string = ''
-      change(d => { res = placeAsset(d, placing, p.x, p.z, level) })
-      finish(res)
-      if (!e.nativeEvent.shiftKey) setState({tool: 'select', placing: null})
+      placeHere(placing, p.x, p.z, e.nativeEvent.shiftKey)
       return
     }
     setStart(p)
@@ -121,7 +118,7 @@ export function WorkPlane() {
     e.stopPropagation()
     const p = pt(e)
     let res: Selection | string = ''
-    if (tool === 'room') change(d => { res = drawRoom(d, start.x, start.z, p.x, p.z, level, useDesign.getState().roomType) })
+    if (tool === 'room') { setStart(null); drawRoomHere(start.x, start.z, p.x, p.z, e.nativeEvent.shiftKey); return }
     if (tool === 'wall') change(d => { res = drawWall(d, start.x, start.z, p.x, p.z, level, useDesign.getState().wallThickness) })
     setStart(null)
     finish(res)

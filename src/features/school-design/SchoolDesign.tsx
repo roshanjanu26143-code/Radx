@@ -1,8 +1,8 @@
-import { allowFeature } from '../subscription/entitlements'
+import { allowFeature, currentEntitlements, isLocked } from '../subscription/entitlements'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useShallow} from 'zustand/react/shallow'
-import {Armchair, Box, Camera, Cctv, ChevronDown, Download, Expand, FileJson, Footprints, History, LayoutDashboard, Loader2, Minimize, Move3d, PencilRuler, Redo2, RotateCw, Save, School, Settings2, Undo2, Upload} from 'lucide-react'
-import {duplicateObjects, placeAsset} from './actions'
+import {Armchair, Box, Camera, Cctv, ChevronDown, Expand, Eye, FileJson, Footprints, History, LayoutDashboard, Loader2, Menu, Minimize, Move3d, PencilRuler, Redo2, RotateCw, Save, Scaling, School, Sparkles, Undo2, Upload, X} from 'lucide-react'
+import {duplicateObjects} from './actions'
 import {exportJson, exportPlanPng, exportPlanSvg, download} from './exportPlan'
 import {loadStudents, strengthsOf, syncExamRooms, type StudentInfo} from './examSync'
 import {isSeatingBench} from './assets'
@@ -14,14 +14,12 @@ import Viewport from './scene/Viewport'
 import {focusEntity} from './scene/drag'
 import Blueprint, {type SeatOverlay} from './scene/Blueprint'
 import {ConfirmDialog, InspectBar, NavControls, SeatLegend, StatusBar, resetCamera, useCursorPoint} from './ui/CanvasChrome'
-import {deleteSelection, duplicateSelection, selectAll} from './ui/commands'
+import {applyLookTo, deleteSelection, duplicateSelection, placeHere, selectAll, thingAt} from './ui/commands'
 import {groundFromScreen} from './scene/Interaction'
 import {LabelOverlay} from './scene/Labels'
 import {isInside, useDesign, type AppMode} from './store'
 import {startWalk, stopWalk} from './walkStore'
 import type {ViewPreset} from './types'
-import AssetLibrary from './ui/AssetLibrary'
-import BottomPanel from './ui/BottomPanel'
 import {IconButton} from './ui/fields'
 import Inspector, {type StandardOption} from './ui/Inspector'
 import {ContextMenu, Onboarding, VersionsDialog} from './ui/Overlays'
@@ -30,7 +28,11 @@ import ReportsDialog from './ui/Reports'
 import InsideHud from './ui/InsideHud'
 import RoomsDashboard from './ui/RoomsDashboard'
 import {SeatingDetails, SeatingSidebar, reloadSeatingData, useSeatingOverlay} from './ui/SeatingPanel'
-import ToolRail, {FloorTabs, pickTool, ToolOptions} from './ui/ToolRail'
+import StudioDialogs from './ui/StudioDialogs'
+import Toolbox from './ui/Toolbox'
+import {itemById} from './ui/catalogue'
+import {exportModel, MODEL_FORMATS, type ModelFormat} from './scene/exportModel'
+import {FloorTabs, pickTool, ToolOptions} from './ui/ToolRail'
 import {cleanPlan, dutyRows, isPublished, publicationOf, seatRows, sessionKey, useSeating} from './seating'
 import {supabase} from '../../lib/supabase'
 import {can, useCameras, useSafety} from '../campus-safety/store'
@@ -60,7 +62,7 @@ function Dropdown({label, icon, children, title}: {label: string; icon: React.Re
 }
 
 const TABS: {mode: AppMode; label: string; icon: typeof Box}[] = [
-  {mode: 'design', label: 'Floor plan', icon: PencilRuler}, {mode: 'rooms', label: 'Rooms', icon: LayoutDashboard},
+  {mode: 'design', label: 'Campus design', icon: PencilRuler}, {mode: 'rooms', label: 'Rooms', icon: LayoutDashboard},
   {mode: 'class', label: 'Classroom allotment', icon: School}, {mode: 'seating', label: 'Exam seating', icon: Armchair}, {mode: 'cctv', label: 'CCTV cameras', icon: Cctv},
 ]
 const NO_STANDARDS: StandardOption[] = []
@@ -72,13 +74,12 @@ const NO_STANDARDS: StandardOption[] = []
  */
 export default function SchoolDesign({schoolId, schoolName = '', standards = NO_STANDARDS, seatingPage = false, onSeatingPage}: {schoolId: string; schoolName?: string; standards?: StandardOption[]; seatingPage?: boolean; onSeatingPage?: (seating: boolean) => void}) {
   // only what this frame itself shows; parts that follow the design (name, undo, save state) subscribe on their own below
-  const s = useDesign(useShallow(st => ({mode: st.mode, view: st.view, tool: st.tool, gizmo: st.gizmo, level: st.level, dragging: st.dragging, walking: !!st.walk, inside: isInside(st), inspecting: !!st.inspect, empty: !st.design.rooms.length})))
+  const s = useDesign(useShallow(st => ({mode: st.mode, view: st.view, tool: st.tool, gizmo: st.gizmo, level: st.level, dragging: st.dragging, walking: !!st.walk, inside: isInside(st), inspecting: !!st.inspect, preview: !!st.preview, exporting: st.exporting, assistant: st.assistant, panel: st.selection.length > 0 || st.campusPanel, empty: !st.design.buildings.length})))
   const set = useDesign(st => st.set)
   const [loading, setLoading] = useState(true)
   const [students, setStudents] = useState<StudentInfo[]>([])
   const strengths = useMemo(() => strengthsOf(students), [students])
   const [versionsOpen, setVersionsOpen] = useState(false)
-  const [libraryOpen, setLibraryOpen] = useState(false)
   const [reportsOpen, setReportsOpen] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -89,7 +90,7 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
 
   const openTab = useCallback((mode: AppMode) => {
     const st = useDesign.getState()
-    if (mode !== st.mode) st.set({mode, tool: 'select', placing: null, selection: [], benchEdit: false, inspect: null, walk: null, viewFrom: null, menu: null, level: mode === 'design' ? st.level : Math.max(0, st.level), ...(st.view === '2d' ? {presetNonce: Date.now()} : {})})
+    if (mode !== st.mode) st.set({mode, tool: 'select', placing: null, selection: [], benchEdit: false, inspect: null, walk: null, viewFrom: null, menu: null, preview: null, dialog: null, level: mode === 'design' ? st.level : Math.max(0, st.level), ...(st.view === '2d' ? {presetNonce: Date.now()} : {})})
     if ((mode === 'seating') !== seatingPageRef.current) { seatingPageRef.current = mode === 'seating'; onSeatingPage?.(mode === 'seating') }
   }, [onSeatingPage])
   // ---- security cameras (Campus Safety): placed on this same design, saved with their own function ----
@@ -111,7 +112,9 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
     loadDesign(schoolId, schoolName).then(res => {
       if (cancelled) return
       useDesign.getState().load(res.design)
-      useDesign.getState().set({saveState: res.cloud ? 'saved' : 'local', lastSavedAt: res.source === 'cloud' || res.source === 'device' ? res.design.updatedAt : null, level: 0, mode: seatingPageRef.current ? 'seating' : 'design', view: '2d', preset: 'top', presetNonce: Date.now(), benchEdit: false, tool: 'select', placing: null, selection: [], inspect: null})
+      // the campus opens in 3D; exam seating starts on the plan
+      const flat = seatingPageRef.current || isLocked(currentEntitlements(), 'school_design.view_3d')
+      useDesign.getState().set({saveState: res.cloud ? 'saved' : 'local', lastSavedAt: res.source === 'cloud' || res.source === 'device' ? res.design.updatedAt : null, level: flat ? 0 : -1, mode: seatingPageRef.current ? 'seating' : 'design', view: flat ? '2d' : '3d', preset: flat ? 'top' : 'perspective', presetNonce: Date.now(), benchEdit: false, tool: 'select', placing: null, selection: [], inspect: null})
       if (res.message) useDesign.getState().notify(res.message)
       setLoading(false)
       void reloadSeatingData(schoolId)
@@ -198,7 +201,8 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
       const k = e.key.toLowerCase()
       if (isInside(st)) { if (mod && ['z', 'y', 's', 'd'].includes(k)) e.preventDefault(); return }   // walking has its own keys
       if (st.inspect) { if (e.key === 'Escape') st.set({inspect: null}); return }
-      if (st.confirm) return
+      if (st.confirm || st.dialog) return
+      if (st.preview) { if (e.key === 'Escape') togglePreview(); return }
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) st.redo(); else st.undo(); return }
       if (mod && k === 'y') { e.preventDefault(); st.redo(); return }
       if (mod && k === 's') { e.preventDefault(); void save(); return }
@@ -246,17 +250,17 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
   }, [save])
 
   const onDrop = (e: React.DragEvent) => {
-    const key = e.dataTransfer.getData('text/sd-asset')
-    if (!key) return
+    const read = (t: string) => e.dataTransfer.getData('text/sd-' + t), key = read('asset'), look = read('look'), item = read('item')
+    if (!key && !look && !item) return
     e.preventDefault()
+    if (look) { const hit = thingAt(e.clientX, e.clientY); if (hit) applyLookTo(look, [hit]); else useDesign.getState().notify('Drop the material on a building, a room or an object.'); return }
     const p = groundFromScreen(e.clientX, e.clientY)
+    if (item) { itemById(item)?.run?.(p ?? undefined); return }
     if (!p) return
-    const st = useDesign.getState()
-    const x = st.snap ? Math.round(p.x / st.grid) * st.grid : p.x, z = st.snap ? Math.round(p.z / st.grid) * st.grid : p.z
-    let res: ReturnType<typeof placeAsset> = ''
-    st.change(d => { res = placeAsset(d, key, x, z, st.level) })
-    if (typeof res === 'string') st.notify(res); else st.select(res)
+    const st = useDesign.getState(), step = (v: number) => st.snap ? Math.round(v / st.grid) * st.grid : v
+    st.set({placeWith: null}); placeHere(key, step(p.x), step(p.z))
   }
+  const dropTypes = (e: React.DragEvent) => { if (e.dataTransfer.types.some(t => t.startsWith('text/sd-'))) e.preventDefault() }
 
   const importFile = (file: File) => {
     const reader = new FileReader()
@@ -266,8 +270,8 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
         if (!isValidDesign(data)) throw new Error('This is not an Acadamix School Design file.')
         const incoming = normalizeDesign(data)
         // linked exam room ids only belong to the school they came from
-        const sameSchool = window.confirm('Keep links to exam rooms from the file? Choose Cancel if the file comes from another school.')
-        if (!sameSchool) incoming.rooms.forEach(r => { r.examRoomId = undefined })
+        const known = new Set(useDesign.getState().design.rooms.map(r => r.examRoomId).filter(Boolean))
+        incoming.rooms.forEach(r => { if (r.examRoomId && !known.has(r.examRoomId)) r.examRoomId = undefined })
         useDesign.getState().change(() => incoming)
         useDesign.getState().set({selection: [], level: -1})
         useDesign.getState().notify('Design imported. Press Undo to go back, or Save to keep it.')
@@ -282,11 +286,17 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
     canvas.toBlob(b => { if (b) download('school-design-view.png', b) }, 'image/png')
   }
 
+  const saveModel = (format: ModelFormat) => {
+    if (!allowFeature('school_design.view_3d')) return
+    const name = (useDesign.getState().design.name || 'campus').replace(/[^\w-]+/g, '-').toLowerCase()
+    useDesign.getState().notify('Preparing the 3D file…')
+    void exportModel(format).then(b => { download(name + '.' + format, b); useDesign.getState().notify('3D file saved, ' + (b.size / 1e6).toFixed(1) + ' MB.') }).catch(e => useDesign.getState().notify('The 3D file could not be made: ' + (e instanceof Error ? e.message : String(e))))
+  }
+
   const seatingOverlay = useSeatingOverlay(s.mode === 'seating'), classOverlay = useClassOverlay({standards, students}, s.mode === 'class')
   // the camera tool: cameras belong to Campus Safety, so the tool opens that tab with a new camera
   const canPlan = cctv && can(safety, 'edit_locations') && can(safety, 'register_cameras')
-  const addCamera = useCallback(() => { setLibraryOpen(false); openTab('cctv'); useCctv.setState({adding: true, picked: null, placing: null, draft: null}) }, [openTab])
-  const toggleLibrary = useCallback(() => setLibraryOpen(open => !open), [])
+  const addCamera = useCallback(() => { openTab('cctv'); useCctv.setState({adding: true, picked: null, placing: null, draft: null}) }, [openTab])
   const editCameras = can(safety, 'edit_locations'), showCameras = s.mode === 'cctv'
   const cameraLayer = useMemo(() => showCameras ? (px: number) => <CameraPlanLayer px={px} schoolId={schoolId} editable={editCameras}/> : undefined, [showCameras, schoolId, editCameras])
   const overlay: SeatOverlay | undefined = seatingOverlay ?? classOverlay
@@ -298,7 +308,7 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
   }
   const setPreset = (p: ViewPreset) => allowFeature('school_design.view_3d') && set({preset: p, presetNonce: Date.now(), view: '3d', inspect: null, walk: null, viewFrom: null})
 
-  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + ' is-' + s.mode + '-mode' + (s.walking ? ' is-walking' : '')} ref={rootRef}>
+  return <div className={'sd-root' + (fullscreen ? ' is-fullscreen' : '') + ' is-' + s.mode + '-mode' + (s.walking ? ' is-walking' : '') + (s.preview ? ' is-preview' : '') + (s.dragging ? ' is-dragging' : '') + (editing && s.panel ? ' has-panel' : '')} ref={rootRef}>
     <header className="sd-toolbar" role="toolbar" aria-label="School Design toolbar">
       <div className="sd-tb-group sd-project">
         <span className="sd-logo"><Box size={16}/></span>
@@ -306,41 +316,43 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
         <SaveControls onSave={save}/>
       </div>
       <UndoRedo/>
-      <div className="sd-modes" role="tablist" aria-label="Workspace">{TABS.filter(t => t.mode !== 'cctv' || cctv).map(t => <button key={t.mode} type="button" role="tab" aria-label={t.label} title={t.label} aria-selected={s.mode === t.mode} className={s.mode === t.mode ? 'is-active' : ''} onClick={() => openTab(t.mode)}><t.icon size={14}/><span>{t.label}</span></button>)}</div>
+      {editing && <button type="button" className={'sd-tb-btn' + (s.preview ? ' is-active' : '')} aria-pressed={s.preview} disabled={loading} onClick={togglePreview} title="See the finished campus without tools"><Eye size={14}/><span>Preview</span></button>}
       {s.mode !== 'rooms' && <div className="sd-tb-group">
-        <div className="sd-segment" role="group" aria-label="2D or 3D">
+        <div className="sd-segment is-main" role="group" aria-label="Edit or walk">
+          <button type="button" className={s.walking ? '' : 'is-active'} aria-pressed={!s.walking} onClick={() => { if (s.walking) stopWalk() }}><PencilRuler size={14}/><span>{editing ? 'Edit Mode' : 'Plan'}</span></button>
+          <button type="button" className={s.walking ? 'is-active' : ''} aria-pressed={s.walking} disabled={loading} title="Walk through the school as if you were there" onClick={e => { e.currentTarget.blur(); if (!s.walking) { if (s.preview) togglePreview(); startWalk() } }}><Footprints size={14}/><span>Walk Mode</span></button>
+        </div>
+        {!s.walking && <div className="sd-segment" role="group" aria-label="2D or 3D">
           <button type="button" className={s.view === '2d' ? 'is-active' : ''} aria-pressed={s.view === '2d'} onClick={() => setView('2d')}>2D</button>
           <button type="button" className={s.view === '3d' ? 'is-active' : ''} aria-pressed={s.view === '3d'} onClick={() => setView('3d')}>3D</button>
-        </div>
-        <button type="button" className={'sd-tb-btn' + (s.walking ? ' is-active' : '')} aria-pressed={s.walking} disabled={loading} onClick={() => s.walking ? stopWalk() : startWalk()} title="Walk through the school in 3D, as if you were there"><Footprints size={14}/><span>Walk</span></button>
-        {s.view === '3d' && <Dropdown label="" title="Camera views" icon={<Camera size={14}/>}>
-          {(['perspective', 'top', 'front', 'back', 'left', 'right'] as ViewPreset[]).map(p => <button key={p} type="button" onClick={() => setPreset(p)}>{p === 'perspective' ? '3D perspective' : p[0].toUpperCase() + p.slice(1)} view</button>)}
-        </Dropdown>}
-        {s.view === '3d' && editing && !inside && <>
+        </div>}
+        {s.view === '3d' && editing && !inside && !s.preview && <span className="sd-gizmos">
           <IconButton icon={<Move3d size={15}/>} label="Move with arrows" shortcut="G" active={s.gizmo === 'translate'} onClick={() => set({gizmo: s.gizmo === 'translate' ? 'select' : 'translate', tool: 'select', placing: null})}/>
           <IconButton icon={<RotateCw size={15}/>} label="Rotate with the ring" shortcut="R" active={s.gizmo === 'rotate'} onClick={() => set({gizmo: s.gizmo === 'rotate' ? 'select' : 'rotate', tool: 'select', placing: null})}/>
-        </>}
+          <IconButton icon={<Scaling size={15}/>} label="Resize" shortcut="S" active={s.gizmo === 'scale'} onClick={() => set({gizmo: s.gizmo === 'scale' ? 'select' : 'scale', tool: 'select', placing: null})}/>
+        </span>}
       </div>}
       <span className="sd-spacer"/>
+      <div className="sd-modes" role="tablist" aria-label="Workspace">{TABS.filter(t => t.mode !== 'cctv' || cctv).map(t => <button key={t.mode} type="button" role="tab" aria-label={t.label} title={t.label} aria-selected={s.mode === t.mode} className={s.mode === t.mode ? 'is-active' : ''} onClick={() => openTab(t.mode)}><t.icon size={15}/></button>)}</div>
       <div className="sd-tb-group">
-        <Dropdown label="Export" icon={<Download size={14}/>}>
-          <button type="button" onClick={() => exportJson(useDesign.getState().design)}><FileJson size={13}/> Export design file (.json)</button>
-          <button type="button" onClick={() => importRef.current?.click()}><Upload size={13}/> Import design file…</button>
-          <hr/>
-          <button type="button" disabled={s.level < 0} onClick={() => void exportPlanPng(useDesign.getState().design, s.level).catch(exportFailed)}>Floor plan PNG ({s.level < 0 ? 'choose a floor' : floorName(s.level)})</button>
-          <button type="button" disabled={s.level < 0} onClick={() => exportPlanSvg(useDesign.getState().design, s.level)}>Floor plan SVG</button>
-          <button type="button" onClick={() => void exportPlanPng(useDesign.getState().design, -1).catch(exportFailed)}>Campus overview PNG</button>
-          <button type="button" disabled={s.view === '2d'} onClick={exportView}><Camera size={13}/> Current 3D view PNG</button>
-        </Dropdown>
-        <IconButton icon={<History size={15}/>} label="Version history" onClick={() => setVersionsOpen(true)}/>
-        <Dropdown label="" icon={<Settings2 size={15}/>} title="Settings">
+        <IconButton icon={fullscreen ? <Minimize size={15}/> : <Expand size={15}/>} label={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void rootRef.current?.requestFullscreen?.() }}/>
+        <Dropdown label="" title="Export, versions and settings" icon={<Menu size={15}/>}>
+          <b>Pictures and plans</b>
+          <button type="button" disabled={s.view === '2d'} onClick={exportView}><Camera size={13}/> Picture of the 3D view</button>
+          <button type="button" onClick={() => void exportPlanPng(useDesign.getState().design, s.level).catch(exportFailed)}>{s.level < 0 ? 'Campus plan' : floorName(s.level) + ' plan'}, picture</button>
+          <button type="button" onClick={() => exportPlanSvg(useDesign.getState().design, s.level)}>{s.level < 0 ? 'Campus plan' : floorName(s.level) + ' plan'}, SVG</button>
+          <b>3D files</b>
+          {MODEL_FORMATS.map(f => <button key={f.id} type="button" disabled={s.exporting} onClick={() => saveModel(f.id)}><Box size={13}/> {f.label}</button>)}
+          <b>Project</b>
+          <button type="button" onClick={() => setVersionsOpen(true)}><History size={13}/> Version history</button>
+          <button type="button" onClick={() => exportJson(useDesign.getState().design)}><FileJson size={13}/> Save a copy of the design (.json)</button>
+          <button type="button" onClick={() => importRef.current?.click()}><Upload size={13}/> Open a design file…</button>
+          <b>View</b>
           <ViewOption name="ghost" label="Show other floors faintly"/>
           <ViewOption name="cutaway" label="Cut walls to see inside a floor"/>
           <ViewOption name="dimensions" label="Dimensions on the 2D plan"/>
           <ViewOption name="labels" label="Room and building labels"/>
-          <button type="button" onClick={() => { localStorage.removeItem('acadamix-school-design-onboarding'); window.location.reload() }}>Show getting-started guide</button>
         </Dropdown>
-        <IconButton icon={fullscreen ? <Minimize size={15}/> : <Expand size={15}/>} label={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void rootRef.current?.requestFullscreen?.() }}/>
       </div>
       <input ref={importRef} type="file" accept=".json,application/json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = '' }}/>
     </header>
@@ -350,32 +362,33 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
       {s.mode === 'seating' ? <SeatingSidebar schoolId={schoolId} onSave={() => void save()} onPublish={publish} onRevise={reason => void revise(reason)} onReports={() => setReportsOpen(true)}/>
         : s.mode === 'class' ? <ClassSidebar standards={standards} students={students}/>
         : s.mode === 'cctv' ? null
-        : <ToolRail libraryOpen={libraryOpen} onLibrary={toggleLibrary} onCamera={canPlan ? addCamera : undefined}/>}
+        : <Toolbox onCamera={canPlan ? addCamera : undefined}/>}
       <div className="sd-center">
         <div className={'sd-canvas tool-' + s.tool + (s.dragging ? ' is-dragging' : '') + (s.view === '2d' ? ' is-2d' : '')} ref={canvasRef}
           onPointerMove={e => { const p = groundFromScreen(e.clientX, e.clientY); useCursorPoint.getState().set(p ? p.x : null, p ? p.z : null) }}
-          onPointerLeave={() => useCursorPoint.getState().set(null, null)} onDragOver={e => { if (e.dataTransfer.types.includes('text/sd-asset')) e.preventDefault() }} onDrop={onDrop}>
+          onPointerLeave={() => useCursorPoint.getState().set(null, null)} onDragOver={dropTypes} onDrop={onDrop}>
           {loading ? <div className="sd-loading"><Loader2 size={22} className="sd-spin"/> Loading school design…</div> : s.view === '2d' ? <Blueprint overlay={overlay} layer={cameraLayer}/> : <Viewport overlay={overlay}>{cctv && (s.mode === 'cctv' || inside) && <Camera3DLayer/>}</Viewport>}
           {!loading && s.view === '3d' && <LabelOverlay/>}
           {!loading && <InsideHud onNext={previewNext}/>}
           {cctv && inside && s.mode !== 'cctv' && <LoadCameras schoolId={schoolId}/>}
-          {!loading && !s.inspecting && !inside && <div className="sd-canvas-top"><ToolOptions/>{!editing && <span className="sd-hint-pill">{s.mode === 'seating' ? <SeatingHint/> : s.mode === 'cctv' ? 'Click a camera to see and change its place' : <ClassHint/>}</span>}
-            {editing && s.view === '2d' && s.tool === 'select' && s.empty && <span className="sd-hint-pill">Pick <b>Room</b> on the left, then drag on the grid to draw your first room</span>}</div>}
-          {!loading && !s.inspecting && !inside && <NavControls/>}
-          {!loading && !s.inspecting && !inside && <FloorTabs canAdd={editing}/>}
+          {!loading && !s.inspecting && !inside && !s.preview && <div className="sd-canvas-top"><ToolOptions/>{!editing && <span className="sd-hint-pill">{s.mode === 'seating' ? <SeatingHint/> : s.mode === 'cctv' ? 'Click a camera to see and change its place' : <ClassHint/>}</span>}
+            {editing && s.tool === 'select' && s.empty && <span className="sd-hint-pill">Open <b>Buildings</b> on the left and choose a shape to start your campus</span>}</div>}
+          {!loading && !s.inspecting && !inside && !s.preview && <NavControls/>}
+          {s.preview && <button type="button" className="sd-leave-preview" onClick={togglePreview}><X size={14}/> Back to editing</button>}
+          {!loading && !s.inspecting && !inside && !s.preview && <FloorTabs canAdd={editing}/>}
           {!loading && s.inspecting && <InspectBar/>}
-          {!loading && overlay && !s.inspecting && !inside && <SeatLegend mode={s.mode}/>}
-          {!loading && editing && !s.inspecting && !inside && <Onboarding onSave={() => void save()} onAllot={() => openTab('class')}/>}
-          {libraryOpen && editing && !s.inspecting && !inside && <div className="sd-library-drawer"><AssetLibrary onClose={() => setLibraryOpen(false)} onCamera={canPlan ? addCamera : undefined}/></div>}
+          {!loading && overlay && !s.inspecting && !inside && !s.preview && <SeatLegend mode={s.mode}/>}
+          {!loading && editing && !s.inspecting && !inside && !s.preview && <Onboarding onSave={() => void save()} onAllot={() => openTab('class')}/>}
           <Toast/>
         </div>
         <StatusBar/>
-        {editing && <BottomPanel strengths={strengths}/>}
+        {editing && s.panel && !s.preview && <Inspector standards={standards} strengths={strengths}/>}
       </div>
-      {s.mode === 'seating' ? <SeatingDetails/> : s.mode === 'class' ? <ClassDetails standards={standards} students={students}/> : s.mode === 'cctv' ? <CctvSide schoolId={schoolId} ready={!loading}/> : <Inspector standards={standards} strengths={strengths}/>}
+      {s.mode === 'seating' ? <SeatingDetails/> : s.mode === 'class' ? <ClassDetails standards={standards} students={students}/> : s.mode === 'cctv' ? <CctvSide schoolId={schoolId} ready={!loading}/> : null}
     </div>}
     <Autosave schoolId={schoolId} loading={loading} saving={saving}/>
     <ContextMenu/>
+    {!loading && editing && <StudioDialogs/>}
     <ConfirmDialog/>
     {reportsOpen && <ReportsDialog schoolId={schoolId} schoolName={schoolName} onClose={() => setReportsOpen(false)}/>}
     {versionsOpen && <VersionsDialog schoolId={schoolId} onClose={() => setVersionsOpen(false)} onRestore={(d, label) => {
@@ -386,6 +399,13 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
 }
 
 
+/** The finished campus without tools, and back to exactly where the person was. */
+export function togglePreview() {
+  const st = useDesign.getState()
+  if (st.preview) { st.set({view: st.preview.view, level: st.preview.level, preview: null}); return }
+  const flat = isLocked(currentEntitlements(), 'school_design.view_3d')
+  st.set({preview: {view: st.view, level: st.level}, view: flat ? '2d' : '3d', level: -1, tool: 'select', placing: null, gizmo: 'select', selection: [], menu: null, inspect: null, campusPanel: false, preset: flat ? 'top' : 'perspective', presetNonce: Date.now()})
+}
 const exportFailed = (e: unknown) => useDesign.getState().notify(String(e))
 
 /** Saves the design 2.5 s after the last change (design only; exam rooms are synced on explicit Save). */

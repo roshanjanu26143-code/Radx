@@ -6,7 +6,7 @@ import {sameItems} from '../share'
 import {buildingHeight, cutRect, roomCode, sortedFloors, type Rect} from '../geometry'
 import {buildingBlocks, buildingEdges, entranceOf, footprintParts, innerCorners} from '../footprint'
 import {SIDES, cutsWall, facades, openingsOnFloor, roomSideHoles, roomWall, sideAxes, wallObjectHoles, type Hole} from '../openings'
-import {isInside, useDesign} from '../store'
+import {showsAll, useDesign} from '../store'
 import {repeated, texture, type TextureKind} from '../textures'
 import type {Building, DesignObject, Floor, RoofType, Room, SchoolDesign, Side, WallFinish, WindowStyle} from '../types'
 import {material} from './materials'
@@ -231,7 +231,7 @@ export function BuildingLayer() {
   const setState = useDesign(s => s.set)
   const mode = useDesign(s => s.mode)
   const inspect = useDesign(s => s.inspect)
-  const inside = useDesign(isInside)
+  const inside = useDesign(showsAll)
   const selectedRoomIds = useMemo(() => new Set(selection.filter(s => s.kind === 'room').map(s => s.id)), [selection])
   const selectedBuildings = useMemo(() => new Set(selection.filter(s => s.kind === 'building').map(s => s.id)), [selection])
   const pickable = tool === 'select' && !inside

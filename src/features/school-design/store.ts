@@ -1,12 +1,16 @@
 import {create} from 'zustand'
 import {newDesign} from './defaults'
+import {registerModels} from './assets'
 import {copyPlain, shareUnchanged} from './share'
 import type {WalkStart} from './walk'
-import type {DesignObject, GizmoMode, RoomType, SchoolDesign, Selection, Tool, ViewPreset} from './types'
+import type {BuildingShape, DesignObject, GizmoMode, RoomType, SchoolDesign, Selection, Tool, ViewPreset} from './types'
 
 const HISTORY_LIMIT = 80
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'local' | 'error'
+/** Dialogs of the campus designer. */
+export type StudioDialog = {kind: 'building'; shape?: BuildingShape; near?: {x: number; z: number}} | {kind: 'room'; type?: RoomType; buildingId?: string; level?: number; near?: {x: number; z: number}} | {kind: 'benches'; roomId: string; fresh?: boolean}
+
 /** design = floor plan editor, rooms = dashboard, class = classroom allotment, seating = exam seating, cctv = security cameras */
 export type AppMode = 'design' | 'rooms' | 'class' | 'seating' | 'cctv'
 
@@ -63,6 +67,19 @@ interface DesignState {
   /** rotation snapping step in degrees (0 = free) */
   rotSnap: number
   confirm: ConfirmState | null
+  dialog: StudioDialog | null
+  /** the toolbox on the left is open */
+  toolbox: boolean
+  /** show the campus settings on the right although nothing is selected */
+  campusPanel: boolean
+  /** clean look at the finished campus, without tools; keeps what to go back to */
+  preview: {view: '2d' | '3d'; level: number} | null
+  /** the whole school is drawn for a moment so it can be exported as a 3D file */
+  exporting: boolean
+  /** the assistant's panel is open */
+  assistant: boolean
+  /** values for objects placed by hand (a chosen bench, for example) and how many are left */
+  placeWith: {patch: Partial<DesignObject>; left: number; total: number} | null
   /** thickness of walls drawn with the wall tool (metres) */
   wallThickness: number
   /** kind of room the room tool draws */
@@ -122,6 +139,13 @@ export const useDesign = create<DesignState>((set, get) => ({
   collisions: true,
   rotSnap: 15,
   confirm: null,
+  dialog: null,
+  toolbox: true,
+  campusPanel: false,
+  preview: null,
+  exporting: false,
+  assistant: false,
+  placeWith: null,
   wallThickness: 0.2,
   roomType: 'classroom',
   dimensions: true,
@@ -129,7 +153,7 @@ export const useDesign = create<DesignState>((set, get) => ({
   walk: null,
   viewFrom: null,
 
-  load: design => set({design, walk: null, viewFrom: null, past: [], future: [], selection: [], revision: 0}),
+  load: design => set({design, walk: null, viewFrom: null, dialog: null, preview: null, exporting: false, placeWith: null, campusPanel: false, past: [], future: [], selection: [], revision: 0}),
   change: (fn, opts) => {
     const {design, past, revision} = get()
     const draft = copyPlain(design)
@@ -159,6 +183,8 @@ export const useDesign = create<DesignState>((set, get) => ({
     set({design: future[0], future: future.slice(1), past: [...past, design], revision: revision + 1, selection: []})
   },
   set: patch => {
+    // chosen benches are only placed while the place tool stays in use
+    if (get().placeWith && !('placeWith' in patch) && (patch.tool && patch.tool !== 'place' || 'placing' in patch && patch.placing !== get().placing)) patch = {...patch, placeWith: null}
     // values that stay the same are left out, so pressing V twice does not redraw the workspace
     const now = get(), news = Object.entries(patch).filter(([k, v]) => { const old = now[k as keyof DesignState]; return !Object.is(old, v) && !(Array.isArray(old) && Array.isArray(v) && !old.length && !v.length) })
     if (news.length) set(Object.fromEntries(news) as Partial<DesignState>)
@@ -181,5 +207,10 @@ export const useDesign = create<DesignState>((set, get) => ({
   askConfirm: (message, onConfirm, opts) => set({confirm: {message, onConfirm, title: opts?.title ?? 'Please confirm', confirmLabel: opts?.confirmLabel ?? 'Delete'}}),
 }))
 
+/** Rooms, stairs and furniture of all floors are drawn: while inside, and while exporting. */
+export const showsAll = (s: DesignState) => !!s.walk || !!s.viewFrom || s.exporting
 /** The person sees the finished school from inside: no cut walls, all floors and roofs, no editing. */
 export const isInside = (s: DesignState) => !!s.walk || !!s.viewFrom
+
+// models the school added belong to the design, so every loaded, restored or changed design makes them known
+useDesign.subscribe((s, before) => { if (s.design.models !== before.design.models) registerModels(s.design.models) })

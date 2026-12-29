@@ -1,5 +1,6 @@
 import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react'
-import {drawRoom, drawWall, placeAsset} from '../actions'
+import {drawWall} from '../actions'
+import {drawRoomHere, placeHere} from '../ui/commands'
 import {assetOf, isSeatingBench} from '../assets'
 import {roomFacts, seatsInRoom, useSameItems} from '../derived'
 import {floorAtLevel, floorName, roomCode, snapTo, type Rect} from '../geometry'
@@ -302,10 +303,7 @@ export default memo(function Blueprint({overlay, layer}: {overlay?: SeatOverlay;
     if (st.tool === 'select') { startMarquee(e, on); return }
     if (st.tool === 'place' && st.placing) {
       const p = point(e.clientX, e.clientY); if (!p) return
-      let res: Selection | string = ''
-      st.change(d => { res = placeAsset(d, st.placing!, p.x, p.z, st.level) })
-      if (typeof res === 'string') st.notify(res); else st.select(res)
-      if (!e.shiftKey) st.set({tool: 'select', placing: null})
+      placeHere(st.placing, p.x, p.z, e.shiftKey)
       return
     }
     const p = point(e.clientX, e.clientY, st.tool === 'measure' && e.altKey); if (!p) return
@@ -327,11 +325,11 @@ export default memo(function Blueprint({overlay, layer}: {overlay?: SeatOverlay;
       setDraft(null)
       const cur = useDesign.getState()
       if (cur.tool !== t || Math.hypot(last.x - x1, last.z - z1) < 0.05) return
+      if (t === 'room') { drawRoomHere(x1, z1, last.x, last.z, ev.shiftKey); return }
       let res: Selection | string = ''
-      cur.change(d => { res = t === 'room' ? drawRoom(d, x1, z1, last.x, last.z, cur.level, cur.roomType) : drawWall(d, x1, z1, last.x, last.z, cur.level, cur.wallThickness) })
+      cur.change(d => { res = drawWall(d, x1, z1, last.x, last.z, cur.level, cur.wallThickness) })
       if (typeof res === 'string') { cur.notify(res); return }
       cur.select(res)
-      if (t === 'room' && !ev.shiftKey) cur.set({tool: 'select'})
     }
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
   }

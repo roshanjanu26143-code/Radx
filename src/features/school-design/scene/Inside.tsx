@@ -5,11 +5,11 @@ import {floorElevation, roomCode} from '../geometry'
 import {isDoor} from '../openings'
 import {useDesign} from '../store'
 import {EYE, clearView, walkStep, walkWorld, whereIs, type Walker} from '../walk'
-import {held, useWalk, walkApi, type Move} from '../walkStore'
+import {changeSpeed, held, useWalk, walkApi, type Move} from '../walkStore'
 import type {DesignObject} from '../types'
 import {material} from './materials'
 
-const WALK = 2.2, RUN = 4.6, TURN = 1.7, LOOK = 0.0042, FOV = 72
+const RUN = 2.1, TURN = 1.7, LOOK = 0.0042, FOV = 72
 const KEYS: Record<string, Move> = {w: 'forward', arrowup: 'forward', s: 'back', arrowdown: 'back', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', q: 'turnLeft', e: 'turnRight', shift: 'run'}
 const clampPitch = (p: number) => Math.max(-1.35, Math.min(1.35, p))
 const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)
@@ -21,7 +21,7 @@ export function Inside() {
   const camera = useThree(s => s.camera) as PerspectiveCamera, gl = useThree(s => s.gl), scene = useThree(s => s.scene), size = useThree(s => s.size), invalidate = useThree(s => s.invalidate)
   const design = useDesign(s => s.design), walk = useDesign(s => s.walk), from = useDesign(s => s.viewFrom)
   const world = useMemo(() => walkWorld(design), [design])
-  const me = useRef<Walker & {yaw: number; pitch: number; eye: number}>({x: 0, z: 0, feet: 0, fall: 0, yaw: 0, pitch: 0, eye: EYE})
+  const me = useRef<Walker & {yaw: number; pitch: number; eye: number}>({x: 0, z: 0, feet: 0, fall: 0, yaw: 0, pitch: 0, eye: EYE}), pace = useRef({x: 0, z: 0})
   const turn = useRef({yaw: 0, pitch: 0}), told = useRef(0), warm = useRef(0), lamp = useRef<PointLight>(null)
   const ready = camera.isPerspectiveCamera
 
@@ -40,11 +40,13 @@ export function Inside() {
 
   useEffect(() => {
     if (!walk) return
-    const go = (s: {x: number; z: number; feet: number; yaw: number}) => { me.current = {x: s.x, z: s.z, feet: s.feet, fall: 0, yaw: s.yaw, pitch: 0, eye: s.feet + EYE}; told.current = 0; invalidate() }
+    const go = (s: {x: number; z: number; feet: number; yaw: number}) => { me.current = {x: s.x, z: s.z, feet: s.feet, fall: 0, yaw: s.yaw, pitch: 0, eye: s.feet + EYE}; pace.current = {x: 0, z: 0}; told.current = 0; invalidate() }
     go(walk)
     walkApi.goTo = go
     walkApi.press = m => { held.add(m); invalidate() }
     walkApi.lockMouse = () => { try { void Promise.resolve(gl.domElement.requestPointerLock()).catch(() => { /* not allowed here: dragging still works */ }) } catch { /* same */ } }
+    // the button that started the walk also hands the mouse over; without a mouse the picture is dragged
+    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) walkApi.lockMouse()
     return () => { walkApi.goTo = walkApi.press = walkApi.lockMouse = () => {}; if (document.pointerLockElement) document.exitPointerLock(); useWalk.setState({at: null, seen: [], locked: false}) }
   }, [walk, gl, invalidate])
   useEffect(() => { turn.current = {yaw: 0, pitch: 0}; invalidate() }, [from?.id, invalidate])
@@ -54,18 +56,23 @@ export function Inside() {
   useEffect(() => {
     const el = gl.domElement, touch = el.style.touchAction
     el.style.touchAction = 'none'
-    let finger: number | null = null, x = 0, y = 0
+    let finger: number | null = null, x = 0, y = 0, gone = 0
     const look = (dx: number, dy: number) => {
       const t = useDesign.getState().viewFrom ? turn.current : me.current
       t.yaw += dx; t.pitch = clampPitch(t.pitch + dy); invalidate()
     }
-    const down = (e: PointerEvent) => { if (finger === null) { finger = e.pointerId; x = e.clientX; y = e.clientY } }
+    const down = (e: PointerEvent) => { if (finger === null) { finger = e.pointerId; x = e.clientX; y = e.clientY; gone = 0 } }
     const move = (e: PointerEvent) => {
       if (document.pointerLockElement === el) { look(-e.movementX * LOOK * 0.55, -e.movementY * LOOK * 0.55); return }
       if (e.pointerId !== finger) return
+      gone += Math.abs(e.clientX - x) + Math.abs(e.clientY - y)
       look((e.clientX - x) * LOOK, (e.clientY - y) * LOOK); x = e.clientX; y = e.clientY
     }
-    const up = (e: PointerEvent) => { if (e.pointerId === finger) finger = null }
+    const up = (e: PointerEvent) => { if (e.pointerId !== finger) return; finger = null
+      // a click, not a drag, gives the mouse to the view again after Esc
+      if (e.type === 'pointerup' && e.pointerType === 'mouse' && gone < 4 && useDesign.getState().walk && !useDesign.getState().viewFrom && !document.pointerLockElement) walkApi.lockMouse()
+    }
+    const wheel = (e: WheelEvent) => { const st = useDesign.getState(); if (!st.walk || st.viewFrom) return; e.preventDefault(); changeSpeed(e.deltaY < 0 ? 1 : -1) }
     const key = (e: KeyboardEvent) => {
       const m = KEYS[e.key.toLowerCase()]; if (!m) return
       if (e.type === 'keyup') { held.delete(m); return }
@@ -74,11 +81,11 @@ export function Inside() {
       held.add(m); invalidate()
     }
     const clear = () => held.clear(), lock = () => useWalk.setState({locked: document.pointerLockElement === el})
-    el.addEventListener('pointerdown', down); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
+    el.addEventListener('pointerdown', down); el.addEventListener('wheel', wheel, {passive: false}); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
     window.addEventListener('keydown', key); window.addEventListener('keyup', key); window.addEventListener('blur', clear); document.addEventListener('pointerlockchange', lock)
     return () => {
       el.style.touchAction = touch; clear()
-      el.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
+      el.removeEventListener('pointerdown', down); el.removeEventListener('wheel', wheel); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
       window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', clear); document.removeEventListener('pointerlockchange', lock)
     }
   }, [gl, invalidate])
@@ -110,12 +117,15 @@ export function Inside() {
       if (held.has('turnRight')) m.yaw -= TURN * dt
       let f = Number(held.has('forward')) - Number(held.has('back')), side = Number(held.has('right')) - Number(held.has('left'))
       const len = Math.hypot(f, side) || 1; f /= len; side /= len
-      const v = (held.has('run') ? RUN : WALK) * dt
-      Object.assign(m, walkStep(world, m, (-Math.sin(m.yaw) * f + Math.cos(m.yaw) * side) * v, (-Math.cos(m.yaw) * f - Math.sin(m.yaw) * side) * v, dt))
+      // people speed up and slow down over a few steps instead of at once
+      const v = useWalk.getState().speed * (held.has('run') ? RUN : 1), p = pace.current, ease = 1 - Math.exp(-dt * 11)
+      p.x += ((-Math.sin(m.yaw) * f + Math.cos(m.yaw) * side) * v - p.x) * ease; p.z += ((-Math.cos(m.yaw) * f - Math.sin(m.yaw) * side) * v - p.z) * ease
+      if (!f && !side && Math.hypot(p.x, p.z) < 0.03) p.x = p.z = 0
+      Object.assign(m, walkStep(world, m, p.x * dt, p.z * dt, dt))
       // stairs and small steps are climbed smoothly
       const eye = m.feet + EYE; m.eye += (eye - m.eye) * Math.min(1, dt * 14); if (Math.abs(eye - m.eye) < 0.004) m.eye = eye
       camera.position.set(m.x, m.eye, m.z); camera.rotation.set(m.pitch, m.yaw, 0, 'YXZ')
-      if (held.size || m.fall || m.eye !== eye) invalidate()
+      if (held.size || pace.current.x || pace.current.z || m.fall || m.eye !== eye) invalidate()
       const now = performance.now()
       if (now - told.current > 180) { told.current = now; tell(m) } else if (!held.size) later()
     }
@@ -163,8 +173,8 @@ export function Doors() {
 }
 function Door({o, y}: {o: DesignObject; y: number}) {
   const left = useRef<Group>(null), right = useRef<Group>(null), open = useRef(0)
-  const {width: w, height: h} = o, slides = o.asset === 'sliding_door', double = slides || o.asset === 'double_door', leaf = double ? w / 2 : w
-  const color = o.color ?? (slides ? '#6F7A82' : '#8A5E3B'), frame = slides ? '#59626B' : '#5E4129'
+  const {width: w, height: h} = o, slides = o.asset === 'sliding_door', glazed = slides || o.asset === 'glass_door', double = glazed || o.asset === 'double_door', leaf = double ? w / 2 : w
+  const color = o.color ?? (glazed ? '#6F7A82' : '#8A5E3B'), frame = glazed ? '#59626B' : '#5E4129'
   useFrame(({camera, invalidate}, delta) => {
     const st = useDesign.getState(), p = camera.position
     const want = st.walk && !st.viewFrom && Math.abs(p.y - y - EYE) < 1.6 && Math.hypot(p.x - o.x, p.z - o.z) < w / 2 + 1.7 ? 1 : 0
@@ -177,13 +187,13 @@ function Door({o, y}: {o: DesignObject; y: number}) {
     invalidate()
   })
   const panel = (dir: 1 | -1) => <>
-    <mesh position={[dir * leaf / 2, h / 2, 0]} castShadow receiveShadow><boxGeometry args={[leaf - 0.02, h - 0.03, 0.05]}/><primitive object={slides ? material('#9CCFE3', 'glass') : material(color, 'wood')} attach="material"/></mesh>
-    {slides ? <mesh position={[dir * leaf / 2, 0.05, 0]}><boxGeometry args={[leaf, 0.1, 0.06]}/><primitive object={material(color, 'metal')} attach="material"/></mesh>
+    <mesh position={[dir * leaf / 2, h / 2, 0]} castShadow receiveShadow><boxGeometry args={[leaf - 0.02, h - 0.03, 0.05]}/><primitive object={glazed ? material(o.glass ?? '#9CCFE3', 'glass', o.glassTint === undefined ? {} : {opacity: Math.max(0.12, o.glassTint)}) : material(color, 'wood')} attach="material"/></mesh>
+    {glazed ? <mesh position={[dir * leaf / 2, 0.05, 0]}><boxGeometry args={[leaf, 0.1, 0.06]}/><primitive object={material(color, 'metal')} attach="material"/></mesh>
       : <mesh position={[dir * (leaf - 0.12), h * 0.48, 0]}><boxGeometry args={[0.1, 0.03, 0.14]}/><primitive object={material('#D6B56B', 'metal')} attach="material"/></mesh>}
   </>
   return <group position={[o.x, y, o.z]} rotation={[0, o.rotation * Math.PI / 180, 0]}>
-    <mesh position={[0, h - 0.02, 0]}><boxGeometry args={[w + 0.08, 0.06, 0.24]}/><primitive object={material(frame, slides ? 'metal' : 'wood')} attach="material"/></mesh>
-    {[-1, 1].map(s => <mesh key={s} position={[s * w / 2, h / 2, 0]}><boxGeometry args={[0.06, h, 0.24]}/><primitive object={material(frame, slides ? 'metal' : 'wood')} attach="material"/></mesh>)}
+    <mesh position={[0, h - 0.02, 0]}><boxGeometry args={[w + 0.08, 0.06, 0.24]}/><primitive object={material(frame, glazed ? 'metal' : 'wood')} attach="material"/></mesh>
+    {[-1, 1].map(s => <mesh key={s} position={[s * w / 2, h / 2, 0]}><boxGeometry args={[0.06, h, 0.24]}/><primitive object={material(frame, glazed ? 'metal' : 'wood')} attach="material"/></mesh>)}
     <group ref={left} position={[-w / 2, 0, slides ? 0.13 : 0]}>{panel(1)}</group>
     {double && <group ref={right} position={[w / 2, 0, slides ? 0.13 : 0]}>{panel(-1)}</group>}
   </group>

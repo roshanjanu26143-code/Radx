@@ -1,7 +1,8 @@
 import {useEffect, useState} from 'react'
 import {Check, Clipboard, Copy, Crosshair, Eye, EyeOff, History, LayoutTemplate, Lock, RotateCw, Trash2, Unlock, X} from 'lucide-react'
-import {addFloor, duplicateBuilding, duplicateObjects, duplicateRoom, furnishRoom, placeAsset} from '../actions'
-import {deleteSelection} from './commands'
+import {duplicateBuilding, duplicateObjects, duplicateRoom} from '../actions'
+import {furnishByType} from '../campus'
+import {addFloorTo, deleteSelection, walkInside} from './commands'
 import {floorElevation, levelOf} from '../geometry'
 import {listVersions, loadVersion, type VersionEntry} from '../persistence'
 import {useDesign} from '../store'
@@ -38,7 +39,8 @@ export function ContextMenu() {
   if (t.kind === 'room') {
     const r = design.rooms.find(x => x.id === t.id)
     if (r) items.push(
-      {label: 'Furnish as classroom', icon: LayoutTemplate, run: () => { if (design.objects.some(o => o.roomId === r.id) && !window.confirm('Replace the furniture in this room?')) return; change(d => furnishRoom(d, r.id, 'bench2')) }},
+      {label: r.type === 'classroom' ? 'Set up benches' : 'Add usual furniture', icon: LayoutTemplate, run: () => { if (r.type === 'classroom') set({dialog: {kind: 'benches', roomId: r.id}}); else change(d => { furnishByType(d, d.rooms.find(x => x.id === r.id)!) }) }},
+      {label: 'Walk inside', icon: Eye, run: () => walkInside(r)},
       {label: 'Duplicate room', icon: Copy, run: () => { let res: ReturnType<typeof duplicateRoom> = ''; change(d => { res = duplicateRoom(d, r.id, levelOf(design, r)) }); if (typeof res !== 'string') select(res) }},
       {label: 'Focus', icon: Crosshair, run: () => focusOn(r.x, r.z, floorElevation(design.buildings.find(b => b.id === r.buildingId), r.floorId), Math.max(r.width, r.depth))},
       {label: 'Delete room', icon: Trash2, danger: true, run: () => deleteSelection([t])},
@@ -47,8 +49,8 @@ export function ContextMenu() {
   if (t.kind === 'building') {
     const b = design.buildings.find(x => x.id === t.id)
     if (b) items.push(
-      {label: 'Add floor', icon: Copy, run: () => { let l = 0; change(d => { l = addFloor(d, b.id) }); set({level: l}) }},
-      {label: 'Add classroom here', icon: LayoutTemplate, run: () => { let res: ReturnType<typeof placeAsset> = ''; change(d => { res = placeAsset(d, 'room_classroom', b.x, b.z, level) }); if (typeof res === 'string') notify(res); else select(res) }},
+      {label: 'Add a floor', icon: Copy, run: () => addFloorTo(b.id)},
+      {label: 'Add a room', icon: LayoutTemplate, run: () => set({dialog: {kind: 'room', buildingId: b.id, level}})},
       {label: 'Focus', icon: Crosshair, run: () => focusOn(b.x, b.z, 0, Math.max(b.width, b.depth))},
       {label: 'Duplicate building', icon: Copy, run: () => { let res: ReturnType<typeof duplicateBuilding> = ''; change(d => { res = duplicateBuilding(d, b.id) }); if (typeof res !== 'string') select(res) }},
       {label: 'Delete building', icon: Trash2, danger: true, run: () => deleteSelection([t])},
@@ -64,11 +66,12 @@ export function Onboarding({onSave, onAllot}: {onSave: () => void; onAllot: () =
   const design = useDesign(s => s.design)
   const lastSavedAt = useDesign(s => s.lastSavedAt)
   const [hidden, setHidden] = useState(() => localStorage.getItem(ONBOARD_KEY) === 'done')
-  const {set, change, select} = useDesign.getState()
+  const {set} = useDesign.getState()
   const room = design.rooms.find(r => r.type === 'classroom') ?? design.rooms[0]
   const steps: {label: string; done: boolean; hint: string; run: () => void}[] = [
-    {label: 'Draw a room', done: design.rooms.length > 0, hint: 'Drag from corner to corner. Its building, door and windows are added for you to change.', run: () => set({tool: 'room', placing: null, view: '2d', level: Math.max(0, useDesign.getState().level)})},
-    {label: 'Add furniture', done: design.objects.some(o => o.roomId && (o.seats ?? 0) > 0), hint: 'Fill a classroom with benches, or place them one by one.', run: () => { if (room) { change(d => furnishRoom(d, room.id, 'bench2')); set({level: levelOf(design, room)}); select({kind: 'room', id: room.id}) } }},
+    {label: 'Create a building', done: design.buildings.length > 0, hint: 'Choose its shape and size. It is placed on free ground.', run: () => set({dialog: {kind: 'building'}})},
+    {label: 'Add a classroom', done: design.rooms.length > 0, hint: 'Give its size, then choose the benches.', run: () => set({dialog: {kind: 'room', type: 'classroom'}})},
+    {label: 'Place benches', done: design.objects.some(o => o.roomId && (o.seats ?? 0) > 0), hint: 'Choose how many, which model and how they stand.', run: () => { if (room) set({dialog: {kind: 'benches', roomId: room.id}}) }},
     {label: 'Give classes a room', done: design.rooms.some(r => r.standard), hint: 'Choose a section and allot a classroom.', run: onAllot},
     {label: 'Save the plan', done: !!lastSavedAt, hint: 'Saving also makes the rooms ready for exam seating.', run: onSave},
   ]

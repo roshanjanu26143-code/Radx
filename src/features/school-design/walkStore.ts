@@ -12,8 +12,12 @@ interface WalkState {
   /** landmarks in view with no wall in between, nearest first */
   seen: string[]
   locked: boolean
+  /** walking speed in metres per second; the mouse wheel changes it */
+  speed: number
 }
-export const useWalk = create<WalkState>(() => ({at: null, landmarks: [], seen: [], locked: false}))
+export const useWalk = create<WalkState>(() => ({at: null, landmarks: [], seen: [], locked: false, speed: 2.2}))
+/** Faster or slower by one step, between a stroll and a cycle ride. */
+export const changeSpeed = (dir: 1 | -1) => useWalk.setState(s => ({speed: Math.round(Math.min(8, Math.max(0.6, s.speed + dir * (s.speed + dir * 0.01 < 3 ? 0.2 : 0.5))) * 10) / 10}))
 
 export type Move = 'forward' | 'back' | 'left' | 'right' | 'turnLeft' | 'turnRight' | 'run'
 /** Keys and on-screen buttons held down now. */
@@ -21,12 +25,12 @@ export const held = new Set<Move>()
 /** Set by the 3D view while someone walks. */
 export const walkApi: {goTo: (s: WalkStart) => void; press: (m: Move) => void; lockMouse: () => void} = {goTo: () => {}, press: () => {}, lockMouse: () => {}}
 
-const CLEAN = {tool: 'select' as const, placing: null, menu: null, benchEdit: false, inspect: null, dragInfo: null}
+const CLEAN = {tool: 'select' as const, placing: null, menu: null, benchEdit: false, inspect: null, dragInfo: null, preview: null, dialog: null}
 /** Starts walking: in the chosen room, on the open floor, or in front of the main entrance. */
 export function startWalk() {
   if (!allowFeature('school_design.view_3d')) return
   const st = useDesign.getState()
-  if (!st.design.buildings.length) { st.notify('Draw a building first, then you can walk through it.'); return }
+  if (!st.design.buildings.length) { st.notify('Create a building first, then you can walk through it.'); return }
   const from = startOf(walkWorld(st.design), st.level, st.selection)
   useWalk.setState({at: null, seen: []})
   st.set({...CLEAN, view: '3d', viewFrom: null, walk: {...from, back: st.view}, ...(st.view === '2d' ? {preset: 'perspective' as const, presetNonce: Date.now()} : {})})
