@@ -7,7 +7,7 @@ export type WingSide = 'North Side' | 'South Side' | 'East Side' | 'West Side'
 
 export type RoomType =
   | 'classroom' | 'laboratory' | 'computer_lab' | 'library' | 'staff_room'
-  | 'principal_room' | 'office' | 'exam_hall' | 'auditorium' | 'storage'
+  | 'principal_room' | 'office' | 'exam_hall' | 'auditorium' | 'storage' | 'meeting_room' | 'washroom'
 
 export interface Campus {
   id: string
@@ -25,6 +25,15 @@ export interface Floor {
   /** floor-to-floor height in metres */
   height: number
 }
+
+/** One rectangular part of a building that is not a plain rectangle, as fractions (0..1) of its width and depth. */
+export interface FootprintBlock { x0: number; z0: number; x1: number; z1: number }
+export type BuildingShape = 'rect' | 'L' | 'U' | 'T' | 'H' | 'court' | 'linked' | 'custom'
+export type WallFinish = 'brick' | 'plaster' | 'tiles' | 'concrete' | 'stone' | 'wood' | 'glass'
+export type WindowModel = 'grid' | 'plain' | 'sliding' | 'tall' | 'ribbon'
+export type RoofType = 'flat' | 'gable' | 'hip' | 'shed'
+/** Automatic windows in the outside walls. Everything is optional: missing values keep the look older designs were saved with. */
+export interface WindowStyle { model?: WindowModel; width?: number; height?: number; sill?: number; spacing?: number; frame?: string; glass?: string; /** 0 = clear, 1 = solid */ tint?: number }
 
 export interface Building {
   id: string
@@ -47,6 +56,24 @@ export interface Building {
   fitRooms?: boolean
   /** no automatic entrance and facade windows; doors and windows are placed by hand */
   plainWalls?: boolean
+  /** outline; missing = a plain rectangle */
+  shape?: BuildingShape
+  /** parts whose union is the outline (only for shapes other than a rectangle) */
+  blocks?: FootprintBlock[]
+  /** outside wall material (brick when unset) */
+  wallFinish?: WallFinish
+  /** different material on single sides */
+  sideFinish?: Partial<Record<Side, {finish: WallFinish; color: string}>>
+  /** band of a second material along the foot of the walls */
+  base?: {finish: WallFinish; color: string; height: number}
+  windows?: WindowStyle
+  /** flat when unset */
+  roofType?: RoofType
+  /** rise of a sloped roof in metres */
+  roofRise?: number
+  roofFinish?: 'roof' | 'concrete' | 'metal' | 'tiles'
+  /** canopy over the main entrance; shown unless false */
+  canopy?: boolean
 }
 
 export interface Room {
@@ -67,7 +94,9 @@ export interface Room {
   wallThickness?: number
   doorOffset: number
   windowSide: Side | 'none'
-  floorMaterial: 'tiles' | 'wood' | 'concrete'
+  floorMaterial: 'tiles' | 'wood' | 'concrete' | 'marble' | 'carpet'
+  /** clear height in metres; the floor height when unset */
+  ceilingHeight?: number
   wallColor: string
   standard: string
   section: string
@@ -123,6 +152,29 @@ export interface DesignObject {
   finish?: 'matte' | 'wood' | 'metal' | 'glass' | 'fabric' | 'plastic'
   /** optional texture on the main parts */
   texture?: 'wood' | 'concrete' | 'brick' | 'tiles' | 'plaster' | 'paving' | 'grass' | 'roof'
+  /** glass of windows and glass doors: colour and how solid it is (0 clear .. 1 solid) */
+  glass?: string
+  glassTint?: number
+  /** words on boards and signs */
+  text?: string
+  /** picture on a logo board (small data URL) */
+  image?: string
+  /** made by a generator, such as the compound wall, so it can be made again */
+  role?: 'boundary' | 'entrance'
+}
+
+/** A 3D model the school added (a small .glb), kept inside the design. */
+export interface CustomModel { id: string; name: string; /** base64 .glb */ data: string; width: number; depth: number; height: number; /** students per bench when it is used as classroom seating */ seats?: number }
+
+export type AssistantStatus = 'idle' | 'running' | 'paused' | 'stopped' | 'waiting'
+/** What the design assistant still has to do, so it can go on after the editor was closed. */
+export interface AssistantCheckpoint {
+  status: AssistantStatus
+  /** the person's instruction the steps come from */
+  instruction: string
+  steps: {op: unknown; title: string; status: 'pending' | 'done' | 'failed' | 'skipped'; note?: string}[]
+  classrooms?: number
+  updatedAt: string
 }
 
 export type TemplateObject = Omit<DesignObject, 'id' | 'buildingId' | 'floorId' | 'roomId' | 'benchNumber' | 'x' | 'z'> & {
@@ -156,6 +208,8 @@ export interface SchoolDesign {
   ignoredExamRoomIds?: string[]
   /** classroom seating per student (see classAllotment.ts) */
   classSeats?: ClassSeat[]
+  models?: CustomModel[]
+  assistant?: AssistantCheckpoint
   updatedAt: string
 }
 

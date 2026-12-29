@@ -5,7 +5,7 @@ import {MOUSE, Spherical, Vector3} from 'three'
 import type {OrbitControls as OrbitControlsImpl} from 'three-stdlib'
 import {levelOf} from '../geometry'
 import {isInside, useDesign} from '../store'
-import {isDoor} from '../openings'
+import {cutsWall, isDoor} from '../openings'
 import {repeated} from '../textures'
 import {BuildingLayer} from './BuildingLayer'
 import {GroundBridge, Gizmo, WorkPlane, activeElevation} from './Interaction'
@@ -122,6 +122,8 @@ const Lights = memo(function Lights() {
   </>
 })
 
+const ON_FACADE = new Set(['school_name_board', 'logo_board', 'wall_light', 'water_tank', 'balcony', 'block_glass'])
+
 function Scene({overlay}: {overlay?: SeatOverlay}) {
   const inspect = useDesign(s => s.inspect), inside = useDesign(isInside)
   const design = useDesign(s => s.design)
@@ -137,7 +139,8 @@ function Scene({overlay}: {overlay?: SeatOverlay}) {
     if (inside) return !isDoor(o.asset)   // doors are drawn on their own, so they can open
     if (!o.buildingId) return true
     const l = levelOf(design, o)
-    if (level < 0) return mode !== 'design'
+    // from outside: the doors, windows, signs and lights on the building
+    if (level < 0) return mode !== 'design' || o.role === 'entrance' || cutsWall(o.asset) || ON_FACADE.has(o.asset)
     // with walls cut away, ceiling fittings would float over the plan
     if (cutaway && !inspect && o.y >= 2.2) return false
     return l === level

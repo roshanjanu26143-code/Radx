@@ -27,7 +27,7 @@ const noise = (g: CanvasRenderingContext2D, s: number, count: number, colors: st
   g.globalAlpha = 1
 }
 
-export type TextureKind = 'woodgrain' | 'weave' | 'tiles' | 'wood' | 'concrete' | 'grass' | 'asphalt' | 'paving' | 'court' | 'track' | 'soil' | 'plaster' | 'brick' | 'roof'
+export type TextureKind = 'woodgrain' | 'weave' | 'tiles' | 'wood' | 'concrete' | 'grass' | 'asphalt' | 'paving' | 'court' | 'track' | 'soil' | 'plaster' | 'brick' | 'roof' | 'marble' | 'stone' | 'cladding'
 
 export function texture(kind: TextureKind): Texture {
   switch (kind) {
@@ -86,6 +86,27 @@ export function texture(kind: TextureKind): Texture {
       g.fillStyle = '#C9C1B4'; g.fillRect(0, 0, s, s)
       const h = s / 8, w = s / 4
       for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { g.fillStyle = ['#FFFFFF', '#F4F0EA', '#ECE6DC'][(x + y + 3) % 3]; g.fillRect(x * w + (y % 2) * w / 2 + 2, y * h + 2, w - 4, h - 4) }
+    })
+    case 'marble': return make(kind, 512, (g, s) => {
+      g.fillStyle = '#F4F1EC'; g.fillRect(0, 0, s, s)
+      for (let i = 0; i < 26; i++) {
+        let x = Math.random() * s, y = Math.random() * s; const a = Math.random() * 6
+        g.strokeStyle = i % 3 ? 'rgba(150,145,138,.22)' : 'rgba(120,112,104,.35)'; g.lineWidth = 0.6 + Math.random() * 2; g.beginPath(); g.moveTo(x, y)
+        for (let k = 0; k < 14; k++) { x += Math.cos(a) * 22 + (Math.random() - 0.5) * 26; y += Math.sin(a) * 22 + (Math.random() - 0.5) * 26; g.lineTo(x, y) }
+        g.stroke()
+      }
+      g.strokeStyle = 'rgba(140,132,122,.55)'; g.lineWidth = 2; g.strokeRect(0, 0, s, s)
+    })
+    case 'stone': return make(kind, 512, (g, s) => {
+      g.fillStyle = '#B9B2A6'; g.fillRect(0, 0, s, s)
+      const rows = 6, h = s / rows
+      for (let y = 0; y < rows; y++) { let x = -(y % 2) * s / 8; while (x < s) { const w = s / 5 + ((y * 7 + Math.round(x)) % 5) * s / 40; g.fillStyle = ['#FFFFFF', '#EFEAE2', '#E2DCD1', '#F6F2EC'][(y + Math.round(x / 40)) % 4]; g.beginPath(); g.roundRect(x + 3, y * h + 3, w - 6, h - 6, 9); g.fill(); x += w } }
+      noise(g, s, 3500, ['#CFC8BC', '#FFFFFF'], 2)
+    })
+    // large outside wall tiles; light, so the wall colour shows
+    case 'cladding': return make(kind, 256, (g, s) => {
+      g.fillStyle = '#BDB7AD'; g.fillRect(0, 0, s, s)
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 2; x++) { g.fillStyle = (x + y) % 2 ? '#FFFFFF' : '#F3F0EA'; g.fillRect(x * s / 2 + 1.5, y * s / 4 + 1.5, s / 2 - 3, s / 4 - 3) }
     })
     case 'roof': return make(kind, 256, (g, s) => { g.fillStyle = '#B3AA9C'; g.fillRect(0, 0, s, s); noise(g, s, 3000, ['#A19888', '#C4BCAF'], 2) })
   }

@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useRef, type PointerEvent, type ReactNode} from 'react'
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, Footprints, MousePointer2, RotateCcw, RotateCw, X} from 'lucide-react'
 import {containsPoint, floorName, roomCode, sortedFloors} from '../geometry'
+import {footprintPath} from '../footprint'
 import {isInside, useDesign} from '../store'
 import {startAtEntrance, startInRoom, walkWorld} from '../walk'
 import {held, stopLooking, stopWalk, useWalk, walkApi, type Move} from '../walkStore'
@@ -67,7 +68,7 @@ function MiniPlan() {
   const u = Math.max(box.w / 150, box.h / 100), here = design.rooms.find(r => containsPoint(r, at.x, at.z) && design.buildings.some(b => b.floors.some(f => f.id === r.floorId && f.level === at.level)))
   const px = Math.max(box.x0 + 5 * u, Math.min(box.x0 + box.w - 5 * u, at.x)), pz = Math.max(box.z0 + 5 * u, Math.min(box.z0 + box.h - 5 * u, at.z))
   return <svg className="sd-miniplan" viewBox={[box.x0, box.z0, box.w, box.h].join(' ')} width={box.w / u} height={box.h / u} role="img" aria-label="Where you are on the plan">
-    {design.buildings.map(b => <g key={b.id}><rect className="is-building" x={b.x - b.width / 2} y={b.z - b.depth / 2} width={b.width} height={b.depth} strokeWidth={1.4 * u}/>
+    {design.buildings.map(b => <g key={b.id}><path className="is-building" d={footprintPath(b)} strokeWidth={1.4 * u}/>
       {design.rooms.filter(r => b.floors.some(f => f.id === r.floorId && f.level === at.level)).map(r => <rect key={r.id} className={r === here ? 'is-here' : ''} x={r.x - r.width / 2} y={r.z - r.depth / 2} width={r.width} height={r.depth} strokeWidth={0.8 * u}/>)}</g>)}
     {landmarks.filter(l => Math.abs(l.feet - at.feet) < 1.7).map(l => <circle key={l.id} cx={l.x} cy={l.z} r={2.6 * u}/>)}
     <path transform={`translate(${px} ${pz}) rotate(${-at.yaw * 180 / Math.PI}) scale(${u})`} d="M0-7 5 5 0 2.5-5 5Z"/>

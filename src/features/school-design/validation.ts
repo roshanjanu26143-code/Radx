@@ -1,5 +1,6 @@
 import {isSeatingBench} from './assets'
 import {roomCapacity} from './examSync'
+import {buildingsOverlap, rectInBuilding} from './footprint'
 import {containsRect, objectFootprint, rectsOverlap, roomCode, roomTypeCanHostExams} from './geometry'
 import {footprintsOverlap} from './openings'
 import type {SchoolDesign, Selection} from './types'
@@ -22,7 +23,7 @@ export function validateDesign(d: SchoolDesign): Warning[] {
     if (b.floors.some(f => f.height < 2.4 || f.height > 8)) out.push({level: 'warning', message: b.name + ': floor-to-floor height should be between 2.4 m and 8 m.', target: {kind: 'building', id: b.id}})
     if (b.floors.length > 1 && !d.objects.some(o => (o.asset === 'stairs' || o.asset === 'elevator') && o.buildingId === b.id))
       out.push({level: 'warning', message: b.name + ' has ' + b.floors.length + ' floors but no staircase.', target: {kind: 'building', id: b.id}})
-    for (const other of d.buildings) if (other.id > b.id && rectsOverlap(b, other)) out.push({level: 'warning', message: b.name + ' overlaps ' + other.name + '.', target: {kind: 'building', id: b.id}})
+    for (const other of d.buildings) if (other.id > b.id && buildingsOverlap(b, other)) out.push({level: 'warning', message: b.name + ' overlaps ' + other.name + '.', target: {kind: 'building', id: b.id}})
   }
 
   for (const r of d.rooms) {
@@ -32,7 +33,7 @@ export function validateDesign(d: SchoolDesign): Warning[] {
     const target: Selection = {kind: 'room', id: r.id}
     if (!b) { out.push({level: 'error', message: code + ' is not inside any building.', target}); continue }
     if (!b.floors.some(f => f.id === r.floorId)) out.push({level: 'error', message: code + ' belongs to a floor that no longer exists.', target})
-    if (!containsRect(b, r, 0.05)) out.push({level: 'warning', message: code + ' extends outside ' + b.name + '.', target})
+    if (!rectInBuilding(b, r, 0.05)) out.push({level: 'warning', message: code + ' extends outside ' + b.name + '.', target})
     if (r.width < 2 || r.depth < 2) out.push({level: 'error', message: code + ' is smaller than 2 m × 2 m.', target})
     if (!r.number.trim()) out.push({level: 'error', message: 'A room in ' + b.name + ' has no room number.', target})
     if (r.section && !r.standard) out.push({level: 'warning', message: code + ' has a section but no standard.', target})

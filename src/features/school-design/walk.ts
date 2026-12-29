@@ -1,5 +1,6 @@
 import {containsPoint, elevationAtLevel, floorElevation, objectFootprint, rotateXZ, sideVector, sortedFloors, wallPoint, type Rect} from './geometry'
-import {SIDES, cutsWall, facadeHoles, isDoor, openingsOnFloor, roomDoor, roomSideHoles, roomWall, sideAxes, wallObjectHoles, type Hole} from './openings'
+import {SIDES, cutsWall, facades, isDoor, openingsOnFloor, roomDoor, roomSideHoles, roomWall, sideAxes, wallObjectHoles, type Hole} from './openings'
+import {buildingBlocks, entranceOf, insideBuilding} from './footprint'
 import {wallSolids} from './wallSolids'
 import type {Building, DesignObject, Room, SchoolDesign} from './types'
 
@@ -29,10 +30,11 @@ const trunk: Record<string, number> = {tree: 0.5, conifer: 0.4, palm: 0.4, stree
 const blocking = (length: number, height: number, holes: Hole[]) => wallSolids(length, height, holes).filter(s => s.v0 < HEAD && s.v1 > STEP)
 
 function rectWalls(r: Rect, thickness: number, height: number, holesOf: (side: typeof SIDES[number]) => Hole[]): Segment[] {
-  return SIDES.flatMap(side => {
-    const a = sideAxes(r, side), x = a.start.x + a.nx * thickness / 2, z = a.start.z + a.nz * thickness / 2
-    return blocking(a.length, height, holesOf(side)).map(s => ({x1: x + a.dx * s.u0, z1: z + a.dz * s.u0, x2: x + a.dx * s.u1, z2: z + a.dz * s.u1, half: thickness / 2}))
-  })
+  return SIDES.flatMap(side => edgeWalls(sideAxes(r, side), thickness, height, holesOf(side)))
+}
+function edgeWalls(a: ReturnType<typeof sideAxes>, thickness: number, height: number, holes: Hole[]): Segment[] {
+    const x = a.start.x + a.nx * thickness / 2, z = a.start.z + a.nz * thickness / 2
+    return blocking(a.length, height, holes).map(s => ({x1: x + a.dx * s.u0, z1: z + a.dz * s.u0, x2: x + a.dx * s.u1, z2: z + a.dz * s.u1, half: thickness / 2}))
 }
 function objectWalls(o: DesignObject, holes: Hole[]): Segment[] {
   const d = rotateXZ(1, 0, o.rotation), x = o.x - d.x * o.width / 2, z = o.z - d.z * o.width / 2
@@ -50,7 +52,7 @@ export function walkWorld(d: SchoolDesign): WalkWorld {
   })
   for (const b of d.buildings) for (const f of sortedFloors(b)) {
     const openings = openingsOnFloor(d, f.id).filter(o => !o.hidden), base = floorElevation(b, f.id)
-    const s: Storey = {b, level: f.level, base, top: base + f.height, blocks: [], walls: rectWalls(b, b.wallThickness, f.height, side => facadeHoles(b, side, f, openings))}
+    const s: Storey = {b, level: f.level, base, top: base + f.height, blocks: [], walls: facades(b, f, openings).flatMap(e => edgeWalls(e, b.wallThickness, f.height, e.holes))}
     for (const r of d.rooms) if (r.floorId === f.id) s.walls.push(...rectWalls(r, roomWall(r), f.height, side => roomSideHoles(r, side, openings)))
     fill(s, objects.filter(o => o.floorId === f.id), openings)
     storeys.push(s)
@@ -58,7 +60,14 @@ export function walkWorld(d: SchoolDesign): WalkWorld {
   const grounds: Storey = {level: 0, base: 0, top: 4, walls: [], blocks: []}
   fill(grounds, objects.filter(o => !o.floorId), [])
   storeys.push(grounds)
-  return {design: d, storeys, ramps, decks, limit: {x: d.campus.width / 2 + 25, z: d.campus.depth / 2 + 25}}
+  return {design: d, storeys, ramps, decks, limit: walkLimit(d)}
+}
+
+/** Nobody leaves the campus ground. Designs whose buildings stand past its edge stay walkable around those buildings. */
+function walkLimit(d: SchoolDesign) {
+  const rects = d.buildings.flatMap(buildingBlocks), far = (v: 'x' | 'z', size: 'width' | 'depth') => Math.max(0, ...rects.map(r => Math.abs(r[v]) + r[size] / 2))
+  const edge = (half: number, reach: number) => reach > half ? reach + 8 : half - 0.4
+  return {x: edge(d.campus.width / 2, far('x', 'width')), z: edge(d.campus.depth / 2, far('z', 'depth'))}
 }
 
 const localOf = (x: number, z: number, o: DesignObject) => rotateXZ(x - o.x, z - o.z, -o.rotation)
@@ -79,7 +88,7 @@ export const stairWells = (d: SchoolDesign, b: Building, elevation: number): Rec
 export function groundAt(w: WalkWorld, x: number, z: number, feet: number): number {
   let best = 0
   const consider = (h: number) => { if (h <= feet + STEP && h > best) best = h }
-  for (const s of w.storeys) if (s.b && s.base > 0 && s.base <= feet + STEP && containsPoint(s.b, x, z) && !stairWells(w.design, s.b, s.base).some(r => containsPoint(r, x, z))) consider(s.base)
+  for (const s of w.storeys) if (s.b && s.base > 0 && s.base <= feet + STEP && insideBuilding(s.b, x, z) && !stairWells(w.design, s.b, s.base).some(r => containsPoint(r, x, z))) consider(s.base)
   for (const r of w.ramps) { const h = rampHeight(r, x, z); if (h !== null) consider(h) }
   for (const p of w.decks) if (on(x, z, p.o)) consider(p.base + p.o.height)
   return best
@@ -140,7 +149,7 @@ export function walkStep(w: WalkWorld, at: Walker, dx: number, dz: number, dt: n
 
 /** The building, floor and room a person stands in. */
 export function whereIs(d: SchoolDesign, x: number, z: number, feet: number): {b?: Building; level: number; room?: Room} {
-  const b = d.buildings.find(k => containsPoint(k, x, z))
+  const b = d.buildings.find(k => insideBuilding(k, x, z))
   if (!b) return {level: 0}
   const f = sortedFloors(b).filter(k => elevationAtLevel(b, k.level) <= feet + 0.5).pop()
   return {b, level: f?.level ?? 0, room: d.rooms.find(r => r.floorId === f?.id && containsPoint(r, x, z))}
@@ -175,7 +184,7 @@ export function startInRoom(w: WalkWorld, r: Room): WalkStart {
 /** Outside the main entrance of a building, looking at it. */
 export function startAtEntrance(w: WalkWorld, b?: Building): WalkStart {
   if (!b) return {x: 0, z: w.design.campus.depth / 4, feet: 0, yaw: 0}
-  const p = wallPoint(b, b.entranceSide, b.entranceOffset), [nx, nz] = sideVector(b.entranceSide)
+  const p = entranceOf(b), [nx, nz] = sideVector(b.entranceSide)
   for (let d = 7; d > 0.5; d -= 0.5) if (free(w, p.x + nx * d, p.z + nz * d, 0)) return {x: p.x + nx * d, z: p.z + nz * d, feet: 0, yaw: yawTo(nx, nz, 0, 0)}
   return {x: p.x + nx * 7, z: p.z + nz * 7, feet: 0, yaw: yawTo(nx, nz, 0, 0)}
 }

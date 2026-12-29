@@ -5,6 +5,7 @@ import {benchNumbersFor, roomCapacity} from './examSync'
 import {floorAtLevel, floorName, roomCode, type Rect} from './geometry'
 import {openingsOnFloor} from './openings'
 import {BuildingShell, Dimension, drawOrder, holesFor, ObjectSymbol, PLAN_CSS, roomFill, RoomShell} from './scene/PlanSymbols'
+import {footprintPath} from './footprint'
 import type {DesignObject, SchoolDesign} from './types'
 
 /** Turns a React drawing into an SVG file. Runs from click handlers only. */
@@ -32,12 +33,12 @@ export function planSvg(d: SchoolDesign, level: number): {svg: string; width: nu
   const site = d.objects.filter(o => !o.buildingId && !o.hidden).sort((a, b) => drawOrder(a) - drawOrder(b))
   if (level < 0) {
     parts.push(createElement('rect', {key: 'site', x: -d.campus.width / 2, y: -d.campus.depth / 2, width: d.campus.width, height: d.campus.depth, fill: '#EEF4E6', stroke: '#8D958F', strokeWidth: 0.2}), ...site.map(o => draw(o, [])))
-    buildings.forEach(b => parts.push(createElement('g', {key: b.id}, createElement('rect', {x: b.x - b.width / 2, y: b.z - b.depth / 2, width: b.width, height: b.depth, fill: '#F1E4CC', stroke: '#27313B', strokeWidth: 0.25}),
+    buildings.forEach(b => parts.push(createElement('g', {key: b.id}, createElement('path', {d: footprintPath(b), fill: '#F1E4CC', stroke: '#27313B', strokeWidth: 0.25}),
       text(b.x, b.z, 15, b.name, 700), text(b.x, b.z + 17 * px, 11, b.code + ', ' + b.floors.length + ' floor(s), ' + d.rooms.filter(r => r.buildingId === b.id).length + ' rooms'))))
   } else buildings.forEach(b => {
     const floor = floorAtLevel(b, level)!, openings = openingsOnFloor(d, floor.id)
     const L = b.x - b.width / 2, T = b.z - b.depth / 2
-    parts.push(createElement('g', {key: b.id}, createElement('rect', {className: 'bp-slab', x: L, y: T, width: b.width, height: b.depth}), createElement(BuildingShell, {b, floor, openings}),
+    parts.push(createElement('g', {key: b.id}, createElement('path', {className: 'bp-slab', d: footprintPath(b)}), createElement(BuildingShell, {b, floor, openings}),
       createElement(Dimension, {px, x1: L, x2: L + b.width, z1: T - 0.7, z2: T - 0.7}), createElement(Dimension, {px, x1: L - 0.7, x2: L - 0.7, z1: T + b.depth, z2: T}), text(b.x, T - 1.3, 13, b.name + ' (' + b.code + ')', 700)))
     const rooms = d.rooms.filter(r => r.floorId === floor.id), numbers = new Map<string, string>()
     rooms.forEach(r => {

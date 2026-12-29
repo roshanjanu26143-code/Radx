@@ -3,6 +3,7 @@ import {drawRoom, drawWall, placeAsset} from '../actions'
 import {assetOf, isSeatingBench} from '../assets'
 import {roomFacts, seatsInRoom, useSameItems} from '../derived'
 import {floorAtLevel, floorName, roomCode, snapTo, type Rect} from '../geometry'
+import {buildingBlocks, footprintPath} from '../footprint'
 import {cutsWall} from '../openings'
 import {sameItems} from '../share'
 import {smartPlace} from '../snapping'
@@ -58,7 +59,7 @@ function planBounds(d: SchoolDesign, level: number): Rect {
 
 /** Corners and edges of rooms and buildings, so new walls line up exactly with existing ones. */
 function edgeSnap(d: SchoolDesign, level: number, x: number, z: number, reach: number) {
-  const rects: Rect[] = [...d.rooms.filter(r => d.buildings.some(b => b.floors.some(f => f.id === r.floorId && f.level === level))), ...d.buildings.filter(b => floorAtLevel(b, level)).map(b => ({x: b.x, z: b.z, width: b.width - b.wallThickness * 2, depth: b.depth - b.wallThickness * 2}))]
+  const rects: Rect[] = [...d.rooms.filter(r => d.buildings.some(b => b.floors.some(f => f.id === r.floorId && f.level === level))), ...d.buildings.filter(b => floorAtLevel(b, level)).flatMap(b => buildingBlocks(b).map(p => ({x: p.x, z: p.z, width: p.width - b.wallThickness * 2, depth: p.depth - b.wallThickness * 2})))]
   let bx: number | null = null, bz: number | null = null
   for (const r of rects) {
     for (const v of [r.x - r.width / 2, r.x + r.width / 2]) if (Math.abs(v - x) < reach && (bx === null || Math.abs(v - x) < Math.abs(bx - x))) bx = v
@@ -94,7 +95,7 @@ const PlanRoom = memo(function PlanRoom({r, selected, dim, openings}: {r: Room; 
 const PlanShell = memo(function PlanShell({b, floor, selected, openings}: {b: Building; floor: Floor; selected: boolean; openings: DesignObject[]}) {
   return <>
     <g onPointerDown={pressFloor({kind: 'building', id: b.id})} onContextMenu={openMenu({kind: 'building', id: b.id})}>
-      <rect className={'bp-slab' + (selected ? ' is-selected' : '')} x={b.x - b.width / 2} y={b.z - b.depth / 2} width={b.width} height={b.depth}/>
+      <path className={'bp-slab' + (selected ? ' is-selected' : '')} d={footprintPath(b)}/>
     </g>
     <g data-id={b.id} onPointerDown={press({kind: 'building', id: b.id})} onContextMenu={openMenu({kind: 'building', id: b.id})}><BuildingShell b={b} floor={floor} openings={openings}/></g>
   </>
@@ -135,8 +136,9 @@ const PlanContent = memo(function PlanContent({design: d, level, selected, detai
   const {site, byFloor} = useMemo(() => {
     const site: DesignObject[] = [], byFloor = new Map<string, DesignObject[]>()
     for (const o of d.objects) {
-      if (!o.buildingId && !o.hidden) site.push(o)
-      if (o.floorId) { const list = byFloor.get(o.floorId); if (list) list.push(o); else byFloor.set(o.floorId, [o]) }
+      const outside = !o.buildingId || o.role === 'entrance'
+      if (outside && !o.hidden) site.push(o)
+      if (o.floorId && !outside) { const list = byFloor.get(o.floorId); if (list) list.push(o); else byFloor.set(o.floorId, [o]) }
     }
     return {site: site.sort((a, b) => drawOrder(a) - drawOrder(b)), byFloor}
   }, [d.objects])
@@ -145,7 +147,7 @@ const PlanContent = memo(function PlanContent({design: d, level, selected, detai
     <rect className="bp-campus" x={-d.campus.width / 2} y={-d.campus.depth / 2} width={d.campus.width} height={d.campus.depth}/>
     {onSite}
     {d.buildings.map(b => <g key={b.id} data-id={b.id} className={'bp-block' + (sel.has(b.id) ? ' is-selected' : '')} onPointerDown={press({kind: 'building', id: b.id})} onContextMenu={openMenu({kind: 'building', id: b.id})}>
-      <rect x={b.x - b.width / 2} y={b.z - b.depth / 2} width={b.width} height={b.depth}/>
+      <path d={footprintPath(b)}/>
       {d.rooms.filter(r => r.floorId === b.floors[0]?.id).map(r => <rect key={r.id} className="bp-thin" x={r.x - r.width / 2} y={r.z - r.depth / 2} width={r.width} height={r.depth}/>)}
     </g>)}
   </g>
@@ -153,7 +155,7 @@ const PlanContent = memo(function PlanContent({design: d, level, selected, detai
     {level === 0 && <g opacity={0.55}>{onSite}</g>}
     {d.buildings.map(b => {
       const floor = floorAtLevel(b, level)
-      if (!floor) return ghost ? <rect key={b.id} className="bp-ghost" x={b.x - b.width / 2} y={b.z - b.depth / 2} width={b.width} height={b.depth}/> : null
+      if (!floor) return ghost ? <path key={b.id} className="bp-ghost" d={footprintPath(b)}/> : null
       return <PlanFloor key={b.id} b={b} floor={floor} rooms={d.rooms.filter(r => r.floorId === floor.id)} objects={byFloor.get(floor.id) ?? NO_OBJECTS} selected={sel} numbers={numbers} detail={detail} overlay={overlay} onSeat={onSeat}/>
     })}
   </g>

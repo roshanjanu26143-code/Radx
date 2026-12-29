@@ -1,6 +1,7 @@
 import {assetOf} from './assets'
 import {floorElevation, locate, roomCode} from './geometry'
-import {roomWall} from './openings'
+import {buildingEdges, footprintParts, insideBuilding} from './footprint'
+import {cutsWall, roomWall} from './openings'
 import type {DesignObject, SchoolDesign} from './types'
 import type {DragInfo} from './store'
 
@@ -10,8 +11,7 @@ import type {DragInfo} from './store'
  * centres align with neighbours, distances to walls are measured and overlaps are detected.
  */
 
-const OPENINGS = new Set(['door', 'double_door', 'sliding_door', 'window', 'ventilator', 'gate', 'side_gate'])
-export const isOpening = (key: string) => OPENINGS.has(key) || assetOf(key).category === 'Doors & Windows'
+export const isOpening = (key: string) => cutsWall(key) || key === 'gate' || key === 'side_gate' || assetOf(key).category === 'Doors & Windows'
 
 export const isWallHung = (key: string) => key === 'blackboard' || key === 'whiteboard' || key === 'smartboard' || key === 'notice_board'
 
@@ -21,7 +21,7 @@ export function isSolid(o: DesignObject): boolean {
   if (a.surface || isOpening(o.asset) || o.hidden) return false
   if (o.asset === 'wall' || o.asset === 'boundary_wall' || o.asset === 'corridor' || o.asset === 'floor_slab' || o.asset === 'ceiling_panel' || o.asset === 'roof_slab') return false
   if (o.y >= 2) return false
-  return a.category === 'Blocks' || a.category === 'Furniture' || a.category === 'Vehicles' || a.category === 'Landscape' || a.category === 'Decorations' || a.category === 'Stairs' || a.category === 'Campus'
+  return a.category === 'Blocks' || a.category === 'Furniture' || a.category === 'Vehicles' || a.category === 'Landscape' || a.category === 'Decorations' && !['school_name_board', 'logo_board', 'wall_light'].includes(o.asset) || a.category === 'Stairs' || a.category === 'Campus'
 }
 
 /** Half extents of an object's footprint on the ground, after rotation. */
@@ -41,7 +41,7 @@ function wallSegments(d: SchoolDesign, buildingId: string | undefined, floorId: 
   }
   const b = d.buildings.find(x => x.id === buildingId)
   if (b) {
-    rectSides(b.x, b.z, b.width, b.depth, b.wallThickness / 2, b.name + ' outer wall')
+    for (const e of buildingEdges(b)) { const x = e.start.x + e.nx * b.wallThickness / 2, z = e.start.z + e.nz * b.wallThickness / 2; out.push({x1: x, z1: z, x2: x + e.dx * e.length, z2: z + e.dz * e.length, label: b.name + ' outer wall'}) }
     d.rooms.filter(r => r.floorId === floorId).forEach(r => rectSides(r.x, r.z, r.width, r.depth, roomWall(r) / 2, roomCode(d, r) + ' wall'))
   }
   d.objects.filter(o => (o.asset === 'wall' || o.asset === 'boundary_wall') && o.floorId === floorId && o.buildingId === buildingId).forEach(o => {
@@ -111,8 +111,9 @@ export function smartPlace(d: SchoolDesign, o: DesignObject, x: number, z: numbe
     const {hx, hz} = halfExtents(o)
     // keep furniture inside its room (or inside the building) instead of in the walls
     const wt = room ? roomWall(room) : 0
+    const part = b && footprintParts(b).find(p => insideBuilding(p, x, z, 0.01))
     const box = room ? {l: room.x - room.width / 2 + wt, r: room.x + room.width / 2 - wt, t: room.z - room.depth / 2 + wt, b: room.z + room.depth / 2 - wt}
-      : b ? {l: b.x - b.width / 2 + b.wallThickness, r: b.x + b.width / 2 - b.wallThickness, t: b.z - b.depth / 2 + b.wallThickness, b: b.z + b.depth / 2 - b.wallThickness} : null
+      : part ? {l: part.x - part.width / 2 + b!.wallThickness, r: part.x + part.width / 2 - b!.wallThickness, t: part.z - part.depth / 2 + b!.wallThickness, b: part.z + part.depth / 2 - b!.wallThickness} : null
     if (box && box.r - box.l > hx * 2 && box.b - box.t > hz * 2) {
       x = Math.min(box.r - hx, Math.max(box.l + hx, x))
       z = Math.min(box.b - hz, Math.max(box.t + hz, z))
