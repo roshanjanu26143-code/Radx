@@ -83,7 +83,7 @@ function pushAddress(v: Any) {
 }
 
 /** The web address the phone's own lock is bound to. Only addresses of this app are accepted; more can be named in PARENT_PORTAL_ORIGINS. */
-const ORIGINS = (Deno.env.get("PARENT_PORTAL_ORIGINS") ?? "https://radx-os.vercel.app").split(",").map((o) => o.trim()).filter(Boolean);
+const ORIGINS = (Deno.env.get("PARENT_PORTAL_ORIGINS") ?? "https://radx-parents.vercel.app,https://radx-os.vercel.app").split(",").map((o) => o.trim()).filter(Boolean);
 function site(req: Request) {
   const origin = req.headers.get("origin") ?? "";
   if (!ORIGINS.includes(origin)) throw new Refused(400, "Fingerprint or face unlock does not work at this web address.");

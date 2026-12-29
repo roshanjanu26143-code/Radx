@@ -36,7 +36,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="radx-os.vercel.app" android:path="/bus-device" />
+                <data android:scheme="https" android:host="radx-bus.vercel.app" android:path="/bus-device" />
             </intent-filter>
         </activity>
         <service android:name=".TrackerService" android:exported="false" android:foregroundServiceType="location" />

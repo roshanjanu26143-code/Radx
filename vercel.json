@@ -1,5 +1,11 @@
 {
   "regions": ["bom1"],
+  "redirects": [
+    { "source": "/bus-device", "has": [{ "type": "host", "value": "radx-parents.vercel.app" }], "destination": "https://radx-bus.vercel.app/bus-device", "permanent": false },
+    { "source": "/(parent|parent/.*|parent-transport)", "has": [{ "type": "host", "value": "radx-bus.vercel.app" }], "destination": "https://radx-parents.vercel.app/$1", "permanent": false },
+    { "source": "/((?!api/|assets/|parent$|parent/|parent-transport$|.*\\.).*)", "has": [{ "type": "host", "value": "radx-parents.vercel.app" }], "destination": "/parent/", "permanent": false },
+    { "source": "/((?!api/|assets/|bus-device$|.*\\.).*)", "has": [{ "type": "host", "value": "radx-bus.vercel.app" }], "destination": "/bus-device", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/bus-device", "destination": "/api/app?app=bus_portal" },
     { "source": "/parent", "destination": "/api/app?app=parent_portal" },

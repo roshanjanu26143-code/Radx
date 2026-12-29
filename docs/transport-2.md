@@ -7,6 +7,8 @@ Two apps on the existing address, fed by the existing buses, routes, drivers and
 | `/bus-device` | the Android phone that stays in a bus | once, with an activation QR from Transport, Bus devices |
 | `/parent/` | parents, see [parent-portal.md](parent-portal.md); `/parent-transport` leads there | school QR, mobile number from admission, one access code per phone |
 
+The Bus Device lives at `https://radx-bus.vercel.app`, the Parent Portal at `https://radx-parents.vercel.app`. All addresses belong to the one Vercel project `radx-os`; `vercel.json` opens the right app at each. New QR codes use these addresses. Old codes at `radx-os.vercel.app` still work: a phone that is not in use yet moves to the new address, and one that is signed in or installed stays, because phones keep sign-ins and permissions for each address.
+
 **Bus devices** is its own page in role permissions and belongs to the plan feature `transport.live_tracking`. Parents are managed under Peoples, **Parent portal**.
 
 ## Setting up a school

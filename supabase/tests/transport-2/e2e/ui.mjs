@@ -21,7 +21,7 @@ async function portal(email) {
 }
 const open = (p, page) => p.goto(`${APP}/?tab=Transport&page=${encodeURIComponent(page)}`), btn = (p, name) => p.getByRole('button', { name })
 const readQr = async (p, sel) => { const src = await p.locator(sel).getAttribute('src'), px = await p.evaluate(async s => { const i = new Image(); i.src = s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return [c.width, c.height, Array.from(x.getImageData(0, 0, c.width, c.height).data)] }, src); return need('jsqr')(Uint8ClampedArray.from(px[2]), px[0], px[1])?.data }
-const local = u => u.replace('https://radx-os.vercel.app', APP)
+const local = u => u.replace(/^https:\/\/radx-(os|parents|bus)\.vercel\.app/, APP)
 const call = (action, body, token) => fetch(API + '/functions/v1/transport-api', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { 'x-transport-token': token } : {}) }, body: JSON.stringify({ action, ...body }) }).then(async r => ({ status: r.status, ...(await r.json()) }))
 // answers in place of the routing service: straight lines between the places, with a turn half way
 const asked = [], router = createServer((q, a) => {

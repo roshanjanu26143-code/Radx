@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import DetailView, { Badge, Facts, PageHead } from '../common/DetailView'
 import FilterPanel, { describeFilters, type FilterField } from '../common/FilterPanel'
 import { deliver, qrImage, save, tableDoc, type SchoolDoc } from '../documents'
-import { PUBLIC_ORIGIN } from '../academic/standardQr'
+import { busLink } from '../../transport2/shared/addresses'
 import BusAnnouncements from './BusAnnouncements'
 import BusPackage from './BusPackage'
 import FleetMap from './FleetMap'
@@ -83,7 +83,7 @@ function OneBus({ schoolId, bus, events, now, run, error, hasSchool, onSetup, on
   const d = bus.device, h = health(bus, now)
   useEffect(() => { let live = true; void supabase.rpc('transport_bus_trips', { p_school_id: schoolId, p_bus_id: bus.id }).then(({ data }) => { if (live) setTrips((data as Trip[]) || []) }); return () => { live = false } }, [schoolId, bus.id, bus.trip?.id])
   const done = !!qr && !!d && d.activated_at !== qr.before
-  const make = async (replaces: boolean) => { setBusy(true); const r = await run('transport_create_device_code', { p_bus_id: bus.id, p_replace: replaces }) as { code: string; expires_at: string } | null; if (r) setQr({ image: await qrImage(`${PUBLIC_ORIGIN}/bus-device#activate=${r.code}`, 900), until: r.expires_at, before: d?.activated_at || null, replaces }); setAsk(''); setBusy(false) }
+  const make = async (replaces: boolean) => { setBusy(true); const r = await run('transport_create_device_code', { p_bus_id: bus.id, p_replace: replaces }) as { code: string; expires_at: string } | null; if (r) setQr({ image: await qrImage(busLink(r.code), 900), until: r.expires_at, before: d?.activated_at || null, replaces }); setAsk(''); setBusy(false) }
   const sheet = (): SchoolDoc => ({ title: 'Bus device activation', fileName: 'Activation ' + bus.registration, paper: 'a5', orientation: 'portrait', sections: [{ name: 'Activation', blocks: [{ kind: 'banner', text: bus.number ? 'Bus ' + bus.number : bus.registration, sub: [bus.number ? bus.registration : '', bus.route].filter(Boolean).join(', ') }, { kind: 'image', image: qr!.image, width: 85, height: 85, caption: `Works once, until ${at(qr!.until)}` }, { kind: 'text', tone: 'body', text: 'Scan this code with the Android phone that stays in the bus. Check the bus on the screen and choose Activate this phone. Then allow location and keep the phone charging near the windscreen.' }] }] })
   return <DetailView title={title(bus)} subtitle={[bus.route, bus.driver].filter(Boolean).join(', ')} badge={<Badge tone={h.tone}>{h.label}</Badge>} back="Bus devices" onBack={onBack}>
     {error && <p className="pg-note is-error" role="alert">{error}</p>}
