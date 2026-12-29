@@ -33,7 +33,8 @@ for (const x of all(read('supabase/migrations/20270103090000_parent_portal_2.sql
 // the group selection: what the database answers when a choice cannot be taken
 for (const x of all(read('supabase/migrations/20270107090100_academic_year_promotion.sql'), /tp_fail\(\d+, '([^']+)'\)/g)) words.add(x)
 for (const x of ['This group cannot be chosen', 'The group is approved already. Ask the school office for a change.']) words.add(x)
-const edge = read('supabase/functions/transport-api/index.ts'); for (const x of all(edge, /new Refused\(\d+, "([^"]+)"\)|error: "([^"]+)"/g)) if (!/Forbidden|Unknown action|Method not|too large|cannot be read/.test(x)) words.add(x)
+// without the road for the bus driver: that page is in English, and no parent gets its messages
+const edge = read('supabase/functions/transport-api/index.ts').replace(/case "device_road"[^]*?(?=case "parent_home")/, ''); for (const x of all(edge, /new Refused\(\d+, "([^"]+)"\)|error: "([^"]+)"/g)) if (!/Forbidden|Unknown action|Method not|too large|cannot be read/.test(x)) words.add(x)
 
 const holes = (s: string) => (s.match(/\{\w+\}/g) || []).sort().join()
 for (const [name, dict] of Object.entries({ ta, te })) {
@@ -72,13 +73,13 @@ s = exam([paper({}), paper({ mark: null, ready: false })]); ok(s.status === 'Inc
 // ---- the ready-made Tamil and Telugu clips ----
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b), T0 = Date.parse('2027-01-11T02:30:00Z'), eta = (min: number) => new Date(T0 + min * 60_000).toISOString()
 ok(same(busClips('Bus 7'), ['b7']) && same(busClips('Bus 07'), ['b7']) && same(busClips('TN 01 AB 4079'), ['bus', 'd4', 'd0', 'd7', 'd9']) && same(busClips('Bus 7B'), ['bus', 'd7', 'lB']) && same(busClips('Bus Lotus'), ['school-bus']) && same(busClips('Bus 0'), ['bus', 'd0']) && same(busClips('Bus 101'), ['bus', 'd1', 'd0', 'd1']), 'the number of a bus in clips')
-ok(same(clipsFor('near', { bus: 'Bus 7', eta: eta(4.8) }, T0), ['b7', 'near', 'm5']) && same(clipsFor('held_up', { bus: 'Bus 7', eta: eta(90) }, T0), ['b7', 'held-up', 'near', 'hour']) && same(clipsFor('delayed', { bus: 'Bus 7', minutes: 12 }, T0), ['b7', 'late-by', 'm12', 'late']), 'the minutes are the real ones')
+ok(same(clipsFor('near', { bus: 'Bus 7', eta: eta(4.8) }, T0), ['b7', 'n5']) && same(clipsFor('held_up', { bus: 'Bus 7', eta: eta(90) }, T0), ['b7', 'held-up', 'n-hour']) && same(clipsFor('delayed', { bus: 'Bus 7', minutes: 12 }, T0), ['b7', 't12']) && same(clipsFor('near', { bus: 'Bus 7', eta: eta(22) }, T0), ['b7', 'n25']) && same(clipsFor('delayed', { bus: 'Bus 7', minutes: 43 }, T0), ['b7', 't45']), 'the minutes are the real ones, to the next five above 20')
 ok(clipsFor('near', { bus: 'Bus 7' }, T0) === null && clipsFor('one_minute', { bus: 'Bus 7', eta: eta(-1) }, T0) === null && clipsFor('delayed', { bus: 'Bus 7' }, T0) === null && clipsFor('near', { eta: eta(3) }, T0) === null && clipsFor('results', { bus: 'Bus 7' }, T0) === null, 'nothing is said that is not known')
 const need = new Set(['example', 'started', 'at-school', 'finished'])
 ok(same(clipsFor('trip_started', { bus: 'Bus 7' }, T0), ['b7', 'started']) && same(clipsFor('trip_completed', { bus: 'Bus 7', direction: 'evening' }, T0), ['b7', 'finished']) && same(clipsFor('trip_completed', { bus: 'Bus 7', direction: 'morning' }, T0), ['b7', 'at-school']), 'the start and the end of a trip')
 for (let n = 1; n <= 100; n++) need.add(`b${n}`)
 for (const c of '0123456789') need.add('d' + c); for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') need.add('l' + c)
 for (const kind of SPOKEN) for (let n = 1; n <= 61; n++) for (const bus of ['Bus 7', 'KA 05 1234', 'Bus Lotus']) for (const c of clipsFor(kind, { bus, minutes: n, eta: eta(n) }, T0) ?? []) need.add(c)
-for (const l of ['ta', 'te']) { const there = new Set(readdirSync(`public/transport/voice/${l}`).map(f => f.replace('.mp3', ''))); ok([...need].every(c => there.has(c)) && [...there].every(c => need.has(c)), `every clip exists in ${l}, and none too many: ` + [...need].filter(c => !there.has(c)) + ' / ' + [...there].filter(c => !need.has(c))) }
+for (const l of ['ta-female', 'ta-male', 'te-female', 'te-male']) { const there = new Set(readdirSync(`public/transport/voice/${l}`).map(f => f.replace('.mp3', ''))); ok([...need].every(c => there.has(c)) && [...there].every(c => need.has(c)), `every clip exists in ${l}, and none too many: ` + [...need].filter(c => !there.has(c)) + ' / ' + [...there].filter(c => !need.has(c))) }
 
 console.log(bad ? `${bad} problems` : `${words.size} sentences in Tamil and Telugu, results right`); process.exit(bad ? 1 : 0)

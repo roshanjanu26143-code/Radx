@@ -28,37 +28,25 @@ def te(n):
     return f'{TE_TENS[n // 10 * 10]} {TE_UNITS[n % 10]}'.strip()
 
 
-def ta_minutes(n):
-    word = 'ஒரு' if n == 1 else 'பதினொரு' if n == 11 else ta(n)
-    if n > 20 and n % 10 == 1: word = f'{TA_TENS[n // 10 * 10][1]} ஒரு'
-    return f'{word} நிமிடம்'
-
-
-def te_minutes(n):
-    if n == 1: return 'ఒక నిమిషం'
-    return f"{TE_TENS[n // 10 * 10]} ఒక్క నిమిషాలు" if n > 20 and n % 10 == 1 else f'{te(n)} నిమిషాలు'
-
-
+# Minutes as people say them. Above 20 they are rounded to five: the sentence says "about".
+MINUTES = [*range(1, 21), *range(25, 61, 5)]
+TA_SAID = dict(zip(MINUTES, 'ஒரு ரெண்டு மூணு நாலு அஞ்சு ஆறு ஏழு எட்டு ஒன்பது பத்து பதினொரு பன்னெண்டு பதிமூணு பதினாலு பதினஞ்சு பதினாறு பதினேழு பதினெட்டு பத்தொன்பது இருபது இருபத்தஞ்சு முப்பது முப்பத்தஞ்சு நாப்பது நாப்பத்தஞ்சு அம்பது அம்பத்தஞ்சு அறுபது'.split()))
 LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 WORDS = {
     'ta': {
-        'example': 'அறிவிப்புகள் இயக்கப்பட்டுள்ளன. பஸ் பற்றிய அறிவிப்பு இப்படித்தான் ஒலிக்கும்.',
-        'school-bus': 'உங்கள் பள்ளி பஸ்', 'bus': 'பஸ்',
-        'near': 'உங்கள் நிறுத்தத்திற்கு வந்து சேர இன்னும் சுமார்', 'very-near': 'உங்கள் நிறுத்தத்திற்கு மிக அருகில் வந்துவிட்டது.', 'about': 'இன்னும் சுமார்', 'ready': 'தயாராக இருங்கள்.',
-        'held-up': 'வழியில் தாமதமாகிறது.', 'reached': 'உங்கள் நிறுத்தத்திற்கு வந்துவிட்டது.', 'departed': 'உங்கள் நிறுத்தத்திலிருந்து புறப்பட்டது.',
-        'started': 'புறப்பட்டது.', 'at-school': 'பள்ளியை அடைந்தது.', 'finished': 'பயணத்தை முடித்தது.',
-        'late-by': 'சுமார்', 'late': 'தாமதமாக வருகிறது.', 'hour': 'ஒரு மணி நேரத்திற்கு மேல்', 'd0': 'பூஜ்யம்',
-        **{f'b{n}': f'பஸ் {ta(n)}' for n in range(1, 101)}, **{f'm{n}': ta_minutes(n) for n in range(1, 61)}, **{f'd{n}': ta(n) for n in range(1, 10)},
+        'example': 'அறிவிப்புகள் ஆன் ஆயிடுச்சு. பஸ் பத்தின அறிவிப்பு இப்படித்தான் இருக்கும்.', 'school-bus': 'உங்க ஸ்கூல் பஸ்', 'bus': 'பஸ்',
+        'very-near': 'உங்க ஸ்டாப்புக்கு ரொம்ப பக்கத்துல வந்துடுச்சு.', 'ready': 'ரெடியா இருங்க.', 'held-up': 'வழியில லேட் ஆகுது.', 'reached': 'உங்க ஸ்டாப்புக்கு வந்துடுச்சு.', 'departed': 'உங்க ஸ்டாப்ல இருந்து கிளம்பிடுச்சு.',
+        'started': 'கிளம்பிடுச்சு.', 'at-school': 'ஸ்கூலுக்கு வந்துடுச்சு.', 'finished': 'டிரிப் முடிச்சுடுச்சு.', 'n-hour': 'உங்க ஸ்டாப்புக்கு வர ஒரு மணி நேரத்துக்கு மேல ஆகும்.', 't-hour': 'ஒரு மணி நேரத்துக்கு மேல லேட்டா வருது.', 'd0': 'பூஜ்யம்',
+        **{f'n{n}': f"இன்னும் {'' if n == 1 else 'ஒரு '}{TA_SAID[n]} நிமிஷத்துல உங்க ஸ்டாப்புக்கு வந்துடும்." for n in MINUTES}, **{f't{n}': f'கிட்டத்தட்ட {TA_SAID[n]} நிமிஷம் லேட்டா வருது.' for n in MINUTES},
+        **{f'b{n}': f'பஸ் {ta(n)}' for n in range(1, 101)}, **{f'd{n}': ta(n) for n in range(1, 10)},
         **dict(zip([f'l{c}' for c in LETTERS], 'ஏ பி சி டி ஈ எஃப் ஜி எச் ஐ ஜே கே எல் எம் என் ஓ பி கியூ ஆர் எஸ் டி யூ வி டபிள்யூ எக்ஸ் ஒய் இசட்'.split())),
     },
     'te': {
-        'example': 'ప్రకటనలు ఆన్ చేయబడ్డాయి. బస్ గురించిన ప్రకటన ఇలా వినిపిస్తుంది.',
-        'school-bus': 'మీ స్కూల్ బస్', 'bus': 'బస్',
-        'near': 'మీ స్టాప్ కు చేరడానికి ఇంకా సుమారు', 'very-near': 'మీ స్టాప్ కు చాలా దగ్గరికి వచ్చింది.', 'about': 'ఇంకా సుమారు', 'ready': 'సిద్ధంగా ఉండండి.',
-        'held-up': 'దారిలో ఆలస్యమవుతోంది.', 'reached': 'మీ స్టాప్ కు చేరుకుంది.', 'departed': 'మీ స్టాప్ నుండి బయలుదేరింది.',
-        'started': 'బయలుదేరింది.', 'at-school': 'స్కూల్ కు చేరుకుంది.', 'finished': 'ట్రిప్ పూర్తయింది.',
-        'late-by': 'సుమారు', 'late': 'ఆలస్యంగా వస్తోంది.', 'hour': 'ఒక గంట కంటే ఎక్కువ', 'd0': 'సున్నా',
-        **{f'b{n}': f'బస్ {te(n)}' for n in range(1, 101)}, **{f'm{n}': te_minutes(n) for n in range(1, 61)}, **{f'd{n}': te(n) for n in range(1, 10)},
+        'example': 'అనౌన్స్ మెంట్లు ఆన్ అయ్యాయి. బస్ గురించి ఇలా చెబుతాం.', 'school-bus': 'మీ స్కూల్ బస్', 'bus': 'బస్',
+        'very-near': 'మీ స్టాప్ కి చాలా దగ్గరలో ఉంది.', 'ready': 'రెడీగా ఉండండి.', 'held-up': 'దారిలో లేట్ అవుతోంది.', 'reached': 'మీ స్టాప్ కి వచ్చేసింది.', 'departed': 'మీ స్టాప్ నుంచి బయలుదేరింది.',
+        'started': 'బయలుదేరింది.', 'at-school': 'స్కూల్ కి చేరుకుంది.', 'finished': 'ట్రిప్ పూర్తయింది.', 'n-hour': 'మీ స్టాప్ కి రావడానికి గంటకు పైగా పడుతుంది.', 't-hour': 'గంటకు పైగా లేట్ గా వస్తోంది.', 'd0': 'సున్నా',
+        **{f'n{n}': 'ఇంకో నిమిషంలో మీ స్టాప్ కి వచ్చేస్తుంది.' if n == 1 else f'ఇంకో {te(n)} నిమిషాల్లో మీ స్టాప్ కి వచ్చేస్తుంది.' for n in MINUTES}, **{f't{n}': f"సుమారు {'ఒక నిమిషం' if n == 1 else te(n) + ' నిమిషాలు'} లేట్ గా వస్తోంది." for n in MINUTES},
+        **{f'b{n}': f'బస్ {te(n)}' for n in range(1, 101)}, **{f'd{n}': te(n) for n in range(1, 10)},
         **dict(zip([f'l{c}' for c in LETTERS], 'ఏ బి సి డి ఈ ఎఫ్ జి హెచ్ ఐ జే కే ఎల్ ఎం ఎన్ ఓ పి క్యూ ఆర్ ఎస్ టి యూ వి డబ్ల్యూ ఎక్స్ వై జెడ్'.split())),
     },
 }
@@ -75,6 +63,19 @@ def tidy(wave):
     return w
 
 
+def chime():
+    """The two soft tones before each announcement."""
+    out = np.zeros(int(RATE * .75))
+    for at, f in ((0, 659.3), (int(RATE * .14), 880)):
+        t = np.arange(int(RATE * .6)) / RATE; tone = (np.sin(2 * np.pi * f * t) + .25 * np.sin(4 * np.pi * f * t)) * np.exp(-t * 7) * np.minimum(t / .008, 1) * .16
+        out[at:at + len(tone)] += tone
+    return out
+
+
+def write(wave, path):
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '40k', '-map_metadata', '-1', path], input=np.asarray(wave).astype('<f4').tobytes(), check=True)
+
+
 def main(models, l, only):
     import torch
     from TTS.utils.synthesizer import Synthesizer
@@ -82,14 +83,15 @@ def main(models, l, only):
     d = os.path.join(models, l, 'fastpitch'); c = json.load(open(f'{d}/config.json')); c['speakers_file'] = c['model_args']['speakers_file'] = f'{d}/speakers.pth'
     json.dump(c, open(f'{d}/local.json', 'w'))
     voice = Synthesizer(tts_checkpoint=f'{d}/best_model.pth', tts_config_path=f'{d}/local.json', tts_speakers_file=f'{d}/speakers.pth', vocoder_checkpoint=f'{models}/{l}/hifigan/best_model.pth', vocoder_config=f'{models}/{l}/hifigan/config.json', use_cuda=False)
-    out = os.path.join(os.path.dirname(__file__), '../../public/transport/voice', l); os.makedirs(out, exist_ok=True)
-    for name, text in WORDS[l].items():
-        if only and name not in only: continue
-        end = '' if text.endswith('.') else ',' if name in ('near', 'about', 'late-by', 'bus', 'school-bus') or name[0] == 'b' else '.'
-        voice.tts_model.length_scale = 1.7 if name[0] == 'l' and len(name) == 2 else 1.2 if name[0] == 'd' and len(name) == 2 else 1.05     # single letters and digits need time
-        w = tidy(voice.tts(text + end, speaker_name='female'))
-        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '40k', '-map_metadata', '-1', f'{out}/{name}.mp3'], input=w.astype('<f4').tobytes(), check=True)
-        print(l, name, round(len(w) / RATE, 2), flush=True)
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/transport/voice')
+    for who in ('female', 'male'):
+        out = f'{root}/{l}-{who}'; os.makedirs(out, exist_ok=True); write(chime(), f'{root}/chime.mp3')
+        for name, text in WORDS[l].items():
+            if only and name not in only: continue
+            single = len(name) == 2 and name[0] in 'dl'     # letters and digits on their own need time
+            voice.tts_model.length_scale = (1.7 if name[0] == 'l' else 1.2) if single else 1.05
+            w = tidy(voice.tts(text if text.endswith('.') else text + ('.' if single else ','), speaker_name=who)); write(w, f'{out}/{name}.mp3')
+            print(l, who, name, round(len(w) / RATE, 2), flush=True)
 
 
 if __name__ == '__main__': main(sys.argv[1], sys.argv[2], sys.argv[3:])

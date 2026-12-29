@@ -6,7 +6,7 @@ import { ask, type Home, type Said, type SaidLine } from './data'
 import { languageNow } from './i18n'
 import { due, region, voiceFor } from './voice-rules'
 import { clipsFor, hasClips } from './clip-rules'
-import { allowClips, clipsWork, hushClips, playClips } from './clips'
+import { allowClips, clipsWork, hushClips, playClips, type Gender } from './clips'
 
 // English is spoken by the text-to-speech engine of the phone. For Tamil and Telugu many phones and most computers have no voice, or list one that
 // stays silent, so those are played from clips that come with the portal (clips.ts). A parent whose phone has such a voice may choose it instead: it
@@ -15,6 +15,9 @@ import { allowClips, clipsWork, hushClips, playClips } from './clips'
 const engine = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? speechSynthesis : null
 export const voiceWorks = () => !!engine() || (hasClips(languageNow()) && clipsWork())
 const LAST = 'parent-voice-last', OWN = 'parent-voice-phone'
+/** The voice the school has chosen comes with every answer about announcements and is kept for the next sentence. */
+const WHO = 'parent-voice-who', who = (): Gender => store.get<string>(WHO) === 'male' ? 'male' : 'female'
+export const keepVoice = (r: Said) => { if (r.voice && r.voice !== who()) store.set(WHO, r.voice) }
 export const phoneVoice = () => store.get<boolean>(OWN) === true
 export const setPhoneVoice = (v: boolean) => store.set(OWN, v)
 
@@ -57,8 +60,8 @@ export async function tell(text: string, l: Language, clips: string[] | null) {
   if (!hasClips(l)) return speak(text, l)
   // Tamil or Telugu text in the hands of an English voice is noise or silence
   if (!clips) return await hasPhoneVoice(l) ? speak(text, l) : 'failed' as const
-  const own = phoneVoice() && await hasPhoneVoice(l), first = own ? await speak(text, l) : await playClips(l, clips)
-  return first !== 'failed' ? first : own ? playClips(l, clips) : await hasPhoneVoice(l) ? speak(text, l) : first
+  const own = phoneVoice() && await hasPhoneVoice(l), first = own ? await speak(text, l) : await playClips(l, who(), clips)
+  return first !== 'failed' ? first : own ? playClips(l, who(), clips) : await hasPhoneVoice(l) ? speak(text, l) : first
 }
 /** An iPhone allows speech only after one that began in a tap. This one is empty. */
 const unlock = () => { allowClips(); const e = engine(); if (e && !e.speaking) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; e.speak(u) } }
@@ -79,7 +82,7 @@ export function useVoice(home: Home | null, watching: boolean) {
     if (busy.current || document.hidden || !family.current) return
     busy.current = true
     try {
-      const r = await ask<Said>('portal_said'), last = store.get<number>(LAST) ?? 0, top = Math.max(0, ...r.items.map(e => e.id)), l = await voiceLanguage(languageNow())
+      const r = await ask<Said>('portal_said'); keepVoice(r); const last = store.get<number>(LAST) ?? 0, top = Math.max(0, ...r.items.map(e => e.id)), l = await voiceLanguage(languageNow())
       if (!l) return
       for (const e of due(r.items, last, serverNow())) {
         const text = family.current && sentence(e, r.language === languageNow() ? r.texts : {}, l, serverNow(), family.current); if (!text) continue

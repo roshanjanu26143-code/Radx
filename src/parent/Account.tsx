@@ -4,11 +4,11 @@ import { ChevronRight, Fingerprint, KeyRound, LogOut, Moon, Smartphone, Smartpho
 import { messageOf } from '../transport2/shared/api'
 import { Dialog, isApple, isInstalled, setTheme, theme, type Theme } from '../transport2/shared/ui'
 import { InstallOffer } from './Activate'
-import { ask, dropPush, NAME, pushAllowed, pushBlocked, pushHello, pushOff, pushOn, pushWorks, signals, type Home, type Notify } from './data'
+import { ask, dropPush, NAME, pushAllowed, pushBlocked, pushHello, pushOff, pushOn, pushWorks, signals, type Home, type Notify, type Said } from './data'
 import { classOf, day, languageNow, LANGUAGES, t, type Language } from './i18n'
 import { addBiometrics, biometricsHere, PinPad, PinSetup } from './Lock'
 import { colourOf, Head, Photo, Problem, Switch } from './parts'
-import { hasPhoneVoice, hush, phoneVoice, setPhoneVoice, tell, voiceLanguage, voiceWorks } from './voice'
+import { hasPhoneVoice, hush, keepVoice, phoneVoice, setPhoneVoice, tell, voiceLanguage, voiceWorks } from './voice'
 import { hasClips } from './clip-rules'
 import { allowClips } from './clips'
 
@@ -76,7 +76,7 @@ export default function Account({ home, load, speak, lockNow }: { home: Home; lo
 /** The phone's own voice, in the language of the portal. The tap that switches it on also gives the browser its permission to speak. */
 function Voice({ on, set, bus }: { on: boolean; set: (v: boolean) => void; bus: boolean }) {
   const l = languageNow(), works = voiceWorks(), [able, setAble] = useState<Language | null | undefined>(), [problem, setProblem] = useState(''), [choice, setChoice] = useState(false), [own, setOwn] = useState(phoneVoice)
-  useEffect(() => { let live = true; void voiceLanguage(l).then(x => { if (live) setAble(x) }); void hasPhoneVoice(l).then(x => { if (live) setChoice(x && hasClips(l)) }); return () => { live = false } }, [l])
+  useEffect(() => { let live = true; void voiceLanguage(l).then(x => { if (live) setAble(x) }); void ask<Said>('portal_said').then(keepVoice, () => undefined); void hasPhoneVoice(l).then(x => { if (live) setChoice(x && hasClips(l)) }); return () => { live = false } }, [l])
   const try_ = () => { setProblem(''); hush(); allowClips(); void tell(able === 'en' && l !== 'en' ? 'The announcements are on. This is how the bus is announced.' : t('The announcements are on. This is how the bus is announced.'), able ?? l, ['example']).then(r => { if (r !== 'said') setProblem(t('The phone did not speak. Check the volume and the voice in the settings of the phone.')) }) }
   if (!bus) return null
   const missing = works && able !== undefined && able !== l
