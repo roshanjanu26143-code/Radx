@@ -9,7 +9,7 @@ import {isSeatingBench} from './assets'
 import {useClass} from './classStore'
 import {floorName} from './geometry'
 import {flushNudge, nudgeSelection} from './nudge'
-import {cloudSaveAvailable, isValidDesign, loadDesign, normalizeDesign, saveDesign} from './persistence'
+import {cloudSaveAvailable, isValidDesign, loadDesign, normalizeDesign, saveDesign, writeLocal} from './persistence'
 import Viewport from './scene/Viewport'
 import {focusEntity} from './scene/drag'
 import Blueprint, {type SeatOverlay} from './scene/Blueprint'
@@ -28,6 +28,8 @@ import ReportsDialog from './ui/Reports'
 import InsideHud from './ui/InsideHud'
 import RoomsDashboard from './ui/RoomsDashboard'
 import {SeatingDetails, SeatingSidebar, reloadSeatingData, useSeatingOverlay} from './ui/SeatingPanel'
+import AssistantPanel from './bot/AssistantPanel'
+import {leave, openSchool} from './bot/botStore'
 import StudioDialogs from './ui/StudioDialogs'
 import Toolbox from './ui/Toolbox'
 import {itemById} from './ui/catalogue'
@@ -123,6 +125,9 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
     return () => { cancelled = true }
   }, [schoolId, schoolName])
 
+  // the assistant belongs to this school's design; its open steps are kept in the design when the editor closes
+  useEffect(() => { if (loading) return; openSchool(schoolId); return leave }, [loading, schoolId])
+
   // ---- explicit save: sync rooms to Seat Allotment, then store a version ----
   const save = useCallback(async () => {
     if (saving.current) return false
@@ -157,6 +162,8 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
     useDesign.getState().notify(parts.join(' '))
     return ok
   }, [schoolId])
+
+  useEffect(() => { const on = () => void save(); window.addEventListener('sd-save', on); return () => window.removeEventListener('sd-save', on) }, [save])
 
   // ---- publish and revise exam seating ----
   const publish = useCallback(() => {
@@ -378,13 +385,13 @@ export default function SchoolDesign({schoolId, schoolName = '', standards = NO_
           {!loading && !s.inspecting && !inside && !s.preview && <FloorTabs canAdd={editing}/>}
           {!loading && s.inspecting && <InspectBar/>}
           {!loading && overlay && !s.inspecting && !inside && !s.preview && <SeatLegend mode={s.mode}/>}
-          {!loading && editing && !s.inspecting && !inside && !s.preview && <Onboarding onSave={() => void save()} onAllot={() => openTab('class')}/>}
+          {!loading && editing && !s.inspecting && !inside && !s.preview && !s.assistant && <Onboarding onSave={() => void save()} onAllot={() => openTab('class')}/>}
           <Toast/>
         </div>
         <StatusBar/>
         {editing && s.panel && !s.preview && <Inspector standards={standards} strengths={strengths}/>}
       </div>
-      {s.mode === 'seating' ? <SeatingDetails/> : s.mode === 'class' ? <ClassDetails standards={standards} students={students}/> : s.mode === 'cctv' ? <CctvSide schoolId={schoolId} ready={!loading}/> : null}
+      {s.mode === 'seating' ? <SeatingDetails/> : s.mode === 'class' ? <ClassDetails standards={standards} students={students}/> : s.mode === 'cctv' ? <CctvSide schoolId={schoolId} ready={!loading}/> : !loading && !s.walking && !s.preview ? <AssistantPanel schoolId={schoolId} schoolName={schoolName}/> : null}
     </div>}
     <Autosave schoolId={schoolId} loading={loading} saving={saving}/>
     <ContextMenu/>
@@ -424,6 +431,15 @@ function Autosave({schoolId, loading, saving}: {schoolId: string; loading: boole
     }, 2500)
     return () => window.clearTimeout(t)
   }, [revision, loading, schoolId, saving])
+  // leaving within those 2.5 s must not lose the last change
+  const ready = useRef(false)
+  useEffect(() => { ready.current = !loading }, [loading])
+  useEffect(() => {
+    const dirty = () => { const st = useDesign.getState(); return ready.current && st.revision > 0 && st.design.updatedAt > (st.lastSavedAt ?? '') }
+    const hide = () => { if (dirty()) writeLocal(schoolId, useDesign.getState().design) }
+    window.addEventListener('pagehide', hide)
+    return () => { window.removeEventListener('pagehide', hide); if (dirty()) void saveDesign(schoolId, useDesign.getState().design) }
+  }, [schoolId])
   return null
 }
 

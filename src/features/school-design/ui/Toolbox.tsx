@@ -9,7 +9,7 @@ import {validateDesign} from '../validation'
 import {findItems, itemOfAsset, SHELVES, startPlacing, type Item} from './catalogue'
 import {applyLookTo} from './commands'
 import {Hierarchy, Templates, useSettledDesign, Warnings} from './DesignLists'
-import {toggleFavourite, toggleOpen, useShelf} from './shelf'
+import {toggleFavourite, toggleOpen, useShelf, useToolTab, type ToolTab} from './shelf'
 import {pickTool} from './ToolRail'
 
 const ICONS: Record<string, typeof Building2> = {buildings: Building2, rooms: SquareDashed, furniture: Armchair, openings: PanelsTopLeft, exterior: TreePine, lighting: Lightbulb, materials: Palette}
@@ -42,7 +42,7 @@ function Cards({items}: {items: Item[]}) {
 
 function Fold({id, label, icon: Icon, count, children}: {id: string; label: string; icon: typeof Building2; count?: number; children: () => ReactNode}) {
   const open = useShelf(s => s.open.includes(id))
-  return <section className={'sd-fold' + (open ? ' is-open' : '')}><button type="button" className="sd-fold-head" aria-expanded={open} onClick={() => toggleOpen(id)}><Icon size={16}/><span>{label}</span>{count !== undefined && <em>{count}</em>}{open ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}</button>{open && <div className="sd-fold-body">{children()}</div>}</section>
+  return <section data-shelf={id} className={'sd-fold' + (open ? ' is-open' : '')}><button type="button" className="sd-fold-head" aria-expanded={open} onClick={() => toggleOpen(id)}><Icon size={16}/><span>{label}</span>{count !== undefined && <em>{count}</em>}{open ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}</button>{open && <div className="sd-fold-body">{children()}</div>}</section>
 }
 
 function OwnModels() {
@@ -80,7 +80,7 @@ const TOOLS = [{tool: 'select' as const, label: 'Select and move', key: 'V', ico
 /** The one toolbox of the campus designer, on the left. */
 export default memo(function Toolbox({onCamera}: {onCamera?: () => void}) {
   const open = useDesign(s => s.toolbox), tool = useDesign(s => s.tool), flat = useDesign(s => s.view === '2d'), set = useDesign.getState().set
-  const [tab, setTab] = useState<'add' | 'campus' | 'checks'>('add')
+  const tab = useToolTab(s => s.tab), setTab = (tab: ToolTab) => useToolTab.setState({tab})
   const design = useSettledDesign(), warnings = useMemo(() => validateDesign(design), [design]), serious = warnings.filter(w => w.level !== 'info').length
   useEffect(() => { const slash = (e: KeyboardEvent) => { if (e.key !== '/' || e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; e.preventDefault(); useDesign.getState().set({toolbox: true}); setTab('add'); window.setTimeout(() => document.querySelector<HTMLInputElement>('.sd-toolbox .sd-search input')?.focus(), 30) }; window.addEventListener('keydown', slash); return () => window.removeEventListener('keydown', slash) }, [])
   if (!open) return <nav className="sd-toolbox is-closed" aria-label="Toolbox">

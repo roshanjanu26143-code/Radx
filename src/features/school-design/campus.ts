@@ -384,5 +384,7 @@ export function applyStyle(b: Building, s: ExteriorStyle) {
 /** True when the outside was changed by a person, so a new style would replace saved work. */
 export const customExterior = (b: Building) => !!(b.wallFinish || b.windows || b.base || b.roofType || b.sideFinish || b.roofFinish || b.color.toUpperCase() !== '#EAD9BB')
 
+/** Ready look most like the one the school already uses, so further buildings match. */
+export const exteriorOf = (d: SchoolDesign) => { const b = d.buildings.find(customExterior); return b && EXTERIOR_STYLES.find(s => s.wallFinish === b.wallFinish && s.color === b.color)?.id }
 export const roomLabel = (r: Room) => r.name || roomTypeLabel(r.type) + ' ' + r.number
 export {fitBuilding, occupied}

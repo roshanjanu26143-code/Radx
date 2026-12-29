@@ -173,7 +173,10 @@ export interface AssistantCheckpoint {
   /** the person's instruction the steps come from */
   instruction: string
   steps: {op: unknown; title: string; status: 'pending' | 'done' | 'failed' | 'skipped'; note?: string}[]
+  /** how many classrooms the person wants */
   classrooms?: number
+  /** when somebody last walked through the school */
+  walked?: string
   updatedAt: string
 }
 

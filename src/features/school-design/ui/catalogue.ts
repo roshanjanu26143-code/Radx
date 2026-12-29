@@ -102,7 +102,12 @@ if (rest.length) SHELVES.find(s => s.id === 'exterior')!.groups.push({label: 'Mo
 export const itemOfAsset = (key: string): Item => asset(key)
 export function findItems(query: string): Group[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean), seen = new Set<string>()
-  return SHELVES.map(s => ({label: s.label, items: s.groups.flatMap(g => g.items.map(i => ({i, text: (i.label + ' ' + (i.words ?? '') + ' ' + g.label + ' ' + s.label).toLowerCase()}))).filter(({i, text}) => !seen.has(i.id) && words.every(w => text.includes(w)) && seen.add(i.id)).map(x => x.i)})).filter(g => g.items.length)
+  const all = SHELVES.flatMap(s => s.groups.flatMap(g => g.items.map(i => ({i, shelf: s.label, label: ' ' + i.label.toLowerCase(), text: (' ' + i.label + ' ' + (i.words ?? '') + ' ' + g.label + ' ' + s.label).toLowerCase()}))))
+  // words are matched from their beginning ("tree" is not "street"); parts of words only count when nothing else fits
+  const starts = all.filter(x => words.every(w => x.text.includes(' ' + w))), hits = (starts.length ? starts : all.filter(x => words.every(w => x.text.includes(w)))).filter(x => !seen.has(x.i.id) && seen.add(x.i.id))
+  const named = (x: typeof hits[number]) => words.every(w => x.label.includes(' ' + w))
+  const groups = new Map<string, typeof hits>(); [...hits.filter(named), ...hits.filter(x => !named(x))].forEach(x => groups.set(x.shelf, [...groups.get(x.shelf) ?? [], x]))
+  return [...groups].map(([label, items]) => ({label, items: items.map(x => x.i)}))
 }
 export const itemById = (id: string) => SHELVES.flatMap(s => s.groups).flatMap(g => g.items).find(i => i.id === id)
 export {startPlacing}

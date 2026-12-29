@@ -107,6 +107,18 @@ interface DesignState {
   askConfirm: (message: string, onConfirm: () => void, opts?: {title?: string; confirmLabel?: string}) => void
 }
 
+/**
+ * The assistant's list of steps is a record of what happened, so undo and redo do not turn it back: otherwise a step the
+ * person took back would count as open and be done again.
+ */
+function keepRun(to: SchoolDesign, now: SchoolDesign): SchoolDesign {
+  const was = to.assistant?.steps, a = now.assistant
+  if (!a) return to.assistant ? {...to, assistant: undefined} : to
+  const same = was?.length === a.steps.length && was.every((s, i) => s.title === a.steps[i].title)
+  return {...to, assistant: {...a, steps: same ? a.steps.map((s, i) => s.status === 'done' && was[i].status !== 'done' ? {...s, status: 'skipped' as const, note: UNDONE} : s.note === UNDONE && was[i].status === 'done' ? was[i] : s) : a.steps}}
+}
+const UNDONE = 'taken back with Undo'
+
 export const useDesign = create<DesignState>((set, get) => ({
   design: newDesign(),
   past: [],
@@ -175,12 +187,12 @@ export const useDesign = create<DesignState>((set, get) => ({
   undo: () => {
     const {past, design, future, revision} = get()
     if (!past.length) return
-    set({design: past[past.length - 1], past: past.slice(0, -1), future: [design, ...future], revision: revision + 1, selection: []})
+    set({design: keepRun(past[past.length - 1], design), past: past.slice(0, -1), future: [design, ...future], revision: revision + 1, selection: []})
   },
   redo: () => {
     const {past, design, future, revision} = get()
     if (!future.length) return
-    set({design: future[0], future: future.slice(1), past: [...past, design], revision: revision + 1, selection: []})
+    set({design: keepRun(future[0], design), future: future.slice(1), past: [...past, design], revision: revision + 1, selection: []})
   },
   set: patch => {
     // chosen benches are only placed while the place tool stays in use
