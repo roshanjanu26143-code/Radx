@@ -28,7 +28,7 @@ Browser push, free of charge, through the sender of Transport 2.0. Texts are in 
 ## Going live, in this order
 
 1. Run `supabase/migrations/20270103090000_parent_portal_2.sql` (it can be run again without harm).
-2. Deploy the function `transport-api`. If the site gets another address, set the secret `PARENT_PORTAL_ORIGINS` to it (several with commas); fingerprint unlock is tied to that address. Without it `https://radx-os.vercel.app` is used.
+2. Deploy the function `transport-api`. If the site gets another address, set the secret `PARENT_PORTAL_ORIGINS` to it (several with commas); fingerprint unlock is tied to that address. Without it `https://radx-parents.vercel.app` and `https://radx-os.vercel.app` are used.
 3. Deploy the website.
 
 Between 1 and 3 the first parent page cannot sign anybody in with a password. Phones that are signed in stay signed in.

@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import DetailView, { Badge, Facts, PageHead } from '../common/DetailView'
 import FilterPanel, { describeFilters, type FilterField } from '../common/FilterPanel'
 import { deliver, qrImage, save, tableDoc, type SchoolDoc } from '../documents'
-import { PUBLIC_ORIGIN } from '../academic/standardQr'
+import { parentLink as link } from '../../transport2/shared/addresses'
 import { ago, at } from '../transport/shared'
 import '../transport/transport.css'
 
@@ -18,7 +18,6 @@ type Props = { schoolId: string; academicYear: string; notify: (message: string)
 const show = (phone: string) => phone.replace(/^\+91(\d{5})(\d{5})$/, '$1 $2')
 const klass = (s: Student) => [s.standard, s.section].filter(Boolean).join(' ')
 const stateOf = (p: Parent): { key: string; label: string; tone: 'green' | 'amber' | 'red' | 'grey' } => p.account?.asked_at && !p.account.code_until ? { key: 'asked', label: 'Asks for a code', tone: 'red' } : p.account?.status === 'active' ? { key: 'active', label: 'Active', tone: 'green' } : p.account?.code_until ? { key: 'code', label: 'Code given', tone: 'amber' } : p.account?.status === 'revoked' ? { key: 'revoked', label: 'Revoked', tone: 'red' } : { key: 'none', label: 'No access', tone: 'grey' }
-const link = (token: string) => `${PUBLIC_ORIGIN}/parent/?school=${token}`
 
 export default function ParentAccess({ schoolId, academicYear, notify }: Props) {
   const [data, setData] = useState<Overview | null>(null), [error, setError] = useState(''), [search, setSearch] = useState(''), [status, setStatus] = useState(''), [standard, setStandard] = useState(''), [route, setRoute] = useState(''), [chosen, setChosen] = useState<string[]>([]), [codes, setCodes] = useState<Code[] | null>(null), [openPhone, setOpen] = useState(''), [busy, setBusy] = useState(false), [shown, setShown] = useState(100), [qrPage, setQrPage] = useState(false)

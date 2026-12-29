@@ -3,7 +3,7 @@
 The bus device app at `/bus-device` works in Chrome, but a browser stops reading the GPS when the screen goes off or another app is opened.
 This small app shows the same page and does the GPS itself, in a foreground service. So a bus is also followed with the screen off, and tracking starts again after the phone restarts.
 
-- `MainActivity` shows `https://radx-os.vercel.app/bus-device` and nothing else, and offers it the bridge `RadxBus` (used in `src/transport2/device/tracker.ts`).
+- `MainActivity` shows `https://radx-bus.vercel.app/bus-device` and nothing else, and offers it the bridge `RadxBus` (used in `src/transport2/device/tracker.ts`).
 - `TrackerService` reads the satellite receiver, keeps every position in a database on the phone and sends them to `transport-api` in batches. Positions from mock location apps are left out.
 - `BootReceiver` starts the service after a restart or an update.
 - When the school revokes or replaces the phone, the key and the waiting positions are deleted.
