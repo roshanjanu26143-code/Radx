@@ -1,4 +1,5 @@
 import {assetOf} from './assets'
+import {buildingEdges, entranceOf, type Edge} from './footprint'
 import {makeObject} from './defaults'
 import {objectFootprint, rotateXZ, wallPoint, type Rect} from './geometry'
 import type {Building, DesignObject, Floor, Room, SchoolDesign, Side} from './types'
@@ -15,10 +16,11 @@ export const SIDES: Side[] = ['north', 'south', 'east', 'west']
 const DEFAULT_ROOM_WALL = 0.14
 export const roomWall = (r: Pick<Room, 'wallThickness'>) => r.wallThickness ?? DEFAULT_ROOM_WALL
 
-const OPENING_KEYS = new Set(['door', 'double_door', 'sliding_door', 'window', 'ventilator'])
+const OPENING_KEYS = new Set(['door', 'double_door', 'sliding_door', 'glass_door', 'window', 'window_plain', 'window_sliding', 'window_tall', 'window_louvre', 'ventilator'])
 /** Objects that sit in a wall and cut it open. */
 export const cutsWall = (key: string) => OPENING_KEYS.has(key)
-export const isDoor = (key: string) => key === 'door' || key === 'double_door' || key === 'sliding_door'
+export const isDoor = (key: string) => key === 'door' || key === 'double_door' || key === 'sliding_door' || key === 'glass_door'
+export const isWindow = (key: string) => key === 'window' || key.startsWith('window_')
 
 /** Along-wall direction and inward normal of one side of a rectangle. u runs left to right / top to bottom. */
 export function sideAxes(r: Rect, side: Side) {
@@ -65,26 +67,32 @@ export function roomSideHoles(room: Room, side: Side, openings: DesignObject[]):
   return [...builtInRoomHoles(room, side, a.length), ...cutsOnLine(openings, line, a.dx, a.dz, a.length, t / 2 + 0.3)]
 }
 
-/** Built-in entrance and facade windows of a building side. */
-export function builtInFacadeHoles(b: Building, side: Side, floor: Floor, length: number): Hole[] {
-  const holes: Hole[] = []
+/** Automatic entrance and windows of one outside wall. Windows that were placed by hand push the automatic ones aside. */
+function builtInFacadeHoles(b: Building, floor: Floor, e: Edge, own: Hole[]): Hole[] {
+  const holes: Hole[] = [], length = e.length, w = b.windows ?? {}
   if (b.plainWalls) return holes
-  if (floor.level === 0 && side === b.entranceSide) {
-    const c = b.entranceOffset * length
-    holes.push({u0: c - 1.4, u1: c + 1.4, v0: 0, v1: 2.6, kind: 'entrance'})
+  if (floor.level === 0 && e.side === b.entranceSide) {
+    const at = entranceOf(b)
+    if (at.edge.start.x === e.start.x && at.edge.start.z === e.start.z) holes.push({u0: at.u - 1.4, u1: at.u + 1.4, v0: 0, v1: 2.6, kind: 'entrance'})
   }
-  const bays = Math.floor(length / 3.2)
+  const bay = Math.max((w.width ?? 1.6) + 0.3, w.spacing ?? 3.2), bays = Math.floor(length / bay), sill = w.sill ?? 0.9
+  const half = w.model === 'ribbon' ? Math.max(0.3, length / Math.max(1, bays) / 2 - 0.12) : (w.width ?? 1.6) / 2
   for (let i = 0; i < bays; i++) {
     const c = (i + 0.5) * length / bays
-    if (holes.some(h => h.kind === 'entrance' && c > h.u0 - 1 && c < h.u1 + 1)) continue
-    holes.push({u0: c - 0.8, u1: c + 0.8, v0: 0.9, v1: Math.min(floor.height - 0.6, 2.2), kind: 'window'})
+    if (holes.some(h => h.kind === 'entrance' && c > h.u0 - half - 0.2 && c < h.u1 + half + 0.2)) continue
+    if (own.some(h => c + half > h.u0 - 0.6 && c - half < h.u1 + 0.6)) continue
+    holes.push({u0: c - half, u1: c + half, v0: sill, v1: Math.min(floor.height - (w.height ? 0.25 : 0.6), w.height ? sill + w.height : 2.2), kind: 'window'})
   }
   return holes
 }
-export function facadeHoles(b: Building, side: Side, floor: Floor, openings: DesignObject[]): Hole[] {
-  const a = sideAxes(b, side), t = b.wallThickness
-  const line = {x: a.start.x + a.nx * t / 2, z: a.start.z + a.nz * t / 2}
-  return [...builtInFacadeHoles(b, side, floor, a.length), ...cutsOnLine(openings, line, a.dx, a.dz, a.length, t / 2 + 0.3)]
+export interface Facade extends Edge { holes: Hole[] }
+/** Every outside wall of a building on one floor, with the openings in it. */
+export function facades(b: Building, floor: Floor, openings: DesignObject[]): Facade[] {
+  const t = b.wallThickness
+  return buildingEdges(b).map(e => {
+    const own = cutsOnLine(openings, {x: e.start.x + e.nx * t / 2, z: e.start.z + e.nz * t / 2}, e.dx, e.dz, e.length, t / 2 + 0.3)
+    return {...e, holes: [...builtInFacadeHoles(b, floor, e, own), ...own]}
+  })
 }
 /** Openings cut into a free-standing wall object, measured from its left end. */
 export function wallObjectHoles(wall: DesignObject, openings: DesignObject[]): Hole[] {
@@ -159,7 +167,7 @@ export function resizeRoom(d: SchoolDesign, room: Room, next: Rect) {
 /** Buildings that were started by drawing a room keep hugging their rooms, stairs and walls. */
 export function fitBuilding(d: SchoolDesign, buildingId: string) {
   const b = d.buildings.find(x => x.id === buildingId)
-  if (!b?.fitRooms) return
+  if (!b?.fitRooms || b.blocks?.length) return
   const rects: Rect[] = [...d.rooms.filter(r => r.buildingId === b.id),
     ...d.objects.filter(o => o.buildingId === b.id && !o.roomId && ['stairs', 'elevator', 'wall', 'corridor'].includes(o.asset)).map(objectFootprint)]
   if (!d.rooms.some(r => r.buildingId === b.id)) return

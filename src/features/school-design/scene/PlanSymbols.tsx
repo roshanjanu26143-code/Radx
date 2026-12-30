@@ -2,7 +2,8 @@ import {memo} from 'react'
 import {assetOf, isSeatingBench} from '../assets'
 import {benchCapacity, isTeachingBoard} from '../examSync'
 import {ROOM_TYPES, seatOffsets, type Rect} from '../geometry'
-import {SIDES, facadeHoles, roomSideHoles, roomWall, sideAxes, wallObjectHoles, type Hole} from '../openings'
+import {SIDES, facades, roomSideHoles, roomWall, sideAxes, wallObjectHoles, type Hole} from '../openings'
+import {innerCorners, type Edge} from '../footprint'
 import type {Building, DesignObject, Floor, Room} from '../types'
 
 /**
@@ -60,13 +61,13 @@ function BuiltIn({h, x, z, angle, t}: {h: Hole; x: number; z: number; angle: num
 }
 
 /** Four walls of a room or building with their openings cut out. */
-export const WallRing = memo(function WallRing({rect, thickness, holes, builtIn, partition, className}: {rect: Rect; thickness: number; holes: Hole[][]; builtIn: boolean; partition?: boolean; className?: string}) {
+export const WallRing = memo(function WallRing({rect, edges, thickness, holes, builtIn, partition, className}: {rect: Rect; /** walls of a building that is not a plain rectangle */ edges?: Edge[]; thickness: number; holes: Hole[][]; builtIn: boolean; partition?: boolean; className?: string}) {
   return <g className={className}>
-    {SIDES.map((side, i) => {
-      const a = sideAxes(rect, side), t = thickness
+    {(edges ?? SIDES.map(side => ({side, ...sideAxes(rect, side)}))).map((a, i) => {
+      const t = thickness, side = a.side
       const mid = (u: number) => ({x: a.start.x + a.dx * u + a.nx * t / 2, z: a.start.z + a.dz * u + a.nz * t / 2})
       const inward = {north: 0, south: 180, east: 90, west: 270}[side]
-      return <g key={side}>
+      return <g key={i}>
         {wallRuns(a.length, holes[i]).map(([u0, u1]) => {
           const x0 = a.start.x + a.dx * u0, z0 = a.start.z + a.dz * u0
           const x1 = a.start.x + a.dx * u1 + a.nx * t, z1 = a.start.z + a.dz * u1 + a.nz * t
@@ -76,7 +77,7 @@ export const WallRing = memo(function WallRing({rect, thickness, holes, builtIn,
       </g>
     })}
   </g>
-}, (a, b) => a.thickness === b.thickness && a.className === b.className && a.builtIn === b.builtIn && a.partition === b.partition && a.rect.x === b.rect.x && a.rect.z === b.rect.z && a.rect.width === b.rect.width && a.rect.depth === b.rect.depth && JSON.stringify(a.holes) === JSON.stringify(b.holes))
+}, (a, b) => a.thickness === b.thickness && a.className === b.className && a.builtIn === b.builtIn && a.partition === b.partition && a.rect.x === b.rect.x && a.rect.z === b.rect.z && a.rect.width === b.rect.width && a.rect.depth === b.rect.depth && JSON.stringify([a.holes, a.edges]) === JSON.stringify([b.holes, b.edges]))
 
 const n = (v: number) => Number(v.toFixed(3))
 function SwingDoor({w}: {w: number}) {
@@ -156,14 +157,21 @@ function Shape({o, benchNo, detail, holes, views, onSeat}: SymbolProps) {
     case 'round_pillar': return <ellipse className="bp-wall" rx={w / 2} ry={d / 2}/>
     case 'door': return <><SwingDoor w={w}/><rect x={-w / 2} y={-d / 2} width={w} height={d} fill="transparent"/></>
     case 'double_door': return <><DoubleDoor w={w}/><rect x={-w / 2} y={-d / 2} width={w} height={d} fill="transparent"/></>
+    case 'glass_door': return <><rect className="bp-glass" x={-w / 2} y={-d * 0.3} width={w} height={d * 0.6}/><line className="bp-line" x1={0} x2={0} y1={-d / 2} y2={d / 2}/></>
     case 'sliding_door': return <><rect className="bp-glass" x={-w / 2} y={-d * 0.4} width={w * 0.54} height={d * 0.36}/><rect className="bp-glass" x={-w * 0.04} y={d * 0.04} width={w * 0.54} height={d * 0.36}/></>
-    case 'window': case 'ventilator': return <WindowSymbol w={w} d={Math.min(d, 0.2)}/>
+    case 'window': case 'window_plain': case 'window_sliding': case 'window_tall': case 'window_louvre': case 'ventilator': return <WindowSymbol w={w} d={Math.min(d, 0.2)}/>
     case 'chair': case 'teacher_chair': case 'auditorium_seat': return back(o.asset === 'chair' ? 'bp-wood' : 'bp-metal')
     case 'blackboard': case 'whiteboard': case 'smartboard': case 'notice_board': return <><rect fill={o.color ?? a.color} stroke="#3A4651" strokeWidth={0.014} x={-w / 2} y={-Math.max(d, 0.1) / 2} width={w} height={Math.max(d, 0.1)}/>
       {isTeachingBoard(o.asset) && detail > 0 && <text className="bp-muted" textAnchor="middle" y={0.26} fontSize={0.13} letterSpacing={0.04} transform={o.rotation === 180 ? 'rotate(180 0 .21)' : undefined}>{a.label.toUpperCase()}</text>}</>
     case 'computer_desk': return <>{box('bp-wood')}<rect className="bp-metal" x={-w * 0.22} y={-d * 0.38} width={w * 0.44} height={d * 0.2}/><rect className="bp-metal" x={-w * 0.18} y={-d * 0.05} width={w * 0.36} height={d * 0.16}/></>
-    case 'cupboard': return <>{box('bp-metal')}{cross}</>
-    case 'bookshelf': return <>{box('bp-wood')}{[-0.25, 0, 0.25].map(f => <line key={f} className="bp-thin" x1={f * w} x2={f * w} y1={-d / 2} y2={d / 2}/>)}</>
+    case 'office_desk': case 'reception_desk': return <>{box('bp-wood')}<rect className="bp-metal" x={-w * 0.15} y={-d * 0.3} width={w * 0.4} height={d * 0.16}/></>
+    case 'round_table': return <ellipse className="bp-wood" rx={w / 2} ry={d / 2}/>
+    case 'sofa': return <>{box('bp-metal', 0.1)}<rect className="bp-thin" x={-w * 0.4} y={-d * 0.2} width={w * 0.8} height={d * 0.66} rx={0.06}/></>
+    case 'toilet_stall': return <>{box('bp-seat', 0)}<ellipse className="bp-metal" cy={-d * 0.25} rx={w * 0.2} ry={d * 0.17}/></>
+    case 'wash_basin': case 'urinal': return <>{box('bp-seat', 0.06)}<ellipse className="bp-glass" rx={w * 0.3} ry={d * 0.28}/></>
+    case 'entrance_steps': return <>{box('bp-slab', 0)}{[-1 / 6, 1 / 6].map(f => <line key={f} className="bp-thin" x1={-w / 2} x2={w / 2} y1={f * d} y2={f * d}/>)}</>
+    case 'locker': case 'storage_rack': case 'filing_cabinet': case 'cupboard': return <>{box('bp-metal')}{cross}</>
+    case 'open_shelf': case 'bookshelf': return <>{box('bp-wood')}{[-0.25, 0, 0.25].map(f => <line key={f} className="bp-thin" x1={f * w} x2={f * w} y1={-d / 2} y2={d / 2}/>)}</>
     case 'lab_table': return <>{box('bp-metal')}<rect className="bp-glass" x={w * 0.22} y={-d * 0.25} width={w * 0.18} height={d * 0.5} rx={0.04}/></>
     case 'elevator': return <>{box('bp-metal', 0)}{cross}</>
     case 'stairs': return <>{box('bp-slab', 0)}{Array.from({length: 13}, (_, i) => <line key={i} className="bp-thin" x1={-w / 2} x2={w / 2} y1={-d / 2 + i * d / 12} y2={-d / 2 + i * d / 12}/>)}
@@ -195,7 +203,9 @@ export function RoomShell({room, openings: list}: {room: Room; openings: DesignO
   return <WallRing rect={room} thickness={roomWall(room)} holes={SIDES.map(s => roomSideHoles(room, s, list))} builtIn partition/>
 }
 export function BuildingShell({b, floor, openings: list}: {b: Building; floor: Floor; openings: DesignObject[]}) {
-  return <WallRing rect={b} thickness={b.wallThickness} holes={SIDES.map(s => facadeHoles(b, s, floor, list))} builtIn/>
+  const walls = facades(b, floor, list), t = b.wallThickness
+  return <><WallRing rect={b} edges={walls.map(({holes: _, ...e}) => e)} thickness={t} holes={walls.map(w => w.holes)} builtIn/>
+    {innerCorners(b).map(c => <rect key={c.x + ',' + c.z} className="bp-wall" x={c.sx < 0 ? c.x - t : c.x} y={c.sz < 0 ? c.z - t : c.z} width={t} height={t}/>)}</>
 }
 export const holesFor = (o: DesignObject, openings: DesignObject[]) => o.asset === 'wall' ? wallObjectHoles(o, openings) : undefined
 

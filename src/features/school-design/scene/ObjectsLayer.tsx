@@ -2,13 +2,14 @@ import {memo, useCallback, useLayoutEffect, useMemo, useRef} from 'react'
 import {useThree, type ThreeEvent} from '@react-three/fiber'
 import {Edges} from '@react-three/drei'
 import {Color, Matrix4, type InstancedMesh} from 'three'
-import {assetOf, type AssetDef} from '../assets'
+import {assetOf, isCustomModel, type AssetDef} from '../assets'
 import {floorElevation} from '../geometry'
 import {sameItems} from '../share'
-import {isInside, useDesign} from '../store'
+import {showsAll, useDesign} from '../store'
 import {repeated, type TextureKind} from '../textures'
 import type {DesignObject, SchoolDesign} from '../types'
 import {WallObjects} from './BuildingLayer'
+import {SpecialObjects} from './SpecialObjects'
 import {geometryOf, material, partMatrix} from './materials'
 import {pressEntity, requestMenu} from './drag'
 import {setCanvasCursor} from './Interaction'
@@ -31,7 +32,7 @@ const placed = new WeakMap<DesignObject, PlacedObject>()
 const objectMatrix = new Matrix4(), local = new Matrix4(), world = new Matrix4(), white = new Color('#ffffff'), tint = new Color()
 
 /** One InstancedMesh per part of an asset; every copy of the asset is a single draw call per part. */
-const InstancedAsset = memo(function InstancedAsset({asset, items, onPick, onMenu, interactive, finish, map}: {asset: AssetDef; items: PlacedObject[]; onPick: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; onMenu: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; interactive: boolean; finish?: DesignObject['finish']; map?: DesignObject['texture']}) {
+const InstancedAsset = memo(function InstancedAsset({asset, items, onPick, onMenu, interactive, finish, map, glass, tint: solid}: {asset: AssetDef; items: PlacedObject[]; onPick: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; onMenu: (o: DesignObject, e: ThreeEvent<MouseEvent>) => void; interactive: boolean; finish?: DesignObject['finish']; map?: DesignObject['texture']; glass?: string; tint?: number}) {
   const refs = useRef<(InstancedMesh | null)[]>([])
   const invalidate = useThree(s => s.invalidate)
   useLayoutEffect(() => {
@@ -58,7 +59,7 @@ const InstancedAsset = memo(function InstancedAsset({asset, items, onPick, onMen
   const pick = (e: ThreeEvent<MouseEvent>) => { if (e.instanceId === undefined) return; onPick(items[e.instanceId].o, e) }
   const menu = (e: ThreeEvent<MouseEvent>) => { if (e.instanceId === undefined) return; e.stopPropagation(); e.nativeEvent.preventDefault(); onMenu(items[e.instanceId].o, e) }
   return <>{asset.parts.map((part, pi) => (
-    <instancedMesh key={pi + ':' + items.length} ref={el => { refs.current[pi] = el }} args={[geometryOf(part.shape), part.c === 'main' ? material('#ffffff', finish ?? part.f, {map}) : material(part.c, part.f), Math.max(1, items.length)]}
+    <instancedMesh key={pi + ':' + items.length} ref={el => { refs.current[pi] = el }} args={[geometryOf(part.shape), part.c === 'main' ? material('#ffffff', finish ?? part.f, {map}) : part.f === 'glass' && (glass || solid !== undefined) ? material(glass ?? part.c, 'glass', solid === undefined ? {} : {opacity: Math.min(0.98, Math.max(0.12, solid))}) : material(part.c, part.f), Math.max(1, items.length)]}
       castShadow={part.f !== 'glass' && part.f !== 'emissive'} receiveShadow frustumCulled={false}
       onPointerDown={interactive ? pick : undefined} onContextMenu={interactive ? menu : undefined} raycast={interactive ? undefined : () => null}
       onPointerOver={interactive ? hoverOn : undefined} onPointerOut={interactive ? hoverOff : undefined}/>
@@ -87,19 +88,20 @@ export function ObjectsLayer({items, interactive = true}: {items: PlacedObject[]
   const kept = useRef(new Map<string, PlacedObject[]>())
   const groups = useMemo(() => {
     const map = new Map<string, PlacedObject[]>()
-    items.forEach(p => { if (!assetOf(p.o.asset).surface && p.o.asset !== 'wall') { const k = p.o.asset + '|' + (p.o.finish ?? '') + '|' + (p.o.texture ?? ''); const list = map.get(k); if (list) list.push(p); else map.set(k, [p]) } })
+    items.forEach(p => { if (!assetOf(p.o.asset).surface && p.o.asset !== 'wall' && !isCustomModel(p.o.asset)) { const k = [p.o.asset, p.o.finish, p.o.texture, p.o.glass, p.o.glassTint].join('|'); const list = map.get(k); if (list) list.push(p); else map.set(k, [p]) } })
     kept.current = new Map([...map].map(([k, list]) => { const before = kept.current.get(k); return [k, before && sameItems(before, list) ? before : list] }))
     return [...kept.current.entries()]
   }, [items])
   const walls = useMemo(() => items.filter(p => p.o.asset === 'wall'), [items])
-  const cut = useDesign(s => s.cutaway && s.level >= 0 && !s.inspect && !isInside(s) ? 1.3 : null)
+  const cut = useDesign(s => s.cutaway && s.level >= 0 && !s.inspect && !showsAll(s) ? 1.3 : null)
   const surfaces = useMemo(() => items.filter(p => assetOf(p.o.asset).surface), [items])
   const onPick = useCallback((o: DesignObject, e: ThreeEvent<MouseEvent>) => { if (interactive && tool === 'select') pressEntity({kind: 'object', id: o.id}, e) }, [interactive, tool])
   const onMenu = useCallback((o: DesignObject, e: ThreeEvent<MouseEvent>) => { if (!interactive) return; const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY; requestMenu(() => { select({kind: 'object', id: o.id}); setState({menu: {x, y, target: {kind: 'object', id: o.id}}}) }) }, [interactive, select, setState])
   return <group>
     {surfaces.map((p, i) => <Surface key={p.o.id} p={p} index={i} onPick={onPick} onMenu={onMenu}/>)}
     <WallObjects items={walls} cut={cut} onPick={onPick} onMenu={onMenu}/>
-    {groups.map(([key, list]) => <InstancedAsset key={key} asset={assetOf(list[0].o.asset)} items={list} onPick={onPick} onMenu={onMenu} interactive={interactive} finish={list[0].o.finish} map={list[0].o.texture}/>)}
+    {groups.map(([key, list]) => <InstancedAsset key={key} asset={assetOf(list[0].o.asset)} items={list} onPick={onPick} onMenu={onMenu} interactive={interactive} finish={list[0].o.finish} map={list[0].o.texture} glass={list[0].o.glass} tint={list[0].o.glassTint}/>)}
+    <SpecialObjects items={items} onPick={onPick} onMenu={onMenu} interactive={interactive}/>
   </group>
 }
 

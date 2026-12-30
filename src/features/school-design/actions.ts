@@ -1,7 +1,9 @@
 import {assetOf, tintedTexture} from './assets'
 import {benchGrid, furnishClassroom, makeBuilding, makeObject, makeRoom} from './defaults'
-import {containsPoint, elevationAtLevel, floorAtLevel, floorName, locate, nextBuildingCode, nextRoomNumber, objectFootprint, rectsOverlap, snapTo, uid} from './geometry'
-import {fitBuilding, isDoor, makeOpeningsEditable} from './openings'
+import {elevationAtLevel, floorAtLevel, floorName, locate, nextBuildingCode, levelOf, nextRoomNumber, objectFootprint, rectsOverlap, snapTo, uid} from './geometry'
+import {insideBuilding, rectInBuilding} from './footprint'
+import {findRoomSpot} from './layout'
+import {fitBuilding, roomDoor, isDoor, makeOpeningsEditable} from './openings'
 import {isOpening, isWallHung, smartPlace} from './snapping'
 import type {Building, DesignObject, RoomTemplate, RoomType, SchoolDesign, Selection} from './types'
 
@@ -31,7 +33,7 @@ export function placeAsset(d: SchoolDesign, key: string, x: number, z: number, l
   }
   const lvl = Math.max(0, level)
   if (a.special === 'room') {
-    const b = d.buildings.find(bb => containsPoint(bb, x, z))
+    const b = d.buildings.find(bb => insideBuilding(bb, x, z))
     if (!b) {
       // open ground: the room starts (or extends) a building, like a drawn room
       return drawRoom(d, x - a.w / 2, z - a.d / 2, x + a.w / 2, z + a.d / 2, level, a.roomType)
@@ -41,7 +43,15 @@ export function placeAsset(d: SchoolDesign, key: string, x: number, z: number, l
     const w = Math.min(a.w, b.width - b.wallThickness * 2), dep = Math.min(a.d, b.depth - b.wallThickness * 2)
     const cx = Math.min(Math.max(x, b.x - b.width / 2 + w / 2 + b.wallThickness), b.x + b.width / 2 - w / 2 - b.wallThickness)
     const cz = Math.min(Math.max(z, b.z - b.depth / 2 + dep / 2 + b.wallThickness), b.z + b.depth / 2 - dep / 2 - b.wallThickness)
-    const room = makeRoom(d, b, floor.id, nextRoomNumber(d, b.id, lvl), a.roomType ?? 'classroom', cx, cz, w, dep)
+    let at = {x: cx, z: cz, width: w, depth: dep}
+    // dropped on another room or past a corner of the building: the nearest free place on this floor
+    if (!rectInBuilding(b, at) || d.rooms.some(r => r.floorId === floor.id && rectsOverlap(r, at))) {
+      const spot = findRoomSpot(d, b, lvl, a.w, a.d, {x, z})
+      if (!spot) return 'There is no free space of ' + a.w + ' × ' + a.d + ' m on the ' + floor.name + ' of ' + b.name + '.'
+      at = spot
+    }
+    const room = makeRoom(d, b, floor.id, nextRoomNumber(d, b.id, lvl), a.roomType ?? 'classroom', at.x, at.z, at.width, at.depth)
+    if ('doorSide' in at) { const s = at as ReturnType<typeof findRoomSpot> & object; room.doorSide = s.doorSide; room.windowSide = s.windowSide }
     d.rooms.push(room)
     makeOpeningsEditable(d, room)
     return {kind: 'room', id: room.id}
@@ -70,7 +80,7 @@ export function drawRoom(d: SchoolDesign, x1: number, z1: number, x2: number, z2
   if (width < 2 || depth < 2) return 'Rooms must be at least 2 m × 2 m.'
   const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2
   const lvl = Math.max(0, level)
-  let b = d.buildings.find(bb => containsPoint(bb, cx, cz))
+  let b = d.buildings.find(bb => insideBuilding(bb, cx, cz))
   if (!b) {
     // no building here: extend a nearby one that follows its rooms, else start a new building around the room
     const gap = (bb: Building) => Math.max(Math.abs(cx - bb.x) - (bb.width + width) / 2, Math.abs(cz - bb.z) - (bb.depth + depth) / 2)
@@ -150,6 +160,9 @@ export function deleteEntities(d: SchoolDesign, sel: Selection[]): string {
   return linked ? linked + ' linked exam room(s) were removed from the design only. Their exam room records and seat allotments were not deleted.' : ''
 }
 
+/** New group ids for copies, the same one for all members of a group. */
+const regroup = () => { const m = new Map<string, string>(); return (g?: string) => { if (!g) return undefined; if (!m.has(g)) m.set(g, uid(g.split('-')[0] || 'grp')); return m.get(g) } }
+
 export function duplicateObjects(d: SchoolDesign, objects: DesignObject[], dx: number, dz: number, level: number): Selection[] {
   const groupMap = new Map<string, string>()
   return objects.map(src => {
@@ -167,12 +180,22 @@ export function duplicateRoom(d: SchoolDesign, roomId: string, level: number): S
   const copy = {...structuredClone(r), id: uid('room'), examRoomId: undefined, codeOverride: undefined, number: nextRoomNumber(d, b.id, Math.max(0, level)), x: r.x + r.width}
   // next free place to the right; buildings with a fixed outline continue below instead
   const taken = () => d.rooms.some(o => o.floorId === copy.floorId && rectsOverlap(o, copy))
-  while (taken()) copy.x += r.width
-  if (!b.fitRooms && copy.x + copy.width / 2 > b.x + b.width / 2) { copy.x = r.x; copy.z = r.z + r.depth }
+  let turn = false
+  if (b.fitRooms) while (taken()) copy.x += r.width
+  else if (taken() || !rectInBuilding(b, copy)) {
+    const spot = findRoomSpot(d, b, levelOf(d, r), r.width, r.depth, {x: r.x + r.width, z: r.z})
+    if (!spot) return 'There is no free space on this floor for a copy of ' + r.name + '. Make the building larger or add a floor.'
+    copy.x = spot.x; copy.z = spot.z
+    // a room across the corridor is turned around, so its door still opens to the corridor
+    const door = roomDoor(d, r)?.side
+    turn = !!door && door !== spot.doorSide && (door === 'north' || door === 'south') === (spot.doorSide === 'north' || spot.doorSide === 'south')
+  }
+  const swap = {north: 'south', south: 'north', east: 'west', west: 'east', none: 'none'} as const, k = turn ? -1 : 1
+  if (turn) { copy.doorSide = swap[copy.doorSide]; copy.windowSide = swap[copy.windowSide]; copy.doorOffset = 1 - copy.doorOffset }
   copy.name = copy.name.replace(/\d+$/, '') + copy.number
   copy.standard = ''; copy.section = ''
   d.rooms.push(copy)
-  d.objects.filter(o => o.roomId === r.id).forEach(o => d.objects.push({...structuredClone(o), id: uid('obj'), x: o.x + copy.x - r.x, z: o.z + copy.z - r.z, roomId: copy.id, benchNumber: undefined}))
+  d.objects.filter(o => o.roomId === r.id).forEach(o => d.objects.push({...structuredClone(o), id: uid('obj'), x: copy.x + (o.x - r.x) * k, z: copy.z + (o.z - r.z) * k, rotation: turn ? (o.rotation + 180) % 360 : o.rotation, roomId: copy.id, benchNumber: undefined}))
   fitBuilding(d, b.id)
   return {kind: 'room', id: copy.id}
 }
@@ -190,7 +213,8 @@ export function duplicateBuilding(d: SchoolDesign, buildingId: string): Selectio
     const id = uid('room'); roomMap.set(r.id, id)
     d.rooms.push({...structuredClone(r), id, buildingId: copy.id, floorId: floorMap.get(r.floorId)!, x: r.x + dx, z: r.z + dz, examRoomId: undefined, codeOverride: undefined, standard: '', section: ''})
   })
-  d.objects.filter(o => o.buildingId === b.id).forEach(o => d.objects.push({...structuredClone(o), id: uid('obj'), buildingId: copy.id, floorId: o.floorId ? floorMap.get(o.floorId) : undefined,
+  const group = regroup()
+  d.objects.filter(o => o.buildingId === b.id).forEach(o => d.objects.push({...structuredClone(o), id: uid('obj'), groupId: group(o.groupId), buildingId: copy.id, floorId: o.floorId ? floorMap.get(o.floorId) : undefined,
     roomId: o.roomId ? roomMap.get(o.roomId) : undefined, x: o.x + dx, z: o.z + dz, benchNumber: undefined}))
   return {kind: 'building', id: copy.id}
 }
@@ -216,7 +240,9 @@ export function duplicateFloor(d: SchoolDesign, buildingId: string, level: numbe
     const num = /^\d+$/.test(r.number) ? String(Number(r.number) + (newLevel - level) * 100) : r.number + '-' + newLevel
     d.rooms.push({...structuredClone(r), id, floorId: dest.id, number: num, name: r.name.replace(r.number, num), examRoomId: undefined, codeOverride: undefined, standard: '', section: ''})
   })
-  d.objects.filter(o => o.floorId === src.id).forEach(o => d.objects.push({...structuredClone(o), id: uid('obj'), floorId: dest.id, roomId: o.roomId ? roomMap.get(o.roomId) : undefined, benchNumber: undefined}))
+  // the staircase and lift of the building are continued by themselves (see campus.ts)
+  const group = regroup(), own = (o: DesignObject) => !!o.groupId && (o.groupId.startsWith('stairs') || o.groupId.startsWith('lift'))
+  d.objects.filter(o => o.floorId === src.id && !own(o) && o.role !== 'entrance').forEach(o => d.objects.push({...structuredClone(o), id: uid('obj'), groupId: group(o.groupId), floorId: dest.id, roomId: o.roomId ? roomMap.get(o.roomId) : undefined, benchNumber: undefined}))
   return newLevel
 }
 
@@ -237,10 +263,15 @@ export function rotateBuilding90(d: SchoolDesign, buildingId: string) {
   const b = d.buildings.find(v => v.id === buildingId); if (!b) return
   const turn = (x: number, z: number) => ({x: b.x - (z - b.z), z: b.z + (x - b.x)})
   ;[b.width, b.depth] = [b.depth, b.width]
+  if (b.blocks) b.blocks = b.blocks.map(k => ({x0: 1 - k.z1, x1: 1 - k.z0, z0: k.x0, z1: k.x1}))
   const sideTurn = {north: 'east', east: 'south', south: 'west', west: 'north'} as const
+  // along east and west walls the direction of counting turns too
+  if (b.entranceSide === 'east' || b.entranceSide === 'west') b.entranceOffset = 1 - b.entranceOffset
   b.entranceSide = sideTurn[b.entranceSide]
+  if (b.sideFinish) b.sideFinish = Object.fromEntries(Object.entries(b.sideFinish).map(([s, v]) => [sideTurn[s as keyof typeof sideTurn], v]))
   d.rooms.filter(r => r.buildingId === b.id).forEach(r => {
     const p = turn(r.x, r.z); r.x = p.x; r.z = p.z;[r.width, r.depth] = [r.depth, r.width]
+    if (r.doorSide === 'east' || r.doorSide === 'west') r.doorOffset = 1 - r.doorOffset
     if (r.doorSide !== 'none') r.doorSide = sideTurn[r.doorSide]; if (r.windowSide !== 'none') r.windowSide = sideTurn[r.windowSide]
   })
   d.objects.filter(o => o.buildingId === b.id).forEach(o => { const p = turn(o.x, o.z); o.x = p.x; o.z = p.z; o.rotation = (o.rotation - 90) % 360 })

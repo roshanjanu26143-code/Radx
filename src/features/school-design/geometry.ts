@@ -1,3 +1,4 @@
+import {insideBuilding} from './footprint'
 import type {Building, DesignObject, Floor, Room, RoomType, SchoolDesign, Side} from './types'
 
 export const uid = (prefix = 'id') => prefix + '-' + Math.random().toString(36).slice(2, 10)
@@ -23,6 +24,8 @@ export const ROOM_TYPES: {value: RoomType; label: string; exam: boolean; color: 
   {value: 'exam_hall', label: 'Examination Hall', exam: true, color: '#F8E6B8'},
   {value: 'auditorium', label: 'Auditorium', exam: true, color: '#E9DCCF'},
   {value: 'storage', label: 'Storage Room', exam: false, color: '#DCDCD6'},
+  {value: 'meeting_room', label: 'Meeting Room', exam: false, color: '#DFE6EE'},
+  {value: 'washroom', label: 'Washroom', exam: false, color: '#D8EAF0'},
 ]
 export const roomTypeLabel = (t: RoomType) => ROOM_TYPES.find(r => r.value === t)?.label ?? t
 export const roomTypeCanHostExams = (t: RoomType) => ROOM_TYPES.find(r => r.value === t)?.exam ?? false
@@ -114,7 +117,7 @@ export function nextBuildingCode(design: SchoolDesign): string {
 /** Which building / floor / room an object at (x,z) on a level belongs to. */
 export function locate(design: SchoolDesign, x: number, z: number, level: number): {buildingId?: string; floorId?: string; roomId?: string} {
   for (const b of design.buildings) {
-    if (!containsPoint(b, x, z)) continue
+    if (!insideBuilding(b, x, z)) continue
     const floor = floorAtLevel(b, level) ?? floorAtLevel(b, 0)
     if (!floor) continue
     const room = design.rooms.find(r => r.buildingId === b.id && r.floorId === floor.id && containsPoint(r, x, z))

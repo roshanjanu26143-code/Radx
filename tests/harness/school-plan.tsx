@@ -35,6 +35,8 @@ if (perf) {
     }
   })
 }
+// ?keep: an old copy in the account, so the newer one on this device is opened after a reload
+if (location.search.includes('keep')) d.updatedAt = '2020-01-01T00:00:00.000Z'
 const cam = (id: string, code: string, name: string, location: object) => ({id, code, name, is_simulated: false, is_enabled: true, status: 'offline', status_code: 'not_connected', connection_id: null, connection_kind: null, channel: null, ai_enabled: false, ai_status: 'off', recording: 'none', can_view: true, open_incidents: 0, top_priority: null, location})
 const here = (floor: number, room: number | null, x: number, z: number, rotation: number, fov = 90) => ({state: 'ok', building_id: a.id, floor_id: a.floors[floor].id, room_id: room === null ? null : d.rooms[room].id, level: floor, place: room === null ? 'corridor' : 'room', place_label: '', building_name: a.name, floor_name: ['Ground Floor', 'First Floor'][floor], place_name: room === null ? 'Corridor' : d.rooms[room].name, x, z, rotation, fov, range_m: 10, mount_height: 2.6})
 const cameras: any[] = [cam('c1', 'CAM-001', 'Room 101', here(0, 0, -16.8, -4.3, 130)), cam('c2', 'CAM-002', 'Long corridor', here(0, null, -19.5, 5.7, 90, 120))]

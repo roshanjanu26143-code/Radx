@@ -1,4 +1,4 @@
-import type {RoomType} from './types'
+import type {CustomModel, RoomType} from './types'
 
 /**
  * Asset library.
@@ -136,9 +136,9 @@ export const ASSETS: AssetDef[] = [
   {key: 'roof_slab', label: 'Roof slab / canopy', category: 'Structure', w: 6, d: 4, h: 0.2, y: 3, color: '#B7AFA2', keywords: 'shade canopy', parts: [box([0, 0, 0], [1, 1, 1])]},
 
   // ---- Rooms ----
-  ...([['classroom', 'Classroom', 8, 7], ['laboratory', 'Laboratory', 10, 7], ['computer_lab', 'Computer Lab', 10, 7], ['library', 'Library', 12, 8],
+  ...([['classroom', 'Classroom', 10, 8], ['laboratory', 'Laboratory', 10, 7], ['computer_lab', 'Computer Lab', 10, 7], ['library', 'Library', 12, 8],
     ['staff_room', 'Staff Room', 8, 6], ['principal_room', 'Principal Room', 6, 5], ['office', 'Office', 6, 5], ['exam_hall', 'Examination Hall', 14, 10],
-    ['auditorium', 'Auditorium', 18, 12], ['storage', 'Storage Room', 4, 4]] as [RoomType, string, number, number][])
+    ['auditorium', 'Auditorium', 18, 12], ['storage', 'Storage Room', 4, 4], ['meeting_room', 'Meeting Room', 7, 5], ['washroom', 'Washroom', 5, 5]] as [RoomType, string, number, number][])
     .map(([roomType, label, w, d]): AssetDef => ({key: 'room_' + roomType, label, category: 'Rooms', w, d, h: 3, color: '#F3E8D2', special: 'room', roomType, parts: [], keywords: 'room ' + roomType})),
 
   // ---- Doors & windows ----
@@ -293,12 +293,100 @@ export const ASSETS: AssetDef[] = [
     parts: [box([0, 0, 0], [1, 0.75, 1], 'main', 'metal'), cyl([0, 0.75, 0], [0.6, 0.25, 0.6], '#9CCFE3', 'glass')]},
   {key: 'planter_box', label: 'Planter box', category: 'Decorations', w: 1.5, d: 0.5, h: 0.8, color: '#B9AC92', keywords: 'plants corridor',
     parts: [box([0, 0, 0], [1, 0.55, 1]), sph([-0.25, 0.55, 0], [0.45, 0.6, 0.9], LEAF), sph([0.25, 0.55, 0], [0.45, 0.55, 0.9], '#6A9F4D')]},
+  // ---- Classroom benches in other models. The number of seats is set on each bench. ----
+  {key: 'bench_wood', label: 'Traditional wooden bench', category: 'Furniture', w: 1.2, d: 0.85, h: 0.76, color: '#8A5A34', seats: 2, keywords: 'bench desk student classic teak old',
+    parts: [box([0, 0.9, -0.24], [1, 0.1, 0.48], 'main', 'wood', [0.05, 0, 0]), box([0, 0.52, -0.24], [0.94, 0.04, 0.42], WOOD_DARK, 'wood'), box([0, 0.54, 0.32], [1, 0.08, 0.34], 'main', 'wood'),
+      ...[-0.46, 0.46].flatMap(x => [box([x, 0, -0.4], [0.07, 0.9, 0.09], 'main', 'wood'), box([x, 0, -0.08], [0.07, 0.9, 0.09], 'main', 'wood'), box([x, 0, 0.21], [0.07, 0.54, 0.08], 'main', 'wood'), box([x, 0, 0.44], [0.07, 0.54, 0.08], 'main', 'wood'), box([x, 0.12, 0.02], [0.05, 0.07, 0.86], WOOD_DARK, 'wood')]),
+      box([0, 0.14, -0.08], [0.9, 0.06, 0.05], WOOD_DARK, 'wood')]},
+  ...([2, 3, 4] as const).map((n): AssetDef => ({key: n === 2 ? 'bench_modern' : 'bench_modern' + n, label: 'Modern student desk, ' + n + ' seats', category: 'Furniture', w: n * 0.6, d: 0.95, h: 0.76, color: '#E9DFCB', seats: n, keywords: 'bench desk student modern plastic chair',
+    parts: [box([0, 0.94, -0.24], [1, 0.05, 0.5], 'main', 'plastic'), box([0, 0.72, -0.24], [0.96, 0.03, 0.42], '#8E99A3', 'metal'), box([0, 0.42, -0.47], [0.96, 0.4, 0.02], '#4B7BA6', 'plastic'),
+      ...[-0.47, 0.47].flatMap(x => [box([x, 0, -0.24], [0.025, 0.94, 0.05], '#8E99A3', 'metal'), box([x, 0, -0.24], [0.03, 0.04, 0.5], '#8E99A3', 'metal')]),
+      ...Array.from({length: n}, (_, i) => (i + 0.5) / n - 0.5).flatMap(x => [box([x, 0.54, 0.22], [0.62 / n, 0.05, 0.38], '#3E74A3', 'plastic'), box([x, 0.62, 0.44], [0.6 / n, 0.44, 0.04], '#3E74A3', 'plastic', [0.12, 0, 0]),
+        ...[-0.26, 0.26].flatMap(k => [box([x + k / n, 0, 0.08], [0.05 / n, 0.54, 0.03], '#8E99A3', 'metal'), box([x + k / n, 0, 0.4], [0.05 / n, 0.54, 0.03], '#8E99A3', 'metal')])])]})),
+
+  // ---- More furniture ----
+  {key: 'round_table', label: 'Round table', category: 'Furniture', w: 1.2, d: 1.2, h: 0.75, color: '#B98552', keywords: 'table library staff',
+    parts: [cyl([0, 0.94, 0], [1, 0.06, 1], 'main', 'wood'), cyl([0, 0.05, 0], [0.1, 0.9, 0.1], STEEL, 'metal'), cyl([0, 0, 0], [0.55, 0.05, 0.55], STEEL, 'metal')]},
+  {key: 'meeting_table', label: 'Meeting table', category: 'Furniture', w: 3, d: 1.2, h: 0.76, color: '#8B5E3A', keywords: 'conference table board room',
+    parts: [box([0, 0.93, 0], [1, 0.07, 1], 'main', 'wood'), box([-0.34, 0, 0], [0.05, 0.93, 0.6], WOOD_DARK, 'wood'), box([0.34, 0, 0], [0.05, 0.93, 0.6], WOOD_DARK, 'wood'), box([0, 0.3, 0], [0.64, 0.08, 0.05], WOOD_DARK, 'wood')]},
+  {key: 'office_desk', label: 'Office desk', category: 'Furniture', w: 1.6, d: 0.8, h: 0.76, color: '#A9805A', keywords: 'table principal office computer',
+    parts: [box([0, 0.94, 0], [1, 0.06, 1], 'main', 'wood'), box([-0.47, 0, 0], [0.04, 0.94, 0.94], 'main', 'wood'), box([0.34, 0, 0], [0.28, 0.94, 0.94], 'main', 'wood'), box([0, 0.3, -0.44], [0.9, 0.62, 0.03], WOOD_DARK, 'wood'),
+      box([0.05, 1, -0.2], [0.34, 0.5, 0.04], '#1C2126'), box([0.05, 1.02, -0.17], [0.32, 0.44, 0.01], '#3E7CB1', 'emissive')]},
+  {key: 'reception_desk', label: 'Reception desk', category: 'Furniture', w: 2.6, d: 0.9, h: 1.1, color: '#9C7048', keywords: 'counter entrance front office',
+    parts: [box([0, 0, -0.32], [1, 0.95, 0.3], 'main', 'wood'), box([0, 0.95, -0.3], [1.02, 0.05, 0.45], '#ECE7DD'), box([0, 0.66, 0.2], [0.96, 0.05, 0.6], '#ECE7DD'), box([-0.46, 0, 0.2], [0.05, 0.66, 0.6], 'main', 'wood'), box([0.46, 0, 0.2], [0.05, 0.66, 0.6], 'main', 'wood'), box([0, 0.35, -0.48], [0.9, 0.06, 0.02], '#D6B56B', 'metal')]},
+  {key: 'sofa', label: 'Sofa', category: 'Furniture', w: 1.8, d: 0.8, h: 0.8, color: '#5E7A8C', keywords: 'couch waiting seat staff',
+    parts: [box([0, 0.15, 0.05], [0.98, 0.4, 0.85], 'main', 'fabric'), box([0, 0.35, -0.4], [0.98, 0.65, 0.2], 'main', 'fabric'), box([-0.45, 0.15, 0.03], [0.1, 0.6, 0.9], 'main', 'fabric'), box([0.45, 0.15, 0.03], [0.1, 0.6, 0.9], 'main', 'fabric'), box([0, 0, 0.05], [0.9, 0.15, 0.7], '#2E3338')]},
+  {key: 'open_shelf', label: 'Open shelf', category: 'Furniture', w: 1.2, d: 0.4, h: 1.6, color: '#C9A274', keywords: 'shelf rack storage bag',
+    parts: [box([-0.48, 0, 0], [0.04, 1, 1], 'main', 'wood'), box([0.48, 0, 0], [0.04, 1, 1], 'main', 'wood'), ...[0, 0.24, 0.48, 0.72, 0.97].map(y => box([0, y, 0], [1, 0.03, 1], 'main', 'wood'))]},
+  {key: 'storage_rack', label: 'Steel storage rack', category: 'Furniture', w: 1.5, d: 0.5, h: 2, color: '#8E99A3', keywords: 'shelf storage unit steel',
+    parts: [...[-0.48, 0.48].flatMap(x => [-0.45, 0.45].map(z => box([x, 0, z], [0.03, 1, 0.07], 'main', 'metal'))), ...[0.08, 0.36, 0.64, 0.95].map(y => box([0, y, 0], [1, 0.02, 1], 'main', 'metal')), box([-0.2, 0.1, 0], [0.35, 0.2, 0.8], '#B98A5E'), box([0.22, 0.38, 0], [0.3, 0.17, 0.8], '#C8A36F'), box([-0.1, 0.66, 0], [0.5, 0.2, 0.8], '#A9805A')]},
+  {key: 'filing_cabinet', label: 'Filing cabinet', category: 'Furniture', w: 0.5, d: 0.6, h: 1.3, color: '#6F7A82', keywords: 'storage unit drawer file',
+    parts: [box([0, 0, 0], [1, 1, 1], 'main', 'metal'), ...[0.02, 0.27, 0.52, 0.77].flatMap(y => [box([0, y, 0.5], [0.94, 0.22, 0.02], '#87929A', 'metal'), box([0, y + 0.12, 0.53], [0.3, 0.02, 0.04], '#D6D9DB', 'metal')])]},
+  {key: 'locker', label: 'Student lockers', category: 'Furniture', w: 1.2, d: 0.45, h: 1.8, color: '#4B7BA6', keywords: 'storage unit cupboard',
+    parts: [box([0, 0, 0], [1, 1, 1], 'main', 'metal'), ...[0, 1, 2, 3].flatMap(i => [0, 1].map(j => box([-0.375 + i * 0.25, 0.03 + j * 0.49, 0.5], [0.23, 0.45, 0.03], '#5F8DB6', 'metal')))]},
+  {key: 'student_table', label: 'Study table', category: 'Furniture', w: 1.8, d: 0.9, h: 0.75, color: '#C39A6B', keywords: 'table library reading',
+    parts: [box([0, 0.94, 0], [1, 0.06, 1], 'main', 'wood'), ...legs(0, 0.94, STEEL, 0.04, 0.44)]},
+  {key: 'wash_basin', label: 'Wash basin', category: 'Furniture', w: 0.6, d: 0.5, h: 0.9, color: '#F4F6F7', keywords: 'washroom sink toilet',
+    parts: [box([0, 0.72, 0], [1, 0.2, 0.9], 'main', 'plastic'), box([0, 0.9, 0.05], [0.7, 0.02, 0.55], '#C9D8DF', 'plastic'), cyl([0, 0, -0.1], [0.3, 0.74, 0.3], 'main', 'plastic'), box([0, 0.92, -0.34], [0.08, 0.16, 0.08], '#A9B2B8', 'metal')]},
+  {key: 'toilet_stall', label: 'Toilet stall', category: 'Furniture', w: 1, d: 1.5, h: 2, color: '#C9D8DF', keywords: 'washroom wc cubicle',
+    parts: [box([-0.49, 0.06, 0], [0.03, 0.94, 1], 'main', 'plastic'), box([0.49, 0.06, 0], [0.03, 0.94, 1], 'main', 'plastic'), box([-0.12, 0.08, 0.49], [0.72, 0.88, 0.02], '#8FB3C2', 'plastic'), box([0, 0, -0.28], [0.36, 0.2, 0.34], '#F8F9F9', 'plastic'), box([0, 0.2, -0.43], [0.38, 0.2, 0.1], '#F8F9F9', 'plastic')]},
+  {key: 'urinal', label: 'Urinal', category: 'Furniture', w: 0.4, d: 0.35, h: 0.7, y: 0.45, color: '#F8F9F9', keywords: 'washroom', parts: [box([0, 0, -0.1], [1, 1, 0.8], 'main', 'plastic'), box([0, 0.12, 0.3], [0.7, 0.5, 0.2], '#DCE6EA', 'plastic')]},
+
+  // ---- More doors and windows ----
+  {key: 'glass_door', label: 'Glass entrance', category: 'Doors & Windows', w: 2.4, d: 0.2, h: 2.4, color: '#3A4148', keywords: 'main entry glass modern double reception',
+    parts: [box([-0.24, 0.02, 0], [0.47, 0.95, 0.2], GLASS, 'glass'), box([0.24, 0.02, 0], [0.47, 0.95, 0.2], GLASS, 'glass'), box([0, 0.96, 0], [1, 0.04, 1], 'main', 'metal'), box([-0.49, 0, 0], [0.025, 1, 1], 'main', 'metal'), box([0.49, 0, 0], [0.025, 1, 1], 'main', 'metal'),
+      box([0, 0, 0], [0.012, 0.96, 0.5], 'main', 'metal'), box([-0.04, 0.35, 0.3], [0.012, 0.25, 0.4], '#D9DEE2', 'metal'), box([0.04, 0.35, 0.3], [0.012, 0.25, 0.4], '#D9DEE2', 'metal')]},
+  {key: 'window_plain', label: 'Fixed picture window', category: 'Doors & Windows', w: 1.8, d: 0.26, h: 1.3, y: 0.85, color: '#3A4148', keywords: 'glass fixed modern',
+    parts: [box([0, 0.03, 0], [0.97, 0.94, 0.2], GLASS, 'glass'), box([0, 0, 0], [1, 0.05, 1]), box([0, 0.95, 0], [1, 0.05, 1]), box([-0.485, 0, 0], [0.03, 1, 1]), box([0.485, 0, 0], [0.03, 1, 1])]},
+  {key: 'window_sliding', label: 'Sliding window', category: 'Doors & Windows', w: 1.8, d: 0.26, h: 1.2, y: 0.9, color: '#C9CFD4', keywords: 'glass aluminium',
+    parts: [box([-0.23, 0.05, -0.12], [0.5, 0.9, 0.12], GLASS, 'glass'), box([0.23, 0.05, 0.12], [0.5, 0.9, 0.12], GLASS, 'glass'), box([0, 0, 0], [1, 0.05, 1], 'main', 'metal'), box([0, 0.95, 0], [1, 0.05, 1], 'main', 'metal'),
+      ...[[-0.48, 0], [0.48, 0], [0.02, -0.12], [-0.02, 0.12]].map(([x, z]) => box([x, 0, z], [0.03, 1, z ? 0.2 : 1], 'main', 'metal'))]},
+  {key: 'window_tall', label: 'Full-height window', category: 'Doors & Windows', w: 1.2, d: 0.26, h: 2.4, y: 0.2, color: '#3A4148', keywords: 'glass floor to ceiling',
+    parts: [box([0, 0.02, 0], [0.96, 0.96, 0.2], GLASS, 'glass'), box([0, 0, 0], [1, 0.03, 1]), box([0, 0.97, 0], [1, 0.03, 1]), box([-0.48, 0, 0], [0.04, 1, 1]), box([0.48, 0, 0], [0.04, 1, 1]), box([0, 0.66, 0], [1, 0.02, 1])]},
+  {key: 'window_louvre', label: 'Louvre window', category: 'Doors & Windows', w: 1, d: 0.26, h: 1.1, y: 1, color: '#E8ECEE', keywords: 'glass slats washroom ventilator',
+    parts: [...Array.from({length: 7}, (_, i) => box([0, 0.08 + i * 0.125, 0], [0.94, 0.09, 0.2], GLASS, 'glass', [0.5, 0, 0])), box([0, 0, 0], [1, 0.05, 1]), box([0, 0.95, 0], [1, 0.05, 1]), box([-0.48, 0, 0], [0.05, 1, 1]), box([0.48, 0, 0], [0.05, 1, 1])]},
+
+  {key: 'railing', label: 'Railing', category: 'Structure', w: 3, d: 0.06, h: 1.05, color: '#8C8577', keywords: 'handrail guard safety stairs balcony',
+    parts: [box([0, 0.95, 0], [1, 0.05, 1], 'main', 'metal'), box([0, 0.5, 0], [1, 0.03, 0.5], 'main', 'metal'), ...Array.from({length: 7}, (_, i) => box([-0.49 + i * 0.98 / 6, 0, 0], [0.015, 0.95, 0.7], 'main', 'metal'))]},
+  // ---- Entrance and signs ----
+  {key: 'entrance_steps', label: 'Entrance steps', category: 'Structure', w: 4, d: 1.5, h: 0.45, color: '#CFC8BA', keywords: 'steps stairs entrance plinth',
+    parts: [box([0, 0, 0], [1, 1 / 3, 1], 'main', 'matte'), box([0, 1 / 3, -1 / 6], [1, 1 / 3, 2 / 3], 'main', 'matte'), box([0, 2 / 3, -1 / 3], [1, 1 / 3, 1 / 3], 'main', 'matte')]},
+  {key: 'school_name_board', label: 'School name board', category: 'Decorations', w: 6, d: 0.16, h: 0.9, y: 3, color: '#1F3A5F', keywords: 'sign signage name school entrance', parts: [box([0, 0, 0], [1, 1, 1], 'main', 'matte')]},
+  {key: 'logo_board', label: 'School logo', category: 'Decorations', w: 1.2, d: 0.12, h: 1.2, y: 3, color: '#FFFFFF', keywords: 'sign signage logo emblem crest', parts: [box([0, 0, 0], [1, 1, 1], 'main', 'matte')]},
+  {key: 'direction_sign', label: 'Direction sign', category: 'Decorations', w: 1.4, d: 0.1, h: 2.2, color: '#1F5F43', keywords: 'signage board sign post', parts: [box([-0.44, 0, 0], [0.05, 1, 0.6], STEEL, 'metal'), box([0.44, 0, 0], [0.05, 1, 0.6], STEEL, 'metal'), box([0, 0.62, 0], [1, 0.38, 1], 'main', 'matte')]},
+
+  // ---- Lights ----
+  {key: 'wall_light', label: 'Wall light', category: 'Decorations', w: 0.25, d: 0.18, h: 0.35, y: 2, color: '#FFF0C9', keywords: 'lamp sconce lighting', parts: [box([0, 0.1, -0.35], [0.5, 0.8, 0.3], STEEL, 'metal'), cyl([0, 0.1, 0.05], [0.9, 0.8, 0.8], 'main', 'emissive')]},
+  {key: 'pendant_light', label: 'Hanging light', category: 'Decorations', w: 0.45, d: 0.45, h: 0.8, y: 2.3, color: '#FFF0C9', keywords: 'lamp ceiling pendant lighting', parts: [cyl([0, 0.35, 0], [0.03, 0.65, 0.03], STEEL, 'metal'), cone([0, 0.1, 0], [1, 0.4, 1], '#3A4148', 'metal'), sph([0, 0, 0], [0.5, 0.25, 0.5], 'main', 'emissive')]},
+  {key: 'garden_light', label: 'Garden light', category: 'Landscape', w: 0.25, d: 0.25, h: 1, color: '#3A4148', keywords: 'lamp outdoor lighting bollard path', parts: [cyl([0, 0, 0], [0.5, 0.75, 0.5], 'main', 'metal'), cyl([0, 0.75, 0], [0.8, 0.18, 0.8], '#FFF0C9', 'emissive'), cyl([0, 0.93, 0], [1, 0.07, 1], 'main', 'metal')]},
+  {key: 'flood_light', label: 'Playground floodlight', category: 'Landscape', w: 1.4, d: 0.5, h: 9, color: '#59626B', keywords: 'lamp outdoor lighting sports pole', parts: [cyl([0, 0, 0], [0.12, 0.95, 0.35], 'main', 'metal'), box([0, 0.94, 0], [1, 0.02, 0.3], 'main', 'metal'), ...[-0.35, 0, 0.35].map(x => box([x, 0.95, 0.1], [0.25, 0.04, 0.6], '#FFF6DE', 'emissive'))]},
+
+  // ---- More outside objects ----
+  {key: 'hedge', label: 'Hedge', category: 'Landscape', w: 4, d: 0.6, h: 1, color: '#4B7F3E', keywords: 'plant bush garden green fence', parts: [box([0, 0, 0], [1, 0.95, 1], 'main', 'fabric'), ...[-0.4, -0.2, 0, 0.2, 0.4].map(x => sph([x, 0.75, 0], [0.24, 0.3, 1.05], '#5C934B'))]},
+  {key: 'cycle_stand', label: 'Cycle stand', category: 'Campus', w: 4, d: 1.8, h: 1, color: '#59626B', keywords: 'bicycle parking', parts: [box([0, 0, 0], [1, 0.03, 1], '#B9B3A6'), ...Array.from({length: 7}, (_, i) => box([-0.45 + i * 0.15, 0.03, 0], [0.012, 0.8, 0.35], 'main', 'metal')), box([0, 0.8, 0], [0.95, 0.05, 0.03], 'main', 'metal')]},
+  {key: 'basketball_hoop', label: 'Basketball hoop', category: 'Campus', w: 1.8, d: 1.4, h: 3.8, color: '#F2F2EE', keywords: 'sports playground', parts: [cyl([0, 0, -0.42], [0.08, 0.85, 0.1], STEEL, 'metal'), box([0, 0.72, 0], [1, 0.28, 0.04]), box([0, 0.78, 0.04], [0.32, 0.12, 0.02], '#C8463B'), cyl([0, 0.79, 0.22], [0.26, 0.012, 0.33], '#E0642F', 'metal'), box([0, 0.8, -0.2], [0.06, 0.03, 0.4], STEEL, 'metal')]},
+  {key: 'water_tank', label: 'Water tank', category: 'Campus', w: 1.6, d: 1.6, h: 1.8, color: '#22272B', keywords: 'roof overhead', parts: [cyl([0, 0, 0], [1, 0.88, 1], 'main', 'plastic'), cyl([0, 0.88, 0], [0.35, 0.12, 0.35], 'main', 'plastic')]},
+  {key: 'fountain', label: 'Fountain', category: 'Landscape', w: 3, d: 3, h: 1.6, color: '#C9C2B4', keywords: 'water garden', parts: [cyl([0, 0, 0], [1, 0.28, 1]), cyl([0, 0.24, 0], [0.9, 0.05, 0.9], '#7FB9D4', 'glass'), cyl([0, 0, 0], [0.14, 0.75, 0.14]), cyl([0, 0.7, 0], [0.4, 0.08, 0.4]), sph([0, 0.76, 0], [0.12, 0.24, 0.12], '#BFE3EF', 'glass')]},
 ]
 
 export const ASSET_MAP: Record<string, AssetDef> = Object.fromEntries(ASSETS.map(a => [a.key, a]))
-export const assetOf = (key: string): AssetDef => ASSET_MAP[key] ?? ASSET_MAP.wall
-export const isBench = (key: string) => key === 'bench2' || key === 'bench3' || key === 'desk_single' || key === 'exam_chair_desk' || key === 'chair' || key === 'lab_table' || key === 'computer_desk'
-export const isSeatingBench = (key: string) => key === 'bench2' || key === 'bench3' || key === 'desk_single' || key === 'exam_chair_desk'
+/** Models added by the school. `mbench:` ones are classroom seating, `model:` ones anything else. */
+export const isCustomModel = (key: string) => key.startsWith('model:') || key.startsWith('mbench:')
+export const customModelId = (key: string) => key.slice(key.indexOf(':') + 1)
+const customDefs = new Map<string, AssetDef>()
+/** Makes the design's own models known to the library. Safe to call on every change. */
+export function registerModels(models: CustomModel[] = []) {
+  for (const m of models) for (const key of [(m.seats ? 'mbench:' : 'model:') + m.id]) {
+    const old = customDefs.get(key)
+    if (old?.label === m.name && old.w === m.width && old.d === m.depth && old.h === m.height && old.seats === m.seats) continue
+    customDefs.set(key, {key, label: m.name, category: 'Furniture', w: m.width, d: m.depth, h: m.height, color: '#C9B79A', seats: m.seats, keywords: 'custom model imported', parts: [box([0, 0, 0], [1, 1, 1])]})
+  }
+}
+const UNKNOWN_MODEL: AssetDef = {key: 'model:', label: 'Custom model', category: 'Furniture', w: 1, d: 1, h: 1, color: '#C9B79A', parts: [box([0, 0, 0], [1, 1, 1])]}
+export const assetOf = (key: string): AssetDef => ASSET_MAP[key] ?? (isCustomModel(key) ? customDefs.get(key) ?? UNKNOWN_MODEL : ASSET_MAP.wall)
+/** Benches and desks students sit at. Exam seating and classroom allotment count these. */
+export const isSeatingBench = (key: string) => key === 'bench2' || key === 'bench3' || key === 'desk_single' || key === 'exam_chair_desk' || key === 'bench_wood' || key.startsWith('bench_modern') || key.startsWith('mbench:')
+export const isBench = (key: string) => isSeatingBench(key) || key === 'chair' || key === 'lab_table' || key === 'computer_desk'
 
 export function searchAssets(query: string, category: Category | 'All') {
   const q = query.trim().toLowerCase()

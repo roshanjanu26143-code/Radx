@@ -39,7 +39,8 @@ export function ColorField({label, value, onChange}: {label: string; value: stri
   return <label className="sd-field sd-color"><span>{label}</span><div><input type="color" value={value} onChange={e => onChange(e.target.value)}/><code>{value.toUpperCase()}</code></div></label>
 }
 
-export function Section({title, children, actions}: {title: string; children: ReactNode; actions?: ReactNode}) {
+export function Section({title, children, actions, closed}: {title: string; children: ReactNode; actions?: ReactNode; /** less used settings start folded */ closed?: boolean}) {
+  if (closed) return <details className="sd-section"><summary><h4>{title}</h4></summary><div className="sd-section-body">{children}</div></details>
   return <section className="sd-section"><header><h4>{title}</h4>{actions}</header><div className="sd-section-body">{children}</div></section>
 }
 

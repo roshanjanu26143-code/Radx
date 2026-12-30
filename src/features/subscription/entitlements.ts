@@ -30,6 +30,7 @@ export function useEntitlements(schoolId?: string): Entitlements | null {
   }, [schoolId])
   return !value || (schoolId && value.school_id !== schoolId) ? null : value
 }
+export const currentEntitlements = () => current
 export const isLocked = (e: Entitlements | null, feature: string) => !!e && e.enforcement === 'enforce' && e.features[feature] === false
 
 /** For buttons inside a page. Returns true when the plan includes the feature, otherwise opens the "not in your plan" dialog. */
