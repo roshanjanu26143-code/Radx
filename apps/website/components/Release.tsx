@@ -13,6 +13,6 @@ export const Signed = ({ r }: { r: Release }) => (r.signed ? <>Signed by {/CN=([
 export function ReleaseCard({ r, product }: { r: Release; product: Product }) {
   return <article className="release-card"><header><h2>{product.name} <span>{r.version}</span></h2><ChannelTag code={r.channel} /></header>{r.summary && <p>{r.summary}</p>}
     <dl><div><dt>Platform</dt><dd>Windows, 64-bit</dd></div><div><dt>File type</dt><dd>.exe installer</dd></div><div><dt>Released</dt><dd>{day(r.published_at)}</dd></div><div><dt>File size</dt><dd>{fileSize(r.file_size)}</dd></div><div><dt>Works on</dt><dd>{r.min_windows}</dd></div><div><dt>Publisher</dt><dd><Signed r={r} /></dd></div></dl>
-    <div className="actions"><DownloadButton product={product.slug} id={r.id}>Download for Windows</DownloadButton><Link className="btn btn-quiet" href={`/${product.slug}/release-notes/${r.version}`}>View release notes</Link><Link className="btn btn-quiet" href={`/${product.slug}/versions`}>Previous versions</Link></div>
+    <div className="actions"><DownloadButton product={product.slug} id={r.id}>Download {r.channel === 'stable' ? '' : `${r.channel[0].toUpperCase()}${r.channel.slice(1)} `}for Windows</DownloadButton><Link className="btn btn-quiet" href={`/${product.slug}/release-notes/${r.version}`}>View release notes</Link><Link className="btn btn-quiet" href={`/${product.slug}/versions`}>Previous versions</Link></div>
   </article>
 }
