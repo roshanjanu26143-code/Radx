@@ -59,3 +59,18 @@ select pg_temp.err($$select cc_product_action('update','{"slug":"nope","name":"x
 reset role;
 select pg_temp.ok((select count(*) from platform_audit_logs where action like 'product.%' and reason = 'automated test') = 3, 'every product change is in the audit log');
 select pg_temp.ok((select count(*) from platform_audit_logs where action = 'product.update' and target_id = 'clinic' and previous_value->>'status' = 'live' and new_value->>'status' = 'retired') = 1, 'the audit log keeps the before and after');
+
+-- Install button for any device
+select pg_temp.ok((select x->'install'->>'url' = 'https://radx-os.vercel.app/install' and jsonb_array_length(x->'install'->'platforms') = 5 from jsonb_array_elements(pg_temp.pub()->'products') x where x->>'slug' = 'acadamix'), 'the website is told where Acadamix is installed from, for five kinds of devices');
+select pg_temp.ok(pg_temp.pub()#>>'{pages,support}' is null or pg_temp.pub()#>>'{pages,support}' not like '%Windows computers only%', 'the website no longer says Windows only');
+select pg_temp.ok((select draft #>> '{faq,0,a}' like 'Yes.%' and draft #>> '{installation,1,title}' = 'Choose Install' from website_pages where key = 'support'), 'the support page explains the new way to install');
+select pg_temp.act(:OWNER); set role authenticated;
+select pg_temp.ok(cc_product_action('update','{"slug":"acadamix","install_platforms":["windows","android"]}','device test')->>'install_url' = 'https://radx-os.vercel.app/install', 'the Super Owner chooses the devices, the address stays');
+select pg_temp.ok((select x->'install'->'platforms' = '["windows","android"]' from jsonb_array_elements(pg_temp.pub()->'products') x where x->>'slug' = 'acadamix'), 'the website follows the choice');
+select pg_temp.ok(cc_product_action('update','{"slug":"acadamix","tagline":"Same"}','device test')->'install_platforms' = '["windows","android"]', 'another edit keeps the devices');
+select pg_temp.err($$select cc_product_action('update','{"slug":"acadamix","install_platforms":["toaster"]}','device test')$$, 'Check the values%', 'an unknown device is refused');
+select pg_temp.err($$select cc_product_action('update','{"slug":"acadamix","install_url":"http://x.example"}','device test')$$, 'Check the values%', 'an install page without https is refused');
+select pg_temp.ok(cc_product_action('update','{"slug":"acadamix","install_platforms":[]}','device test') is not null and (select x->'install' = 'null'::jsonb from jsonb_array_elements(pg_temp.pub()->'products') x where x->>'slug' = 'acadamix'), 'without devices the website shows no install button');
+select pg_temp.act(:PADMIN);
+select pg_temp.err($$select cc_product_action('update','{"slug":"acadamix","install_platforms":["windows"]}','device test')$$, 'forbidden:products.manage', 'a Platform Administrator cannot change the devices');
+reset role;

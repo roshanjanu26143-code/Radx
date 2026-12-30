@@ -10,7 +10,7 @@ export const API = process.env.RADX_SITE_API ?? 'https://rofbsjdsxqwbccnoyvyp.su
 export type NoteItem = { category: string; body: string }
 export type Release = { id: string; version: string; channel: string; status: 'published' | 'deprecated'; summary: string; min_windows: string; tested_windows: string; file_name: string; file_size: number; sha256: string; signed: boolean; publisher: string | null; mandatory_reason: string | null; status_note: string; published_at: string; notes: NoteItem[] }
 export type Feature = { key: string; title: string; description: string; status: 'available' | 'beta' | 'coming_soon'; points?: string[]; image?: string | null; image_dark?: string | null }
-export type Product = { slug: string; name: string; tagline: string; summary: string; features: Feature[]; latest: Release | null; releases: Release[] }
+export type Product = { slug: string; name: string; tagline: string; summary: string; features: Feature[]; latest: Release | null; releases: Release[]; install?: { url: string; platforms: string[] } | null }
 /** What the download buttons give: the newest Stable version or, until there is one, the newest Beta. */
 export const offerOf = (p: Product) => p.latest ?? p.releases.find((r) => r.channel === 'beta' && r.status === 'published') ?? null
 export type Plan = { product?: string; code: string; name: string; description: string; highlights: string[] | null; recommended: boolean; trial_days: number | null; currency: string; prices: { interval: string; months: number; net_paise: number }[]; features?: Record<string, boolean>; limits?: Record<string, number | null> }

@@ -8,6 +8,9 @@ import { ActionDialog, Badge, Card, DataTable, Empty, ErrorState, KV, Note, Page
 
 const TONE: Record<Product['status'], string> = { live: 'active', in_development: 'in_progress', planned: 'pending', retired: 'disabled' }
 const StatusBadge = ({ p }: { p: Product }) => <Badge value={TONE[p.status]} label={STATUS_LABEL[p.status]} />
+/** The devices a product can be installed on from its web address. The website lists the chosen ones. */
+const DEVICES: [string, string][] = [['windows', 'Windows'], ['mac', 'Mac'], ['linux', 'Linux'], ['android', 'Android'], ['ios', 'iPhone and iPad']]
+const devicesOf = (p: Product) => (p.install_url && p.install_platforms?.length ? DEVICES.filter(([k]) => p.install_platforms!.includes(k)).map(([, l]) => l).join(', ') : 'Not offered')
 const hasConsole = (p: Product) => Boolean(PRODUCT_CONSOLES[p.slug])
 
 function customers(p: Product) {
@@ -22,7 +25,8 @@ export function ProductCard({ p }: { p: Product }) {
       <div className="product-card-head"><span className="product-mark" aria-hidden>{shortName(p).slice(0, 1).toUpperCase()}</span><div><h2>{p.name}</h2><div className="muted">{p.tagline || 'No description yet'}</div></div><StatusBadge p={p} /></div>
       <KV items={[
         [p.customer_label, customers(p)],
-        ['Windows app', p.latest_release ?? 'Not published'],
+        ['Install button', devicesOf(p)],
+        ['Windows installer', p.latest_release ?? 'Not published'],
         ['Downloads, 30 days', fmtNum(p.downloads_30d)],
         ['On the public website', p.is_public ? 'Shown' : 'Hidden'],
       ]} />
@@ -77,6 +81,8 @@ export function ProductHome({ product: p }: { product: Product }) {
             ['Address name', p.slug],
             ['Customers are called', p.customer_label],
             ['App link', p.app_url ?? 'Not set'],
+            ['Install page', p.install_url ?? 'Not set'],
+            ['Can be installed on', devicesOf(p)],
             ['Launched', p.launched_at ? fmtDate(p.launched_at) : 'Not launched'],
             ['Public website', p.is_public ? 'Shown' : 'Hidden'],
             ['Added', fmtDate(p.created_at)],
@@ -102,8 +108,9 @@ export function ProductDialog({ product, onClose, onDone }: { product?: Product;
   const isNew = !product
   const [f, setF] = useState({
     name: product?.name ?? '', slug: product?.slug ?? '', tagline: product?.tagline ?? '', status: product?.status ?? 'in_development',
-    customer_label: product?.customer_label ?? 'Customers', app_url: product?.app_url ?? '', accent_color: product?.accent_color ?? '', launched_at: product?.launched_at ?? '',
+    customer_label: product?.customer_label ?? 'Customers', app_url: product?.app_url ?? '', accent_color: product?.accent_color ?? '', launched_at: product?.launched_at ?? '', install_url: product?.install_url ?? '',
   })
+  const [devices, setDevices] = useState<string[]>(product?.install_platforms ?? [])
   const [slugTouched, setSlugTouched] = useState(!isNew)
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v, ...(k === 'name' && !slugTouched ? { slug: slugify(v) } : {}) }))
   const submit = async (reason: string) => {
@@ -112,7 +119,9 @@ export function ProductDialog({ product, onClose, onDone }: { product?: Product;
     if (f.app_url && !/^https:\/\//.test(f.app_url)) throw new Error('The app link must start with https://')
     if (f.accent_color && !/^#[0-9a-fA-F]{6}$/.test(f.accent_color)) throw new Error('The colour must look like #2563eb.')
     const params: Record<string, unknown> = { slug: f.slug, name: f.name.trim(), tagline: f.tagline.trim(), status: f.status, customer_label: f.customer_label.trim(), app_url: f.app_url.trim(), accent_color: f.accent_color }
-    if (!isNew) params.launched_at = f.launched_at
+    if (f.install_url && !/^https:\/\//.test(f.install_url)) throw new Error('The install page must start with https://')
+    if (devices.length && !f.install_url.trim()) throw new Error('Enter the address of the install page, or choose no devices.')
+    if (!isNew) Object.assign(params, { launched_at: f.launched_at, install_url: f.install_url.trim(), install_platforms: devices })
     await api('products.action', { p_action: isNew ? 'create' : 'update', p_params: params, p_reason: reason })
     await onDone()
     window.dispatchEvent(new CustomEvent('radx:toast', { detail: { title: isNew ? `${f.name} added` : `${f.name} saved`, priority: 'normal' } }))
@@ -133,6 +142,11 @@ export function ProductDialog({ product, onClose, onDone }: { product?: Product;
         <label className="field"><span>Colour (optional)</span><div className="row-gap color-pick"><input type="color" value={f.accent_color || '#2563eb'} onChange={(e) => set('accent_color', e.target.value)} aria-label="Pick colour" /><input value={f.accent_color} onChange={(e) => set('accent_color', e.target.value)} placeholder="#2563eb" maxLength={7} /></div></label>
         {!isNew && <label className="field"><span>Launch date</span><input type="date" value={f.launched_at} onChange={(e) => set('launched_at', e.target.value)} /></label>}
       </div>
+      {!isNew && <fieldset className="field install-devices"><legend>Install button on the website</legend>
+        <label className="field"><span>Install page</span><input value={f.install_url} onChange={(e) => set('install_url', e.target.value)} placeholder="https://…/install" /></label>
+        <div className="row-gap wrap">{DEVICES.map(([k, l]) => <label key={k} className="row-gap"><input type="checkbox" checked={devices.includes(k)} onChange={(e) => setDevices((d) => DEVICES.map(([x]) => x).filter((x) => (x === k ? e.target.checked : d.includes(x))))} />{l}</label>)}</div>
+        <small className="muted">People install the app from this page with one button. The button shows while the product is live. With no device chosen, the website shows no button.</small>
+      </fieldset>}
       {f.status === 'retired' && <Note tone="warn">A retired product is hidden from the public website. Its releases and history are kept.</Note>}
     </ActionDialog>
   )

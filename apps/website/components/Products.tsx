@@ -2,6 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { getSite, pictureOf, pricesOf, type Product, type Site } from '@/lib/content'
 import { rupees } from '@/lib/format'
+import { devices } from './Release'
 import { Arrow, Rings } from './ui'
 
 /** The pages of one product. */
@@ -11,7 +12,7 @@ export async function ProductNav({ product, at }: { product: Product; at: string
 }
 
 /** What can be downloaded today, in a few words. */
-export const stateOf = (p: Product) => { const test = p.releases.find((r) => r.status === 'published' && r.channel !== 'stable'); return p.latest ? `Version ${p.latest.version} for Windows` : test ? `Test version ${test.version} for Windows` : 'Windows app in preparation' }
+export const stateOf = (p: Product) => { const test = p.releases.find((r) => r.status === 'published' && r.channel !== 'stable'); return p.install ? `For ${devices(p)}` : p.latest ? `Version ${p.latest.version} for Windows` : test ? `Test version ${test.version} for Windows` : 'In preparation' }
 
 /** One coloured panel for each product: what it is, everything in it and what it costs. */
 export function ProductPanels({ site }: { site: Site }) {
