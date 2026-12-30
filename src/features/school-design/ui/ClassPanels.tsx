@@ -91,11 +91,11 @@ export function ClassSidebar(props: Props) {
         })}</ul>}
       </>}
       <h4 className="sd-step">All sections</h4>
-      <div className="sd-actions sd-pad"><button type="button" className="is-primary" disabled={!waiting.length || !design.rooms.length} onClick={() => {
+      {waiting.length > 0 && <div className="sd-actions sd-pad"><button type="button" className="is-primary" disabled={!design.rooms.length} onClick={() => {
         let res = {done: 0, left: [] as typeof waiting}
         change(d => { res = autoAllot(d, sectionList(d, props.standards, props.students)) })
         notify(res.done + ' section(s) given a room.' + (res.left.length ? ' No free classroom is big enough for ' + res.left.map(s => s.standard + ' ' + s.section).slice(0, 4).join(', ') + (res.left.length > 4 ? ' and ' + (res.left.length - 4) + ' more' : '') + '.' : ''))
-      }}><Wand2 size={13}/> Give {waiting.length} waiting section{waiting.length === 1 ? '' : 's'} a room</button></div>
+      }}><Wand2 size={13}/> Give {waiting.length} waiting section{waiting.length === 1 ? '' : 's'} a room</button></div>}
       {over.length > 0 && <p className="sd-hint is-warn sd-pad"><AlertTriangle size={12}/> {over.length} section{over.length === 1 ? ' has' : 's have'} more students than seats.</p>}
       <ul className="sd-class-list">{sections.map(s => <li key={s.key}><button type="button" className={s === current ? 'is-active' : ''} onClick={() => open(s.standard, s.section)}>
         <b>{s.standard} {s.section}</b><span>{s.students.length} students</span>{s.room ? <em className={s.over ? 'is-warn' : ''}>{roomCode(design, s.room)}{s.over ? ' · ' + s.over + ' over' : ''}</em> : <em className="is-muted">No room</em>}</button></li>)}</ul>

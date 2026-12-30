@@ -11,8 +11,8 @@ export type SaveState = 'idle' | 'saving' | 'saved' | 'local' | 'error'
 /** Dialogs of the campus designer. */
 export type StudioDialog = {kind: 'building'; shape?: BuildingShape; near?: {x: number; z: number}} | {kind: 'room'; type?: RoomType; buildingId?: string; level?: number; near?: {x: number; z: number}} | {kind: 'benches'; roomId: string; fresh?: boolean}
 
-/** design = floor plan editor, rooms = dashboard, class = classroom allotment, seating = exam seating, cctv = security cameras */
-export type AppMode = 'design' | 'rooms' | 'class' | 'seating' | 'cctv'
+/** setup = guided building, rooms and benches, design = floor plan editor, rooms = dashboard, class = classroom allotment, seating = exam seating, cctv = security cameras */
+export type AppMode = 'setup' | 'design' | 'rooms' | 'class' | 'seating' | 'cctv'
 
 /** Live feedback while dragging: guide lines, measurement labels and collisions (world metres). */
 export interface DragInfo {
