@@ -7,6 +7,7 @@
     { "source": "/((?!api/|assets/|bus-device$|.*\\.).*)", "has": [{ "type": "host", "value": "radx-bus.vercel.app" }], "destination": "/bus-device", "permanent": false }
   ],
   "rewrites": [
+    { "source": "/install", "destination": "/install.html" },
     { "source": "/bus-device", "destination": "/api/app?app=bus_portal" },
     { "source": "/parent", "destination": "/api/app?app=parent_portal" },
     { "source": "/parent/(.*)", "destination": "/api/app?app=parent_portal" },

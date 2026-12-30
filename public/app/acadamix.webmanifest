@@ -1,0 +1,18 @@
+{
+ "id": "/",
+ "name": "RADX Acadamix",
+ "short_name": "Acadamix",
+ "description": "School management by RADX: admissions, academics, timetable, exams, attendance, transport and fees.",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "background_color": "#F8F9FA",
+ "theme_color": "#F8F9FA",
+ "lang": "en",
+ "categories": ["education", "productivity"],
+ "icons": [
+  { "src": "/app/acadamix-192.png", "sizes": "192x192", "type": "image/png" },
+  { "src": "/app/acadamix-512.png", "sizes": "512x512", "type": "image/png" },
+  { "src": "/app/acadamix-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+ ]
+}

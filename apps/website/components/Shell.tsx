@@ -19,6 +19,6 @@ export function Footer({ site }: { site: Site }) {
     <nav aria-label="Products"><h2>Products</h2>{site.products.map((p) => <Link key={p.slug} href={`/${p.slug}`}>{p.name}</Link>)}<Link href="/products">All products</Link><Link href="/download">Download centre</Link></nav>
     <nav aria-label="Help"><h2>Help</h2><Link href="/support">Support</Link><Link href="/support#installation">Installation guide</Link><Link href="/support#requirements">System requirements</Link><Link href="/support#contact">Contact</Link></nav>
     <div><h2>Company</h2><Link href="/about">About RADX</Link><Link href="/privacy">Privacy</Link>{s.support_email && <a href={`mailto:${s.support_email}`}>{s.support_email}</a>}{s.support_phone && <a href={`tel:${s.support_phone.replace(/[^+\d]/g, '')}`}>{s.support_phone}</a>}{s.address && <p>{s.address}</p>}</div>
-  </div><div className="wrap foot-end">© {new Date().getFullYear()} {s.company_name}. Windows is a trademark of Microsoft.</div>
+  </div><div className="wrap foot-end">© {new Date().getFullYear()} {s.company_name}. Windows is a trademark of Microsoft. Mac, iPhone and iPad are trademarks of Apple. Android is a trademark of Google.</div>
     <Letters className="wordmark" /></footer>
 }

@@ -13,6 +13,7 @@ import { api } from './api'
 export type Product = {
   id: string; slug: string; name: string; tagline: string; status: 'live' | 'in_development' | 'planned' | 'retired'
   app_url: string | null; customer_label: string; accent_color: string | null; launched_at: string | null; is_public: boolean
+  install_url?: string | null; install_platforms?: string[]
   sort_order: number; created_at: string; updated_at: string
   customers: { total: number; active: number; suspended: number } | null
   latest_release: string | null; releases_published: number; downloads_30d: number

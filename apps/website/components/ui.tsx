@@ -20,4 +20,5 @@ export function PageHead({ title, lead, children }: { title: string; lead?: stri
   return <header className="page-head g1"><Rings on={1} /><div className="wrap"><h1>{title}</h1>{lead && <p className="lead">{lead}</p>}{children}</div></header>
 }
 export const Arrow = () => <svg className="arrow" width="18" height="12" viewBox="0 0 18 12" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M0 6h16M11 1l5 5-5 5" /></svg>
+export const Down = () => <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 2v9M5 7.500l4 4 4-4M2.500 15.500h13" /></svg>
 export const Windows = () => <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M0 0h7.5v7.5H0zM8.500 0H16v7.500H8.500zM0 8.500h7.500V16H0zM8.500 8.500H16V16H8.500z" /></svg>

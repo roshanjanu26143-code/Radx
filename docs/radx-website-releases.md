@@ -52,6 +52,15 @@ RADX is the company. RADX Acadamix is its first product. `public.release_product
 - The download buttons give the newest Stable version, straight from the button and without an account. Until there is a Stable version they give the newest published Beta, labelled as a Beta and as unsigned.
 - Downloads are counted per day, version and channel. No address, name or device is stored. Installed copies report their version for [Software Updates](software-updates.md) after a school signs in: a random number of the computer, the school and the version, nothing about the person.
 
+## Install on any device
+
+Acadamix is also a web app that the browser installs: `https://radx-os.vercel.app/install` (`install.html`, `src/install`, `public/app`). There is no file, no key and no certificate, and it always opens the deployed version.
+
+- Chrome and Edge on Windows, Linux, Mac, ChromeOS and Android: one Install button. The browser asks once to confirm.
+- Safari on a Mac (Add to Dock) and on iPhone or iPad (Add to Home Screen): the browser gives pages no button, so the page shows the two steps. The same for Firefox and for pages opened inside other apps.
+- Control Center, Products, Edit: the address of the install page and the devices the website names. The button shows while the product is live and at least one device is chosen.
+- The Windows installer below stays a separate download. While a product has an install button, the website offers that first.
+
 ## Setting up signing (once)
 
 1. **Update key.** On your own computer run `npx @tauri-apps/cli@2 signer generate -w radx-update.key` and choose a password.
