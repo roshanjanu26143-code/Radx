@@ -1,0 +1,7 @@
+.xi{margin:0 0 18px;padding:12px 14px;border:1px dashed var(--ax-active-border);border-radius:12px;background:var(--ax-surface-soft);color:var(--ax-text)}
+.xi-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.xi-bar>svg{flex:none;color:var(--ax-accent)}
+.xi-bar>div:nth-child(2){flex:1 1 260px;min-width:0}.xi-bar b{font-size:16px}.xi-bar p{margin:2px 0 0;font-size:14px;line-height:1.45;color:var(--ax-muted)}
+.xi-buttons{display:flex;gap:8px;flex-wrap:wrap}.xi-buttons button{width:auto;margin:0;min-height:38px;display:inline-flex;align-items:center;gap:7px}
+.xi .pg-note{margin:12px 0 0}.xi-problems{margin-top:12px;max-height:340px;background:var(--ax-surface)}
+.xi progress{display:block;width:100%;height:8px;margin-top:10px;accent-color:var(--ax-primary)}
+@media(max-width:640px){.xi-buttons,.xi-buttons button{width:100%;justify-content:center}}

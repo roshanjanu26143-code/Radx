@@ -11,6 +11,8 @@ import { loadSignatures, receiptDoc } from './documents'
 import { admissionNo, ALL, cents, duesOf, entriesOf, loadFees, METHODS, money, standardOf, type Discount, type Entry, type FeeData, type Signature } from './shared'
 import ReceiptDesk from './receipt/ReceiptDesk'
 import ReceiptFormat from './receipt/ReceiptFormat'
+import ExcelImport from '../excel-import/ExcelImport'
+import { feeImport } from '../excel-import/others'
 import './fees.css'
 
 type Props = { schoolId: string; academicYear: string; page: string; canRevoke: boolean; notify: (message: string) => void; openCollect?: () => void }
@@ -144,6 +146,7 @@ function FeeStructure({ schoolId, academicYear, data, reload, notify }: Shared) 
       <div className="pg-field" style={{ marginTop: 12 }}><span>Standards</span><div className="pg-chips"><button type="button" aria-pressed={chosen.length === known.length} onClick={() => setChosen(chosen.length === known.length ? [] : known)}>All</button>{known.map(s => <button key={s} type="button" aria-pressed={chosen.includes(s)} onClick={() => setChosen(chosen.includes(s) ? chosen.filter(x => x !== s) : [...chosen, s])}>{s}</button>)}</div></div>
       {error && <p className="qr-error" role="alert">{error}</p>}<div className="pg-actions"><button className="primary-action" disabled={busy}>{busy ? 'Saving…' : 'Save fee'}</button><button type="button" className="secondary-action" onClick={() => { setAdding(false); setError('') }}>Cancel</button></div></form>}
     {!adding && error && <p className="pg-note is-error" role="alert">{error}</p>}
+    {!adding && <ExcelImport notify={notify} spec={feeImport({ schoolId, years: next, standards: known, fees: data.structures, reload })}/>}
     {!rows.length ? <div className="pg-empty"><b>No fees for {year}</b>Add the first one.</div> : <div className="pg-table"><table><thead><tr><th>Standard</th><th>Fee</th><th>Due date</th><th>Status</th><th className="num">Amount</th><th/></tr></thead><tbody>{rows.map(f => <tr key={f.id}><td><b>{f.standard_name}</b></td><td>{f.fee_name}{f.notes && <small>{f.notes}</small>}</td><td>{f.due_date ? day(f.due_date) : '—'}</td><td><Badge tone={f.is_active ? 'green' : 'grey'}>{f.is_active ? 'Active' : 'Inactive'}</Badge></td><td className="num"><b>{money(f.amount)}</b></td><td className="num"><button type="button" className="pg-view" onClick={() => void toggle(f.id, !f.is_active)}>{f.is_active ? 'Switch off' : 'Switch on'}</button></td></tr>)}</tbody></table></div>}
   </section>
 }

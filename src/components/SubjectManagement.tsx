@@ -3,6 +3,8 @@ import { AlertTriangle, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, Fi
 import { supabase } from '../lib/supabase'
 import FilterPanel, { describeFilters, type FilterField } from '../features/common/FilterPanel'
 import { deliver, type SchoolDoc } from '../features/documents'
+import ExcelImport from '../features/excel-import/ExcelImport'
+import { subjectImport } from '../features/excel-import/others'
 import './SubjectManagement.css'
 
 /* ---------- data shapes (unchanged table: school_academic_subjects) ---------- */
@@ -254,6 +256,8 @@ export default function SubjectManagement({ schoolId, schoolName = '', academicY
         <FilterPanel schoolId={schoolId} fields={fields} documents={[{ id: 'subjects', label: 'Subject list', build }]}/>
       </div>
     </section>
+
+    {canManage && <ExcelImport spec={subjectImport({ schoolId, academicYear, standards: standards.map(s => s.name), groups, categories: CATEGORIES, subjects: yearRows, reload: load })}/>}
 
     <section className="sm-stats" aria-label="Subject summary">
       <div><b>{stats.subjects}</b><span>Active subjects</span></div>

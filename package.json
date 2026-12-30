@@ -17,6 +17,7 @@
     "test:road": "esbuild tests/driver-road.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/driver-road.test.mjs && node node_modules/.cache/driver-road.test.mjs",
     "test:addresses": "esbuild tests/addresses.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/addresses.test.mjs && node node_modules/.cache/addresses.test.mjs",
     "test:maps": "esbuild tests/bus-maps.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/bus-maps.test.mjs && node node_modules/.cache/bus-maps.test.mjs",
+    "test:import": "esbuild tests/excel-import.test.ts --bundle --platform=node --format=esm --log-level=warning --define:import.meta.env.VITE_SUPABASE_URL='\"http://localhost\"' --define:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY='\"test\"' --outfile=node_modules/.cache/excel-import.test.mjs && node node_modules/.cache/excel-import.test.mjs",
     "test:seating": "esbuild tests/exam-seating.test.ts --bundle --platform=node --format=esm --log-level=warning --define:import.meta.env.VITE_SUPABASE_URL='\"http://localhost\"' --define:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY='\"test\"' --outfile=node_modules/.cache/exam-seating.test.mjs && node node_modules/.cache/exam-seating.test.mjs"
   },
   "dependencies": {

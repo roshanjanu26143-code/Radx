@@ -9,6 +9,10 @@ export interface Sheet {
   /** other bold rows (titles) */
   bold?: number[]
   widths?: number[]
+  /** the cells people fill in are Text, so Excel does not turn a phone number, a date or "6-8" into something else */
+  text?: boolean
+  /** drop-down lists for whole columns: 0-based column and the cells that hold the choices, such as 'Lists'!$A$1:$A$9 */
+  choices?: {column: number; cells: string}[]
 }
 
 export const columnName = (i: number): string => i < 26 ? String.fromCharCode(65 + i) : columnName(Math.floor(i / 26) - 1) + String.fromCharCode(65 + i % 26)
@@ -42,8 +46,9 @@ function sheetXml(s: Sheet): string {
   }).join('')
   const h = s.header, top = h === undefined ? '' : '<sheetViews><sheetView workbookViewId="0"><pane ySplit="' + (h + 1) + '" topLeftCell="A' + (h + 2) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
   const filter = h === undefined || h >= s.rows.length - 1 ? '' : '<autoFilter ref="A' + (h + 1) + ':' + columnName(s.rows[h].length - 1) + s.rows.length + '"/>'
-  const cols = '<cols>' + Array.from({length: width}, (_, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (s.widths?.[i] ?? 16) + '" customWidth="1"/>').join('') + '</cols>'
-  return HEAD + '<worksheet xmlns="' + NS + 'spreadsheetml/2006/main">' + top + cols + '<sheetData>' + body + '</sheetData>' + filter + '<pageSetup orientation="landscape" fitToHeight="0"/></worksheet>'
+  const cols = '<cols>' + Array.from({length: width}, (_, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (s.widths?.[i] ?? 16) + '" customWidth="1"' + (s.text ? ' style="3"' : '') + '/>').join('') + '</cols>'
+  const first = (h ?? 0) + 2, choices = s.choices?.length ? '<dataValidations count="' + s.choices.length + '">' + s.choices.map(c => '<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="warning" errorTitle="Not in the list" error="Choose a value from the list." sqref="' + columnName(c.column) + first + ':' + columnName(c.column) + (first + 4999) + '"><formula1>' + text(c.cells) + '</formula1></dataValidation>').join('') + '</dataValidations>' : ''
+  return HEAD + '<worksheet xmlns="' + NS + 'spreadsheetml/2006/main">' + top + cols + '<sheetData>' + body + '</sheetData>' + filter + choices + '<pageSetup orientation="landscape" fitToHeight="0"/></worksheet>'
 }
 
 export function buildWorkbook(sheets: Sheet[]): Blob {
@@ -53,7 +58,7 @@ export function buildWorkbook(sheets: Sheet[]): Blob {
     {name: '_rels/.rels', content: HEAD + '<Relationships xmlns="' + NS + 'package/2006/relationships"><Relationship Id="rId1" Type="' + NS + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
     {name: 'xl/workbook.xml', content: HEAD + '<workbook xmlns="' + NS + 'spreadsheetml/2006/main" xmlns:r="' + NS + 'officeDocument/2006/relationships"><sheets>' + names.map((n, i) => '<sheet name="' + text(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'},
     {name: 'xl/_rels/workbook.xml.rels', content: HEAD + '<Relationships xmlns="' + NS + 'package/2006/relationships">' + sheets.map((_, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + NS + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + NS + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
-    {name: 'xl/styles.xml', content: HEAD + '<styleSheet xmlns="' + NS + 'spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDE9C8"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
+    {name: 'xl/styles.xml', content: HEAD + '<styleSheet xmlns="' + NS + 'spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDE9C8"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
     ...sheets.map((s, i) => ({name: 'xl/worksheets/sheet' + (i + 1) + '.xml', content: sheetXml(s)})),
   ])
 }
