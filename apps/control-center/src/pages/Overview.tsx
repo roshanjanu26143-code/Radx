@@ -5,6 +5,8 @@ import { useAuth } from '../auth/AuthProvider'
 import { useApi } from '../lib/useApi'
 import { fmtBytes, fmtDate, fmtInr, fmtNum, fmtAgo, todayIST, sentence } from '../lib/format'
 import { Badge, Card, DateRange, ErrorState, Note, PageHeader, PageLoading, Seg } from '../components/ui'
+import { useProducts } from '../lib/products'
+import { InstallsCard } from './Products'
 import { Chart } from '../components/Chart'
 
 const TRENDS = { students: ['Students added', 'bar'], schools: ['Schools registered', 'bar'], ai: ['AI requests', 'line'] } as const
@@ -17,6 +19,7 @@ function Group({ name, value, hint, rows }: { name: string; value: ReactNode; hi
 
 export default function Overview() {
   const { can } = useAuth()
+  const product = useProducts().products?.find((p) => p.slug === 'acadamix')
   const [range, setRange] = useState({ from: todayIST(-29), to: todayIST() })
   const [trend, setTrend] = useState<Trend>('students')
   const { data: d, error, loading, reload } = useApi<any>('overview', { p_from: range.from, p_to: range.to })
@@ -40,6 +43,7 @@ export default function Overview() {
             ['Failed AI requests', fmtNum(d.ai.failed), d.ai.failed > 0 && 'warn'], ['Storage used', `${fmtBytes(d.storage.bytes)} in ${fmtNum(d.storage.files)} files`],
             ['Emails sent', `${fmtNum(d.email.sent)}${d.email.failed ? `, ${fmtNum(d.email.failed)} failed` : ''}`], ['Control Center calls', `${fmtNum(d.api.requests)}${d.api.errors ? `, ${fmtNum(d.api.errors)} errors` : ''}`]]} />
         </div>
+        {product && <InstallsCard p={product} />}
         <div className="grid-2-1">
           <Card title={TRENDS[trend][0]} subtitle="Each day of the period" actions={<Seg label="Show" value={trend} onChange={setTrend} options={[['students', 'Students'], ['schools', 'Schools'], ['ai', 'AI']]} />}>
             <Chart key={trend} data={d.series} x="day" series={[{ key: trend, label: TRENDS[trend][0] }]} kind={TRENDS[trend][1]} height={290} />

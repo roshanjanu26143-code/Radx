@@ -17,6 +17,7 @@ export type Product = {
   sort_order: number; created_at: string; updated_at: string
   customers: { total: number; active: number; suspended: number } | null
   latest_release: string | null; releases_published: number; downloads_30d: number
+  installs?: { total: number; last_30d: number; since: string | null; by_platform: Record<string, number> }
 }
 
 export type NavItem = { to: string; label: string; icon: typeof Gauge; perm: string; group: string }  // group: the heading it stands under in the menu

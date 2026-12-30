@@ -4,6 +4,7 @@
 //   GET  /download/<product>/<release id|latest>  checks the release, then redirects to the installer (?source=app)
 //   GET  /update/<product>/<installed version>    what an installed app should know (?channel=beta&first=1, x-radx-tester)
 //   GET  /manifest/<product>/<installed version>  the same update in the format of the Tauri updater, or 204
+//   POST /installed/<product>/<kind of device>   one more device has the web app (no name, no identifier)
 //   POST /contact                                 message from the website form
 export type Deps = {
   rpc: (fn: string, args?: Record<string, unknown>) => Promise<{ data: any; error: { message: string } | null }>;
@@ -16,7 +17,7 @@ const MESSAGES: Record<string, string> = {
   file_unavailable: "The installer is not available right now.", storage_error: "The installer is not available right now. Try again in a few minutes.",
   invalid_request: "This download link is not valid.", unknown_product: "This product does not exist.", rate_limited: "Too many requests. Wait a minute and try again.",
 };
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "x-radx-tester", "Access-Control-Allow-Methods": "GET, OPTIONS" };
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "x-radx-tester", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...extra } });
 
@@ -36,6 +37,13 @@ export function handler(deps: Deps) {
     try {
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
       if (req.method === "POST" && route === "contact" && !product) return await contact(req);
+      if (req.method === "POST" && route === "installed" && product && id && rest === undefined) {
+        // A whole school can share one address, so the limit for one address is wide. The second limit is for everybody together.
+        if (!(await allowed(req, "installed", 100, 3600)) || !(await allowed(req, "installed-all", 3000, 3600, "all"))) return json({ error: "rate_limited", message: MESSAGES.rate_limited }, 429, cors);
+        const { data, error } = await deps.rpc("release_record_install", { p_product: product, p_platform: id });
+        if (error) throw new Error(error.message);
+        return data ? json({ ok: true }, 200, cors) : json({ error: "invalid_request" }, 400, cors);
+      }
       if (req.method !== "GET" && req.method !== "HEAD") return json({ error: "method_not_allowed" }, 405);
       if (rest !== undefined) return json({ error: "not_found" }, 404);
 
@@ -79,7 +87,7 @@ export function handler(deps: Deps) {
       return json({ error: "not_found" }, 404);
     } catch (e) {
       console.error("radx-site", route, e instanceof Error ? e.message : e);
-      return json({ error: "server_error", message: "The RADX server could not answer. Try again in a minute." }, 500, route === "update" || route === "manifest" ? cors : {});
+      return json({ error: "server_error", message: "The RADX server could not answer. Try again in a minute." }, 500, route === "update" || route === "manifest" || route === "installed" ? cors : {});
     }
   };
 

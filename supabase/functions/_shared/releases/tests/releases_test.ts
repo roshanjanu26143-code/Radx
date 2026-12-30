@@ -88,6 +88,14 @@ Deno.test("the app gets update details, and the updater its manifest", async () 
   assertEquals((await site({ release_update_check: { ...UPDATE, update: null } }).go("/manifest/acadamix/1.1.0")).status, 204);
   assertEquals((await site({ release_update_check: { ok: false, code: "invalid_request" } }).go("/update/acadamix/abc")).status, 400);
 });
+Deno.test("an installed web app is counted by the kind of device only", async () => {
+  const s = site({ release_record_install: true }), r = await s.go("/installed/acadamix/android", { method: "POST" });
+  assertEquals([r.status, r.headers.get("access-control-allow-origin")], [200, "*"]);
+  assertEquals(s.calls.filter((c) => c[0] === "release_record_install").map((c) => c[1]), [{ p_product: "acadamix", p_platform: "android" }]);
+  assertEquals((await site({ release_record_install: false }).go("/installed/acadamix/toaster", { method: "POST" })).status, 400);
+  assertEquals((await site({ release_record_install: true, platform_rate_hit: false }).go("/installed/acadamix/ios", { method: "POST" })).status, 429);
+  assertEquals((await site({}).go("/installed/acadamix/ios")).status, 404);
+});
 Deno.test("contact form: checked, limited, and errors stay general", async () => {
   const post = (b: unknown) => ({ method: "POST", body: typeof b === "string" ? b : JSON.stringify(b) });
   assertEquals(await (await site({ website_contact: "WEB-1" }).go("/contact", post({ name: "A" }))).json(), { ok: true, reference: "WEB-1" });
