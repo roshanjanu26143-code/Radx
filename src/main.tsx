@@ -12,9 +12,11 @@ applyDepth()
 startDepthRuntime()
 import { AppUIProvider } from './components/AppUI'
 import { isDesktop } from './features/desktop/bridge'
+import { watchInstall } from './install/count'
 
 const DesktopUpdates = React.lazy(() => import('./features/desktop/DesktopUpdates'))
 
+watchInstall()
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><AppUIProvider><App />{isDesktop && <React.Suspense fallback={null}><DesktopUpdates /></React.Suspense>}</AppUIProvider></React.StrictMode>,
 )

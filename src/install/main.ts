@@ -1,5 +1,6 @@
 import './install.css'
 import { detect, DEVICE_NAME, stepsFor, WHERE } from './device'
+import { watchInstall } from './count'
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 const at = detect(navigator), root = document.getElementById('install')!
@@ -41,3 +42,4 @@ else if (at.inApp || at.device === 'ios' || at.browser === 'firefox' || at.brows
 // The browser gives no offer when the app is installed already, or when it does not allow it.
 else setTimeout(() => { if (state === 'wait') { state = 'steps'; draw() } }, 4000)
 draw()
+watchInstall()

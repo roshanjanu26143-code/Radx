@@ -59,6 +59,7 @@ Acadamix is also a web app that the browser installs: `https://radx-os.vercel.ap
 - Chrome and Edge on Windows, Linux, Mac, ChromeOS and Android: one Install button. The browser asks once to confirm.
 - Safari on a Mac (Add to Dock) and on iPhone or iPad (Add to Home Screen): the browser gives pages no button, so the page shows the two steps. The same for Firefox and for pages opened inside other apps.
 - Control Center, Products, Edit: the address of the install page and the devices the website names. The button shows while the product is live and at least one device is chosen.
+- Control Center shows how many devices installed the product (Products, and the page of the product). The app tells `radx-site` once for each device, with the kind of device and nothing else (`src/install/count.ts`, `release_install_daily`). Safari does not report an installation, so there it counts when the installed app first opens. A removed app is not subtracted.
 - The Windows installer below stays a separate download. While a product has an install button, the website offers that first.
 
 ## Setting up signing (once)

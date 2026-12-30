@@ -11,11 +11,26 @@ const StatusBadge = ({ p }: { p: Product }) => <Badge value={TONE[p.status]} lab
 /** The devices a product can be installed on from its web address. The website lists the chosen ones. */
 const DEVICES: [string, string][] = [['windows', 'Windows'], ['mac', 'Mac'], ['linux', 'Linux'], ['android', 'Android'], ['ios', 'iPhone and iPad']]
 const devicesOf = (p: Product) => (p.install_url && p.install_platforms?.length ? DEVICES.filter(([k]) => p.install_platforms!.includes(k)).map(([, l]) => l).join(', ') : 'Not offered')
+const INSTALL_NAMES: Record<string, string> = { ...Object.fromEntries(DEVICES), chromeos: 'Chromebook' }
+const installsOf = (p: Product) => (p.installs?.total || p.install_url ? fmtNum(p.installs?.total ?? 0) : 'Not offered')
 const hasConsole = (p: Product) => Boolean(PRODUCT_CONSOLES[p.slug])
 
 function customers(p: Product) {
   if (!p.customers) return hasConsole(p) ? '0' : 'Not tracked yet'
   return `${fmtNum(p.customers.total)} (${fmtNum(p.customers.active)} active)`
+}
+
+/** How many devices installed the product with the Install button, for each kind of device. */
+export function InstallsCard({ p }: { p: Product }) {
+  if (!p.install_url && !p.installs?.total) return null
+  const i = p.installs ?? { total: 0, last_30d: 0, since: null, by_platform: {} }
+  const kinds = Object.keys(INSTALL_NAMES).filter((k) => k in i.by_platform || p.install_platforms?.includes(k))
+  return (
+    <Card title="Installed on devices" subtitle={i.since ? `Counted since ${fmtDate(i.since)}` : 'No device has been counted yet'}>
+      <KV items={[['All devices', <strong key="t">{fmtNum(i.total)}</strong>], ['Last 30 days', fmtNum(i.last_30d)], ...kinds.map((k): [string, string] => [INSTALL_NAMES[k], fmtNum(i.by_platform[k] ?? 0)])]} />
+      <p className="small muted" style={{ marginTop: 14 }}>Each device counts once, when the app is installed or first opened. A device that removes the app stays in the number, and installing again on an iPhone or iPad counts again.</p>
+    </Card>
+  )
 }
 
 /** One product on the company overview: what it is, who uses it, and the way in. */
@@ -26,8 +41,9 @@ export function ProductCard({ p }: { p: Product }) {
       <KV items={[
         [p.customer_label, customers(p)],
         ['Install button', devicesOf(p)],
+        ['Installed on devices', installsOf(p)],
         ['Windows installer', p.latest_release ?? 'Not published'],
-        ['Downloads, 30 days', fmtNum(p.downloads_30d)],
+        ['Installer downloads, 30 days', fmtNum(p.downloads_30d)],
         ['On the public website', p.is_public ? 'Shown' : 'Hidden'],
       ]} />
       <div className="row-gap wrap">
@@ -55,6 +71,7 @@ export function ProductsPage() {
             { key: 'name', label: 'Product', render: (p) => <><Link to={productBase(p.slug)}><strong>{p.name}</strong></Link><div className="small muted">{p.slug}</div></>, sort: (p) => p.name },
             { key: 'status', label: 'Status', render: (p) => <StatusBadge p={p} />, sort: (p) => p.status },
             { key: 'customers', label: 'Customers', render: (p) => <>{customers(p)}<div className="small muted">{p.customer_label}</div></> },
+            { key: 'installs', label: 'Installed on devices', render: (p) => <>{installsOf(p)}{Boolean(p.installs?.last_30d) && <div className="small muted">{fmtNum(p.installs!.last_30d)} in 30 days</div>}</>, sort: (p) => p.installs?.total ?? 0 },
             { key: 'latest_release', label: 'Latest release', render: (p) => p.latest_release ?? '—' },
             { key: 'is_public', label: 'Website', render: (p) => (p.is_public ? 'Shown' : 'Hidden') },
             { key: 'app_url', label: 'App', render: (p) => (p.app_url ? <a href={p.app_url} target="_blank" rel="noreferrer">{p.app_url.replace(/^https:\/\//, '')}</a> : '—') },
@@ -89,9 +106,10 @@ export function ProductHome({ product: p }: { product: Product }) {
           ]} />
         </Card>
         <Card title="Releases">
-          <KV items={[['Latest stable release', p.latest_release ?? 'None published'], ['Published versions', fmtNum(p.releases_published)], ['Downloads, 30 days', fmtNum(p.downloads_30d)]]} />
+          <KV items={[['Latest stable release', p.latest_release ?? 'None published'], ['Published versions', fmtNum(p.releases_published)], ['Installer downloads, 30 days', fmtNum(p.downloads_30d)]]} />
           <div className="row-gap" style={{ marginTop: 12 }}><Link className="btn btn-sm" to="/website/versions">Manage releases</Link><Link className="btn btn-sm" to="/website">Website text</Link></div>
         </Card>
+        <InstallsCard p={p} />
       </div>
       <Empty title={`No ${p.name} console yet`}>
         {p.name} has no customer records or admin screens in the Control Center yet, so nothing is shown here rather than made-up numbers.

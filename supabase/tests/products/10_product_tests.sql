@@ -74,3 +74,16 @@ select pg_temp.ok(cc_product_action('update','{"slug":"acadamix","install_platfo
 select pg_temp.act(:PADMIN);
 select pg_temp.err($$select cc_product_action('update','{"slug":"acadamix","install_platforms":["windows"]}','device test')$$, 'forbidden:products.manage', 'a Platform Administrator cannot change the devices');
 reset role;
+
+-- Counting the devices
+select pg_temp.act(:OWNER); set role authenticated;
+select pg_temp.ok(pg_temp.prod('acadamix')->'installs' = '{"total":0,"last_30d":0,"since":null,"by_platform":{}}', 'no installs are invented');
+select pg_temp.err($$select release_record_install('acadamix','ios')$$, '%permission denied%', 'a browser cannot count installs by itself');
+select pg_temp.err($$select * from release_install_daily$$, '%permission denied%', 'browsers cannot read the table');
+reset role; set role service_role;
+select pg_temp.ok(release_record_install('acadamix','windows') and release_record_install('acadamix','windows') and release_record_install('acadamix','ios'), 'the service counts installs');
+select pg_temp.ok(not release_record_install('acadamix','toaster') and not release_record_install('acadamix',null) and not release_record_install('nope','ios') and not release_record_install('clinic','ios'), 'unknown devices and products that are not offered are not counted');
+reset role; insert into release_install_daily select current_date - 90, id, 'windows', 4 from release_products where slug = 'acadamix';
+select pg_temp.act(:ANALYST); set role authenticated;
+select pg_temp.ok((select x->>'total' = '7' and x->>'last_30d' = '3' and x->'by_platform' = '{"windows":6,"ios":1}' from (select pg_temp.prod('acadamix')->'installs' x) s), 'the product list shows the total, the last 30 days and each kind of device');
+reset role;
