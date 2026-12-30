@@ -1,0 +1,32 @@
+-- Projects linked to a product. Uses the admins and helpers of 10_product_tests.sql.
+\set REF '''abcdefghijklmnopqrst'''
+reset role;
+select pg_temp.ok((select count(*) from product_integrations i join release_products p on p.id = i.product_id where p.slug = 'acadamix') = 3, 'Acadamix starts with its database, storage and hosting, once');
+select pg_temp.act(:SCHOOL, true); set role authenticated;
+select pg_temp.err($$select cc_product_integrations('acadamix')$$, 'not_platform_admin', 'a school admin cannot see the links');
+select pg_temp.err($$select * from product_integrations$$, '%permission denied%', 'browsers cannot read the table');
+select pg_temp.err($$select product_internal_usage()$$, '%permission denied%', 'browsers cannot read the totals');
+select pg_temp.act(:ANALYST);
+select pg_temp.err($$select cc_product_integrations('acadamix')$$, 'forbidden:connectors.read', 'a role without connector access is refused');
+select pg_temp.act(:PADMIN);
+select pg_temp.ok(jsonb_array_length(cc_product_integrations('acadamix')->'items') = 3 and (cc_product_integrations('acadamix')->>'can_manage')::boolean = false, 'a Platform Administrator can look');
+select pg_temp.err($$select cc_product_integration_action('save','{"slug":"clinic"}','automated test')$$, 'forbidden:products.manage', 'a Platform Administrator cannot change links');
+select pg_temp.act(:OWNER);
+select pg_temp.ok(jsonb_array_length(cc_product_integrations('clinic')->'items') = 0, 'a new product has no links');
+select pg_temp.err($$select cc_product_integrations('nope')$$, 'Product not found', 'an unknown product is refused');
+select pg_temp.ok(cc_product_integration_action('save','{"slug":"clinic","kind":"database","provider":"supabase","project_name":"clinic-db","project_ref":"abcdefghijklmnopqrst"}','automated test')->>'project_ref' = :REF, 'the Super Owner links a database');
+select pg_temp.ok(jsonb_array_length(cc_product_integrations('clinic')->'items') = 1 and jsonb_array_length(cc_product_integrations('acadamix')->'items') = 3, 'a link belongs to its own product only');
+select pg_temp.err($$select cc_product_integration_action('save','{"slug":"clinic","kind":"database","provider":"supabase","project_name":"again","project_ref":"abcdefghijklmnopqrst"}','automated test')$$, '%already linked%', 'the same project is linked once');
+select pg_temp.err($$select cc_product_integration_action('save','{"slug":"clinic","kind":"storage","provider":"supabase","project_name":"bad","project_ref":"short"}','automated test')$$, 'Check the values%', 'a wrong project ID is refused');
+select pg_temp.err($$select cc_product_integration_action('save','{"slug":"clinic","kind":"hosting","provider":"vercel","project_name":"site","project_ref":"site"}','automated test')$$, 'Check the values%', 'Vercel needs a team');
+select pg_temp.err($$select cc_product_integration_action('save','{"slug":"clinic","kind":"hosting","provider":"supabase","project_name":"site","project_ref":"abcdefghijklmnopqrst"}','automated test')$$, 'Check the values%', 'Supabase is not a hosting project');
+select pg_temp.err($$select cc_product_integration_action('save','{"slug":"clinic","kind":"database","provider":"other","project_name":"db"}','automated test')$$, 'Check the values%', 'another provider needs a link');
+select pg_temp.err($$select cc_product_integration_action('save','{"slug":"clinic","kind":"database","provider":"other","project_name":"db","dashboard_url":"https://db.example.com","note":"postgres://user:pw@host/db"}','automated test')$$, 'Check the values%', 'a connection string is refused');
+select pg_temp.err($$select cc_product_integration_action('save','{"slug":"clinic","kind":"database","provider":"other","project_name":"db","dashboard_url":"javascript:alert(1)"}','automated test')$$, 'Check the values%', 'a link that is not https is refused');
+select pg_temp.err($$select cc_product_integration_action('save',jsonb_build_object('slug','acadamix','id',cc_product_integrations('clinic')->'items'->0->>'id','provider','supabase','project_name','x1','project_ref','abcdefghijklmnopqrst'),'automated test')$$, 'This link no longer exists', 'a link cannot be changed through another product');
+select pg_temp.ok(cc_product_integration_action('save',jsonb_build_object('slug','clinic','id',cc_product_integrations('clinic')->'items'->0->>'id','provider','supabase','project_name','Clinic live','project_ref','abcdefghijklmnopqrst'),'automated test')->>'project_name' = 'Clinic live', 'a link can be edited');
+select pg_temp.err($$select cc_product_integration_action('remove','{"slug":"clinic"}','automated test')$$, 'This link no longer exists', 'removing needs a link');
+select pg_temp.ok((cc_product_integration_action('remove',jsonb_build_object('slug','clinic','id',cc_product_integrations('clinic')->'items'->0->>'id'),'automated test')->>'removed')::boolean, 'a link can be removed');
+reset role;
+select pg_temp.ok((select count(*) from platform_audit_logs where action like 'product.integration_%' and target_id = 'clinic') = 3, 'every change of a link is in the audit log');
+select pg_temp.ok((product_internal_usage()->>'database_bytes')::bigint > 0 and product_internal_usage() ?& array['tables','buckets','files','file_bytes'], 'totals of the own project are counted');

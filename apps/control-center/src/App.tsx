@@ -5,12 +5,14 @@ import { ChangePasswordScreen, LoginScreen, MfaEnrollScreen, MfaVerifyScreen, Re
 import { Layout } from './components/Layout'
 import { Empty, Loading, PageLoading } from './components/ui'
 import { NAV } from './lib/nav'
+import { isKind } from './lib/integrations'
 import { LEGACY_ACADAMIX, ProductsProvider, useProducts } from './lib/products'
 
 const pages = {
   Company: lazy(() => import('./pages/Company').then((m) => ({ default: m.CompanyOverview }))),
   Products: lazy(() => import('./pages/Products').then((m) => ({ default: m.ProductsPage }))),
   ProductHome: lazy(() => import('./pages/Products').then((m) => ({ default: m.ProductHome }))),
+  Integrations: lazy(() => import('./pages/Integrations')),
   Overview: lazy(() => import('./pages/Overview')),
   Schools: lazy(() => import('./pages/Schools').then((m) => ({ default: m.SchoolsPage }))),
   SchoolDetail: lazy(() => import('./pages/Schools').then((m) => ({ default: m.SchoolDetailPage }))),
@@ -65,6 +67,16 @@ function ProductRoute() {
   return <pages.ProductHome product={p} />
 }
 
+/** The database, storage or hosting project of any product. */
+function IntegrationRoute() {
+  const { slug = '', kind = '' } = useParams()
+  const { products } = useProducts()
+  if (!products) return <PageLoading />
+  const p = products.find((x) => x.slug === slug)
+  if (!p || !isKind(kind)) return <Empty title="Page not found">This address does not exist in RADX Control Center.</Empty>
+  return <pages.Integrations key={`${slug}/${kind}`} product={p} kind={kind} />
+}
+
 function Shell() {
   const { stage } = useAuth()
   const loc = useLocation()
@@ -97,6 +109,7 @@ function Shell() {
           <Route path="/p/acadamix/requests/:id" element={r('requests.read', <pages.RequestDetail />)} />
           <Route path="/p/acadamix/maps" element={r('maps.read', <pages.Maps />)} />
           <Route path="/p/acadamix/usage/*" element={r('storage.read', <pages.Usage />)} />
+          <Route path="/p/:slug/integrations/:kind" element={r('connectors.read', <IntegrationRoute />)} />
           {/* Any other product: its home page until it gets its own screens. */}
           <Route path="/p/:slug" element={<ProductRoute />} />
           {LEGACY_ACADAMIX.map((l) => <Route key={l} path={`/${l}/*`} element={<Legacy />} />)}

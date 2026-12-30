@@ -1,5 +1,5 @@
 import { Activity, Bell, Boxes, CloudDownload, Database, FileText, Globe, LayoutDashboard, Mail, Settings, ShieldAlert } from 'lucide-react'
-import { PRODUCT_CONSOLES, productBase, shortName, type NavItem, type Product } from './products'
+import { INTEGRATION_PAGES, PRODUCT_CONSOLES, productBase, shortName, type NavItem, type Product } from './products'
 
 /** Company-wide screens: they cover RADX as a whole, whatever the product. Product screens live in lib/products.tsx. */
 export const NAV: NavItem[] = [
@@ -23,7 +23,7 @@ export function areas(products: Product[] | null, can: (perm: string) => boolean
   const allowed = (n: NavItem) => !n.perm || can(n.perm), plain = (group: string) => NAV.filter((n) => n.group === group && allowed(n)).map((n) => ({ ...n, group: '' }))
   const consoles = (products ?? []).filter((p) => p.status !== 'retired').map((p): Area => ({
     id: p.slug, label: shortName(p), title: p.name, hint: p.tagline, product: p,
-    items: (PRODUCT_CONSOLES[p.slug] ?? [{ to: '', label: 'Product home', icon: Boxes, perm: '', group: '' }]).filter(allowed).map((n) => ({ ...n, to: productBase(p.slug) + n.to })),
+    items: [...(PRODUCT_CONSOLES[p.slug] ?? [{ to: '', label: 'Product home', icon: Boxes, perm: '', group: '' }]), ...INTEGRATION_PAGES].filter(allowed).map((n) => ({ ...n, to: productBase(p.slug) + n.to })),
   }))
   return [
     { id: 'company', label: 'Company', title: 'RADX', hint: 'Everything that covers all products', items: plain('Company') },

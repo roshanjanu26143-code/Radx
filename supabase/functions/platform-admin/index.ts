@@ -20,6 +20,7 @@
 // VERCEL_API_TOKEN (+ VERCEL_TEAM_ID), SUPABASE_MANAGEMENT_TOKEN, RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET, GEMINI_API_KEY,
 // ANTHROPIC_API_KEY.
 import { razorpayApi, razorpayConfig } from "../_shared/billing/razorpay.ts";
+import { checkLinks, type Link } from "../_shared/products/integrations.ts";
 import { imageType, readInstaller, sha256, verifyUpdateSignature } from "../_shared/releases/verify.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "npm:jose@5";
@@ -155,6 +156,7 @@ const NESTED: Record<string, string[]> = {
   "software.action": ["audience", "build_id", "confirm", "everyone", "id", "notes", "product", "required_by", "rollout_percent", "scheduled_for", "schools", "summary", "target", "title", "update_type", "version", "withdraw"],
   "software.version": ["audience", "paused", "product", "required_by", "rollout_percent", "schools", "target", "title", "update_type"],
   "products.action": ["accent_color", "app_url", "customer_label", "launched_at", "name", "slug", "status", "tagline"],
+  "products.integration_action": ["dashboard_url", "id", "kind", "note", "project_name", "project_ref", "provider", "region", "slug", "team"],
   "website.action": ["address", "company_name", "contact_enabled", "content", "description", "features", "indexing_enabled", "is_public", "key", "name", "notice", "revision",
     "show_plans", "site_url", "slug", "summary", "support_email", "support_phone", "tagline", "title", "update_public_key"],
   "requests.action": ["admin_id", "body", "priority", "status"],
@@ -288,6 +290,8 @@ const RPC: Record<string, { fn: string; params: string[] }> = {
   "subscriptions.refund_offline": { fn: "cc_sub_refund_offline", params: ["p_refund_id", "p_reference", "p_reason"] },
   "products.list": { fn: "cc_products", params: [] },
   "products.action": { fn: "cc_product_action", params: ["p_action", "p_params", "p_reason"] },
+  "products.integrations": { fn: "cc_product_integrations", params: ["p_slug"] },
+  "products.integration_action": { fn: "cc_product_integration_action", params: ["p_action", "p_params", "p_reason"] },
   "website.get": { fn: "cc_website", params: [] },
   "website.action": { fn: "cc_website_action", params: ["p_action", "p_params", "p_reason"] },
   "releases.list": { fn: "cc_releases", params: [] },
@@ -520,6 +524,7 @@ const CUSTOM: Record<string, string[]> = {
   "deps.scan": ["apps"],
   "maps.geocode": ["school_id"],
   "database.backups": [],
+  "products.integrations_check": ["p_slug"],
   "emails.send_test": [],
   "audit.export": ["name", "rows"],
   "subscriptions.refund": ["payment_id", "amount_paise", "reason"],
@@ -841,6 +846,14 @@ Deno.serve(async (req: Request) => {
         const res = await fetchWithTimeout(`https://api.supabase.com/v1/projects/${PROJECT_REF}/database/backups`, { headers: { Authorization: `Bearer ${tokenM}` } });
         result = res.ok ? { available: true, ...(await res.json()) } : { available: false, error: `HTTP ${res.status}` };
       }
+    } else if (action === "products.integrations_check") {
+      // The database decides who may see the links; only links that it returns are checked.
+      const linked = await callRpc(client, "cc_product_integrations", { p_slug: str(params.p_slug, 41) }) as { app_url: string | null; items: Link[] };
+      await rateLimit(`integrations-check:${adminId}`, 30, 60);
+      result = { checked_at: new Date().toISOString(), checks: await checkLinks(linked.items, linked.app_url, {
+        fetch: (url, init) => fetchWithTimeout(url, init, 10000), ownRef: PROJECT_REF, ownUsage: () => callRpc(service, "product_internal_usage", {}),
+        supabaseToken: Deno.env.get("SUPABASE_MANAGEMENT_TOKEN"), vercelToken: Deno.env.get("VERCEL_API_TOKEN"),
+      }) };
     } else if (action === "audit.export") {
       const name = str(params.name, 80);
       if (!/^[\w.\- ]{2,80}$/.test(name)) throw new HttpError(400, "invalid_request", "Export name is invalid.");

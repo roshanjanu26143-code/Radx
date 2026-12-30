@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
-  BarChart3, Building2, Cctv, Cpu, CreditCard, Gauge, Inbox, LayoutDashboard, Map as MapIcon, Package, Plug, Users,
+  BarChart3, Building2, Cctv, Cpu, CreditCard, Database, Gauge, HardDrive, Inbox, LayoutDashboard, Map as MapIcon, Package, Plug, Server, Users,
 } from 'lucide-react'
 import { api } from './api'
 
@@ -39,6 +39,13 @@ export const PRODUCT_CONSOLES: Record<string, NavItem[]> = {
     { to: '/connectors', label: 'Connectors', icon: Plug, perm: 'connectors.read', group: 'Services' },
   ],
 }
+
+/** Every product has these: the database, storage and hosting project that belongs to it. */
+export const INTEGRATION_PAGES: NavItem[] = [
+  { to: '/integrations/database', label: 'Database', icon: Database, perm: 'connectors.read', group: 'Integrations' },
+  { to: '/integrations/storage', label: 'Storage', icon: HardDrive, perm: 'connectors.read', group: 'Integrations' },
+  { to: '/integrations/hosting', label: 'Hosting', icon: Server, perm: 'connectors.read', group: 'Integrations' },
+]
 
 /** Acadamix paths used before the Control Center became multi-product. Old links (notifications, bookmarks) are redirected. */
 export const LEGACY_ACADAMIX = ['schools', 'users', 'analytics', 'subscriptions', 'billing', 'requests', 'ai', 'campus-safety', 'connectors', 'maps', 'usage']
