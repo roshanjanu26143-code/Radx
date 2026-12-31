@@ -1,4 +1,4 @@
-import {memo, useEffect} from 'react'
+import {memo, useEffect, useState} from 'react'
 import {useShallow} from 'zustand/react/shallow'
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Eye, Grid3x3, Home, Magnet, Maximize, Minus, Plus, RotateCw, Ruler, ShieldAlert, Sparkles, X} from 'lucide-react'
 import {create} from 'zustand'
@@ -38,9 +38,7 @@ export const NavControls = memo(function NavControls() {
   const btn = (label: string, icon: React.ReactNode, run: () => void, shortcut?: string) =>
     <button type="button" onClick={run} title={label + (shortcut ? ' (' + shortcut + ')' : '')} aria-label={label}>{icon}</button>
   return <div className="sd-nav" onPointerDown={e => e.stopPropagation()}>
-    {view === '3d' && <div className="sd-nav-views" role="group" aria-label="Camera views">
-      {VIEWS.map(v => <button key={v.p} type="button" className={preset === v.p && (v.p !== 'perspective' || view === '3d') ? 'is-active' : ''} onClick={() => pick(v.p)} title={v.label + ' view'}>{v.label}</button>)}
-    </div>}
+    {view === '3d' && <select className="sd-nav-view" aria-label="Camera view" value={VIEWS.some(v => v.p === preset) ? preset : 'perspective'} onChange={e => pick(e.target.value as ViewPreset)}>{VIEWS.map(v => <option key={v.p} value={v.p}>{v.label} view</option>)}</select>}
     <div className="sd-nav-pad">
       {btn('Zoom in', <Plus size={14}/>, () => cameraApi.zoom(0.8), 'Mouse wheel')}
       {btn('Zoom out', <Minus size={14}/>, () => cameraApi.zoom(1.25), 'Mouse wheel')}
@@ -54,7 +52,6 @@ export const NavControls = memo(function NavControls() {
       {btn(view === '2d' ? 'Fit the plan' : 'Reset camera', view === '2d' ? <Maximize size={14}/> : <Home size={14}/>, resetCamera, 'Home')}
     </div>
     {view === '3d' && room && <button type="button" className="sd-walk-btn" onClick={() => walkInside(room)}><Eye size={14}/> Walk inside {code}</button>}
-    {view === '3d' && <p className="sd-nav-help">Right-drag turns, middle-drag moves, wheel zooms</p>}
   </div>
 })
 
@@ -68,13 +65,15 @@ function roomOfSelection(d: SchoolDesign, selection: Selection[]) {
 
 /** Bottom toolbar: floor, grid and snapping, cursor coordinates, selection size. */
 export const StatusBar = memo(function StatusBar() {
+  const [open, setOpen] = useState(false)
   const s = useDesign(useShallow(({mode, view, snap, grid, smartSnap, collisions, rotSnap, dimensions, set}) => ({mode, view, snap, grid, smartSnap, collisions, rotSnap, dimensions, set})))
   const sel = useDesign(st => st.selection.length === 1 ? st.selection[0] : null)
   const many = useDesign(st => st.selection.length)
   const ent = useDesign(st => !sel ? null : (sel.kind === 'building' ? st.design.buildings.find(x => x.id === sel.id) : sel.kind === 'room' ? st.design.rooms.find(x => x.id === sel.id) : st.design.objects.find(x => x.id === sel.id)))
   const size = ent ? ent.width.toFixed(2) + ' × ' + ent.depth.toFixed(2) + ('height' in ent && sel?.kind === 'object' ? ' × ' + (ent as {height: number}).height.toFixed(2) : '') + ' m' : ''
   return <div className="sd-statusbar" role="toolbar" aria-label="Floor, grid and measurements">
-    {s.mode !== 'class' && <><button type="button" className={s.snap ? 'is-on' : ''} onClick={() => s.set({snap: !s.snap})} title="Snap to grid"><Magnet size={13}/> Grid snap</button>
+    {s.mode !== 'class' && <button type="button" className={open ? 'is-on' : ''} aria-expanded={open} onClick={() => setOpen(!open)}><Magnet size={13}/> Snapping</button>}
+    {s.mode !== 'class' && open && <><button type="button" className={s.snap ? 'is-on' : ''} onClick={() => s.set({snap: !s.snap})} title="Snap to grid">Grid snap</button>
     <label title="Grid size"><Grid3x3 size={13}/><select value={s.grid} onChange={e => s.set({grid: Number(e.target.value)})} aria-label="Grid size">
       {[0.1, 0.25, 0.5, 1, 2, 5].map(g => <option key={g} value={g}>{g} m</option>)}</select></label>
     <button type="button" className={s.smartSnap ? 'is-on' : ''} onClick={() => s.set({smartSnap: !s.smartSnap})} title="Doors and windows snap to walls, furniture aligns with neighbours and stays inside rooms"><Sparkles size={13}/> Smart snap</button>

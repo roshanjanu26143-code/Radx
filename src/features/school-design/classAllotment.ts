@@ -9,6 +9,7 @@ import {seatingRoomOf} from './seating'
 import type {ClassSeat, Room, SchoolDesign} from './types'
 
 export const sectionKey = (standard: string, section: string) => standard + '|' + section
+export const byRoll = (a: StudentInfo, b: StudentInfo) => a.roll.localeCompare(b.roll, undefined, {numeric: true}) || a.full_name.localeCompare(b.full_name)
 export interface SectionInfo { standard: string; section: string; key: string; students: StudentInfo[]; room?: Room; capacity: number; over: number }
 
 export const roomForSection = (d: SchoolDesign, standard: string, section: string) => d.rooms.find(r => r.standard === standard && r.section === section)
@@ -26,7 +27,7 @@ export function sectionList(d: SchoolDesign, standards: {name: string; sections:
   students.forEach(s => { const k = sectionKey(s.standard, s.section); const list = byKey.get(k); if (list) list.push(s); else byKey.set(k, [s]) })
   return standards.flatMap(st => st.sections.map(section => {
     const key = sectionKey(st.name, section)
-    const list = (byKey.get(key) ?? []).sort((a, b) => a.roll.localeCompare(b.roll, undefined, {numeric: true}) || a.full_name.localeCompare(b.full_name))
+    const list = (byKey.get(key) ?? []).sort(byRoll)
     const room = roomForSection(d, st.name, section)
     const capacity = room ? classCapacity(d, room) : 0
     return {standard: st.name, section, key, students: list, room, capacity, over: room ? Math.max(0, list.length - capacity) : 0}
@@ -74,6 +75,17 @@ export function arrangeClass(d: SchoolDesign, room: Room, students: StudentInfo[
   const next: ClassSeat[] = students.slice(0, seats.length).map((s, i) => ({studentId: s.person_id, ...seats[i]}))
   d.classSeats = [...(d.classSeats ?? []).filter(s => !ids.has(s.studentId)), ...next]
   return Math.max(0, students.length - seats.length)
+}
+
+/** Gives students of the section who have no seat a free one; everybody else stays where they are. Returns how many are left without a seat. */
+export function fillSeats(d: SchoolDesign, room: Room, students: StudentInfo[]): number {
+  const plan = classPlan(d, room, students)
+  if (!plan.length) return arrangeClass(d, room, students)
+  const seated = new Set(plan.map(p => p.studentId)), taken = new Set(plan.map(p => p.benchId + '#' + p.seat)), waiting = students.filter(s => !seated.has(s.person_id))
+  if (!waiting.length) return 0
+  const free = classOrder(d, room).filter(s => !taken.has(s.benchId + '#' + s.seat)), ids = new Set(waiting.map(s => s.person_id))
+  d.classSeats = [...(d.classSeats ?? []).filter(s => !ids.has(s.studentId)), ...waiting.slice(0, free.length).map((s, i) => ({studentId: s.person_id, ...free[i]}))]
+  return Math.max(0, waiting.length - free.length)
 }
 
 /** Valid seats of a room's section: real, in service, one student each, and only students still in the section. */

@@ -61,34 +61,6 @@ export function ContextMenu() {
   </div>
 }
 
-const ONBOARD_KEY = 'acadamix-school-design-onboarding'
-export function Onboarding({onSave, onAllot}: {onSave: () => void; onAllot: () => void}) {
-  const design = useDesign(s => s.design)
-  const lastSavedAt = useDesign(s => s.lastSavedAt)
-  const [hidden, setHidden] = useState(() => localStorage.getItem(ONBOARD_KEY) === 'done')
-  const {set} = useDesign.getState()
-  const room = design.rooms.find(r => r.type === 'classroom') ?? design.rooms[0]
-  const steps: {label: string; done: boolean; hint: string; run: () => void}[] = [
-    {label: 'Create a building', done: design.buildings.length > 0, hint: 'Choose its shape and size. It is placed on free ground.', run: () => set({dialog: {kind: 'building'}})},
-    {label: 'Add a classroom', done: design.rooms.length > 0, hint: 'Give its size, then choose the benches.', run: () => set({dialog: {kind: 'room', type: 'classroom'}})},
-    {label: 'Place benches', done: design.objects.some(o => o.roomId && (o.seats ?? 0) > 0), hint: 'Choose how many, which model and how they stand.', run: () => { if (room) set({dialog: {kind: 'benches', roomId: room.id}}) }},
-    {label: 'Give classes a room', done: design.rooms.some(r => r.standard), hint: 'Choose a section and allot a classroom.', run: onAllot},
-    {label: 'Save the plan', done: !!lastSavedAt, hint: 'Saving also makes the rooms ready for exam seating.', run: onSave},
-  ]
-  const doneCount = steps.filter(s => s.done).length
-  if (hidden) return null
-  if (doneCount === steps.length) return null
-  const next = steps.findIndex(s => !s.done)
-  return <div className="sd-onboarding" role="dialog" aria-label="Getting started">
-    <header><b>Getting started</b><span>{doneCount}/{steps.length}</span><button type="button" aria-label="Hide guide" onClick={() => { localStorage.setItem(ONBOARD_KEY, 'done'); setHidden(true) }}><X size={14}/></button></header>
-    <ol>{steps.map((s, i) => <li key={s.label} className={(s.done ? 'is-done' : '') + (i === next ? ' is-next' : '')}>
-      <span className="sd-step-dot">{s.done ? <Check size={11}/> : i + 1}</span>
-      <div><b>{s.label}</b>{i === next && <small>{s.hint}</small>}</div>
-      {!s.done && i === next && <button type="button" onClick={s.run}>Start</button>}
-    </li>)}</ol>
-  </div>
-}
-
 export function VersionsDialog({schoolId, onClose, onRestore}: {schoolId: string; onClose: () => void; onRestore: (d: SchoolDesign, label: string) => void}) {
   const [list, setList] = useState<VersionEntry[] | null>(null)
   const [busy, setBusy] = useState('')
