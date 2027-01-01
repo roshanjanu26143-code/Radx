@@ -47,6 +47,7 @@ export function SchoolDetailPage() {
   const { id = '' } = useParams()
   const { can } = useAuth()
   const { data: d, error, loading, reload } = useApi<any>('schools.detail', { p_school_id: id })
+  const { data: lifecycle, reload: reloadLifecycle } = useApi<any>('schools.lifecycle_status', { p_school_id: id })
   const [tab, setTab] = useState('overview')
   const [dialog, setDialog] = useState<Dialog>(null)
   const [form, setForm] = useState<Record<string, any>>({})
@@ -71,6 +72,15 @@ export function SchoolDetailPage() {
           {can('usage.manage') && <button className="btn" onClick={() => { setForm({ ...d.limits, storage_limit_gb: d.limits.storage_limit_source === 'school override' && d.limits.storage_limit_bytes ? d.limits.storage_limit_bytes / 1073741824 : '' }); setDialog('set_limits') }}><SlidersHorizontal size={15} />Limits</button>}
         </div>} />
       {s.account_status === 'suspended' && <Note tone="warn">Suspended {fmtDate(s.suspended_at, true)}: {s.suspended_reason}. School users cannot read or change this school's data until it is reactivated.</Note>}
+      {lifecycle?.scheduled && <Card title="Company deletion scheduled">
+        <KV items={[["Status", <Badge value="scheduled" />], ["Requested", fmtDate(lifecycle.requested_at, true)], ["Deletion date", fmtDate(lifecycle.execute_at, true)], ["Reason", lifecycle.reason], ["Requested by", lifecycle.requested_by_email ?? "RADX-Control"]]} />
+        <Note tone="warn">The 24-hour request is recorded, but automatic deletion is not active yet. Do not assume this school will be deleted until the secure deletion worker is deployed and verified.</Note>
+        {can('schools.manage') && <button className="btn btn-danger-outline mt" onClick={async () => {
+          if (!window.confirm(`Cancel the scheduled deletion for ${s.school_name} (${s.school_id})?`)) return
+          await api('schools.lifecycle', { p_school_id: id, p_action: 'cancel_delete', p_reason: 'Cancelled by platform administrator' })
+          await reloadLifecycle()
+        }}>Cancel scheduled deletion</button>}
+      </Card>}
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'students', label: 'Students' }, { id: 'subscription', label: 'Subscription' },
         { id: 'payments', label: 'Payments' }, { id: 'storage', label: 'Storage' }, { id: 'ai', label: 'AI Usage' }, { id: 'activity', label: 'Activity Logs' },
