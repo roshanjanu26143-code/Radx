@@ -215,6 +215,17 @@ begin
 
     delete from public.school_tenants where school_id=v_school_id;
     update public.school_lifecycle_requests set db_deleted_at=coalesce(db_deleted_at,now()) where id=p_request_id;
+    insert into public.platform_audit_logs(
+      admin_id,admin_email,action,target_type,target_id,school_id,new_value,reason,outcome
+    ) values (
+      r.requested_by,r.requested_by_email,
+      case when r.request_type='company_delete' then 'school.deleted_by_company' else 'school.deleted_by_school' end,
+      'school',v_school_id,v_school_id,
+      jsonb_build_object('request_id',p_request_id,'request_type',r.request_type,'financial_rows_archived',(
+        select count(*) from public.company_school_lifecycle_archive where request_id=p_request_id
+      )),
+      r.reason,'success'
+    );
   end if;
 
   -- Only return users no longer associated with any school or platform admin.
