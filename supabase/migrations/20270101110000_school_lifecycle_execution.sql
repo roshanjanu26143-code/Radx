@@ -189,6 +189,14 @@ $$;
 revoke all on function public.cc_execute_school_deletion(uuid) from public, anon, authenticated;
 grant execute on function public.cc_execute_school_deletion(uuid) to service_role;
 
+create or replace function public.cc_verify_lifecycle_cron(p_secret text)
+returns boolean language sql stable security definer set search_path = '' as $
+  select coalesce(p_secret,'') <> ''
+     and p_secret = (select decrypted_secret from vault.decrypted_secrets where name='radx_lifecycle_cron_secret');
+$;
+revoke all on function public.cc_verify_lifecycle_cron(text) from public, anon, authenticated;
+grant execute on function public.cc_verify_lifecycle_cron(text) to service_role;
+
 -- Dedicated worker secret and five-minute schedule. The worker is deployed from
 -- supabase/functions/school-lifecycle-worker before this job can execute.
 do $$ begin
