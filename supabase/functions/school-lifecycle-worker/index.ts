@@ -67,7 +67,7 @@ Deno.serve(async (req: Request) => {
   }).eq("status", "processing").lt("processing_started_at", staleBefore);
 
   const { data: due, error: dueError } = await admin.from("school_lifecycle_requests")
-    .select("id,school_id,execute_at,notice_email_id,school_snapshot,attempts,status,storage_deleted_at,db_deleted_at,auth_deleted_user_ids")
+    .select("id,school_id,request_type,execute_at,notice_email_id,school_snapshot,attempts,status,storage_deleted_at,db_deleted_at,auth_deleted_user_ids")
     .in("request_type", ["company_delete", "school_delete"])
     .in("status", ["scheduled", "failed"])
     .lte("execute_at", now)
