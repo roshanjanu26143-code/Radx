@@ -54,7 +54,7 @@ begin
   if t.school_id is null then raise exception 'School not found'; end if;
 
   if p_action = 'schedule_delete' then
-    if exists(select 1 from public.school_lifecycle_requests where school_id=p_school_id and request_type='company_delete' and status in ('scheduled','processing')) then
+    if exists(select 1 from public.school_lifecycle_requests where school_id=p_school_id and request_type='company_delete' and status in ('scheduled','processing','failed')) then
       raise exception 'A company deletion is already scheduled for this school';
     end if;
     insert into public.school_lifecycle_requests(
