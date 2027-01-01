@@ -182,6 +182,7 @@ begin
       where not exists(select 1 from public.school_tenants t where t.admin_user_id=u)
         and not exists(select 1 from public.school_user_roles s where s.user_id=u)
         and not exists(select 1 from public.platform_admins p where p.user_id=u)
+        and not exists(select 1 from private.company_admin_members p where p.user_id=u)
     ),'[]'::jsonb)
   );
 end;
