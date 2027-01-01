@@ -60,6 +60,12 @@ Deno.serve(async (req: Request) => {
   if (verifyError || valid !== true) return json({ error: "Invalid worker secret" }, 401);
 
   const now = new Date().toISOString();
+  const staleBefore = new Date(Date.now() - 15 * 60_000).toISOString();
+  // Recover claims left behind by a crashed worker; all phases are idempotent.
+  await admin.from("school_lifecycle_requests").update({
+    status: "failed", last_error: "Worker lease expired; safe retry scheduled", next_attempt_at: now,
+  }).eq("status", "processing").lt("processing_started_at", staleBefore);
+
   const { data: due, error: dueError } = await admin.from("school_lifecycle_requests")
     .select("id,school_id,execute_at,notice_email_id,school_snapshot,attempts,status,storage_deleted_at,db_deleted_at,auth_deleted_user_ids")
     .eq("request_type", "company_delete")
