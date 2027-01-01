@@ -251,6 +251,7 @@ const RPC: Record<string, { fn: string; params: string[] }> = {
   "schools.detail": { fn: "cc_school_detail", params: ["p_school_id"] },
   "schools.people": { fn: "cc_school_people", params: ["p_school_id", "p_kind", "p_reason"] },
   "schools.action": { fn: "cc_school_action", params: ["p_school_id", "p_action", "p_params", "p_reason"] },
+  "schools.lifecycle": { fn: "cc_school_lifecycle", params: ["p_school_id", "p_action", "p_reason"] },
   "users.list": { fn: "cc_users_list", params: ["p_search", "p_kind", "p_page"] },
   "analytics": { fn: "cc_analytics", params: ["p_from", "p_to"] },
   "database.overview": { fn: "cc_database_overview", params: [] },
