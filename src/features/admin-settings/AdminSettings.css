@@ -214,3 +214,14 @@
   .ax-grid-2,.ax-form-grid,.ax-roles{grid-template-columns:1fr}
   .ax-design-link{flex-direction:column;align-items:flex-start}
 }
+
+
+/* School lifecycle danger zone */
+.ax-lifecycle-danger{border-color:var(--ax-danger);border-style:solid}
+.ax-delete-school-button{border-color:var(--ax-danger)!important;color:var(--ax-danger)!important}
+.ax-delete-school-button:disabled{opacity:.45;cursor:not-allowed}
+.ax-lifecycle-warning{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--ax-danger);border-radius:8px;background:var(--ax-surface-soft);color:var(--ax-text)}
+.ax-lifecycle-warning span{color:var(--ax-muted);font-size:14px}
+.ax-lifecycle-label{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;margin-top:10px}
+.ax-lifecycle-label input,.ax-lifecycle-label textarea{width:100%;border:1px solid var(--ax-border);border-radius:7px;background:var(--ax-field);color:var(--ax-text);padding:9px 10px;font:inherit;font-size:16px}
+.ax-row-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
