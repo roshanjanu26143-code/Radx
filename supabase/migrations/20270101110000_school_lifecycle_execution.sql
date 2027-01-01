@@ -104,6 +104,47 @@ $$;
 revoke all on function public.cc_school_lifecycle(text,text,text) from public, anon;
 grant execute on function public.cc_school_lifecycle(text,text,text) to authenticated;
 
+-- School Admin may request immediate deletion of their own school only.
+-- requested_by is intentionally not an Auth FK so the initiating Admin account can be removed.
+alter table public.school_lifecycle_requests
+  drop constraint if exists school_lifecycle_requests_request_type_check,
+  drop constraint if exists school_lifecycle_requests_requested_by_fkey;
+alter table public.school_lifecycle_requests
+  add constraint school_lifecycle_requests_request_type_check
+  check (request_type in ('company_delete','school_delete'));
+
+create or replace function public.school_request_delete(p_reason text)
+returns jsonb language plpgsql security definer set search_path = '' as $
+declare
+  v_user uuid := auth.uid();
+  v_school public.school_tenants;
+  v_request public.school_lifecycle_requests;
+  v_reason text := btrim(coalesce(p_reason,''));
+begin
+  if v_user is null then raise exception 'Sign in as this school Admin first' using errcode='42501'; end if;
+  if length(v_reason) < 5 or length(v_reason) > 1000 then raise exception 'Enter a reason between 5 and 1000 characters'; end if;
+  select * into v_school from public.school_tenants where admin_user_id=v_user for update;
+  if v_school.school_id is null then raise exception 'Only the registered school Admin can delete this school' using errcode='42501'; end if;
+  if exists(select 1 from public.school_lifecycle_requests where school_id=v_school.school_id and status in ('scheduled','processing','failed')) then
+    raise exception 'An active deletion request already exists';
+  end if;
+  insert into public.school_lifecycle_requests(
+    school_id,request_type,requested_by,requested_by_email,reason,execute_at,next_attempt_at,school_snapshot
+  ) values (
+    v_school.school_id,'school_delete',v_user,auth.jwt()->>'email',v_reason,now(),now(),
+    jsonb_build_object(
+      'school_name',v_school.school_name,'school_id',v_school.school_id,'admin_email',v_school.admin_email,
+      'admin_user_id',v_school.admin_user_id,
+      'role_user_ids',(select coalesce(jsonb_agg(distinct r.user_id),'[]'::jsonb) from public.school_user_roles r where r.school_id=v_school.school_id),
+      'plan_code',v_school.plan_code,'plan_status',v_school.plan_status
+    )
+  ) returning * into v_request;
+  return jsonb_build_object('ok',true,'request_id',v_request.id,'school_id',v_school.school_id,'status',v_request.status,'message','Deletion is queued. This school and its school login accounts will be removed by the secure worker.');
+end;
+$;
+revoke all on function public.school_request_delete(text) from public, anon;
+grant execute on function public.school_request_delete(text) to authenticated;
+
 -- Service-role-only transactional database phase. Billing evidence is archived
 -- before removal; platform payment rows themselves are preserved and detached.
 create or replace function public.cc_execute_school_deletion(p_request_id uuid)
@@ -124,12 +165,12 @@ begin
     raise exception 'service_role_required' using errcode='42501';
   end if;
   select * into r from public.school_lifecycle_requests where id=p_request_id for update;
-  if r.id is null or r.request_type <> 'company_delete' then raise exception 'Deletion request not found'; end if;
+  if r.id is null or r.request_type not in ('company_delete','school_delete') then raise exception 'Deletion request not found'; end if;
   if r.status not in ('scheduled','processing','failed') then raise exception 'Deletion request is not active'; end if;
   if r.execute_at > now() then raise exception 'Deletion deadline has not arrived'; end if;
-  if r.notice_email_id is null or not exists(
+  if r.request_type='company_delete' and (r.notice_email_id is null or not exists(
     select 1 from public.platform_email_logs where id=r.notice_email_id and status in ('sent','delivered')
-  ) then raise exception 'Export notification has not been sent successfully'; end if;
+  )) then raise exception 'Export notification has not been sent successfully'; end if;
 
   v_school_id := r.school_id;
   v_users := array(
