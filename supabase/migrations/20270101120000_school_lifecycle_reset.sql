@@ -158,6 +158,12 @@ begin
    where c.table_schema = 'public'
      and c.column_name = 'school_id'
      and c.data_type in ('text','character varying','character')
+     and exists (
+       select 1 from information_schema.tables t
+        where t.table_schema = 'public'
+          and t.table_name = c.table_name
+          and t.table_type = 'BASE TABLE'
+     )
      and not (c.table_name = any(v_preserve));
 
   loop
