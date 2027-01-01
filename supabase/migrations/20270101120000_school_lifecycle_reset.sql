@@ -92,6 +92,7 @@ declare
   v_users uuid[];
   v_preserve text[] := array[
     'school_tenants','school_lifecycle_requests','company_school_lifecycle_archive',
+    'school_user_roles','school_role_access_templates',
     'platform_audit_logs','platform_email_logs','platform_events','platform_notifications',
     'platform_payments','platform_requests','platform_security_events','platform_usage_daily',
     'platform_school_limits','platform_school_locations','platform_discounts',
@@ -140,6 +141,11 @@ begin
     from jsonb_array_elements_text(coalesce(r.school_snapshot->'role_user_ids','[]'::jsonb)) as ids(value)
    where value <> ''
      and value::uuid <> v_admin_id;
+
+  -- Remove staff role mappings but retain the primary Admin's role row.
+  delete from public.school_user_roles
+   where school_id = v_school_id
+     and user_id <> v_admin_id;
 
   create temporary table if not exists _school_reset_targets (
     table_name text primary key
