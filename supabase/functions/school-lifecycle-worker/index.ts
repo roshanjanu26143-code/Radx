@@ -68,7 +68,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: due, error: dueError } = await admin.from("school_lifecycle_requests")
     .select("id,school_id,execute_at,notice_email_id,school_snapshot,attempts,status,storage_deleted_at,db_deleted_at,auth_deleted_user_ids")
-    .eq("request_type", "company_delete")
+    .in("request_type", ["company_delete", "school_delete"])
     .in("status", ["scheduled", "failed"])
     .lte("execute_at", now)
     .lte("next_attempt_at", now)
@@ -79,10 +79,15 @@ Deno.serve(async (req: Request) => {
   const results: Array<Record<string, unknown>> = [];
   for (const request of due ?? []) {
     // The notice must have actually been sent, not merely queued.
-    const { data: notice, error: noticeError } = await admin.from("platform_email_logs")
-      .select("status").eq("id", request.notice_email_id).maybeSingle();
-    if (noticeError || !notice || !["sent", "delivered"].includes(notice.status)) {
-      results.push({ request_id: request.id, skipped: "export notice has not been sent" });
+    if (request.notice_email_id) {
+      const { data: notice, error: noticeError } = await admin.from("platform_email_logs")
+        .select("status").eq("id", request.notice_email_id).maybeSingle();
+      if (noticeError || !notice || !["sent", "delivered"].includes(notice.status)) {
+        results.push({ request_id: request.id, skipped: "export notice has not been sent" });
+        continue;
+      }
+    } else if (request.request_type === "company_delete") {
+      results.push({ request_id: request.id, skipped: "company deletion requires an export notice" });
       continue;
     }
 
