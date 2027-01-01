@@ -146,6 +146,10 @@ begin
   delete from public.school_user_roles
    where school_id = v_school_id
      and user_id <> v_admin_id;
+  update public.school_user_roles
+     set person_id = null, updated_at = now()
+   where school_id = v_school_id
+     and user_id = v_admin_id;
 
   create temporary table if not exists _school_reset_targets (
     table_name text primary key
