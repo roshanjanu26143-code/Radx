@@ -99,14 +99,18 @@ Deno.serve(async (req: Request) => {
 
     try {
       let removedObjects = 0;
-      if (!request.storage_deleted_at) {
+      // A reset preserves uploaded files and the tenant logo. Permanent deletion removes all files.
+      if (request.request_type !== "school_reset" && !request.storage_deleted_at) {
         removedObjects = await removeSchoolObjects(admin, request.school_id);
         const { error } = await admin.from("school_lifecycle_requests")
           .update({ storage_deleted_at: new Date().toISOString() }).eq("id", request.id);
         if (error) throw new Error(`Could not record storage cleanup: ${error.message}`);
       }
 
-      const { data: deletion, error: deletionError } = await admin.rpc("cc_execute_school_deletion", {
+      const rpcName = request.request_type === "school_reset"
+        ? "cc_execute_school_reset"
+        : "cc_execute_school_deletion";
+      const { data: deletion, error: deletionError } = await admin.rpc(rpcName, {
         p_request_id: request.id,
       });
       if (deletionError) throw new Error(`Database deletion failed: ${deletionError.message}`);
