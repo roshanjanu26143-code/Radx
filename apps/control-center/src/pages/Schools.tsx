@@ -41,7 +41,7 @@ export function SchoolsPage() {
   )
 }
 
-type Dialog = null | 'suspend' | 'reactivate' | 'extend_trial' | 'change_plan' | 'extend_subscription' | 'set_limits' | 'set_subscription_status'
+type Dialog = null | 'suspend' | 'reactivate' | 'extend_trial' | 'change_plan' | 'extend_subscription' | 'set_limits' | 'set_subscription_status' | 'schedule_delete'
 
 export function SchoolDetailPage() {
   const { id = '' } = useParams()
@@ -62,6 +62,7 @@ export function SchoolDetailPage() {
       <PageHeader title={s.school_name} description={`${s.school_id} · registered ${fmtDate(s.registered_at)}`}
         actions={<div className="row-gap wrap">
           <Badge value={s.account_status} /><Badge value={sub.plan_status} label={`${sub.plan_code ?? 'No plan'} · ${title(sub.plan_status)}`} />
+          {can('schools.manage') && <button className="btn btn-danger-outline" onClick={() => setDialog('schedule_delete')}>Schedule deletion</button>}
           {can('schools.manage') && (s.account_status === 'suspended'
             ? <button className="btn" onClick={() => setDialog('reactivate')}><PlayCircle size={15} />Reactivate</button>
             : <button className="btn btn-danger-outline" onClick={() => setDialog('suspend')}><Ban size={15} />Suspend</button>)}
@@ -109,6 +110,9 @@ export function SchoolDetailPage() {
         <Card title="Security events">{d.security.events.length ? <ul className="list">{d.security.events.map((e: any) => <li key={e.id}><span>{e.title}</span><span className="row-gap"><Badge value={e.severity} /><Badge value={e.status} /></span></li>)}</ul> : <Empty title="No security events for this school" />}</Card>
       </div>}
 
+      {dialog === 'schedule_delete' && <ActionDialog title={`Schedule deletion of ${s.school_name}?`} danger confirmLabel="Schedule 24-hour deletion" confirmText={s.school_id} onClose={() => setDialog(null)}
+        onConfirm={async (reason) => { await api('schools.lifecycle', { p_school_id: id, p_action: 'schedule_delete', p_reason: reason }); setDialog(null); reload() }}
+        description="This records a company deletion request for 24 hours from now. The server-side deletion worker is not yet configured, so this request will NOT automatically delete the school until that worker is deployed." />}
       {dialog === 'suspend' && <ActionDialog title={`Suspend ${s.school_name}?`} danger confirmLabel="Suspend school" confirmText={s.school_id} onClose={() => setDialog(null)} onConfirm={act('suspend')}
         description="All school users immediately lose access to this school's data (enforced by the database). Nothing is deleted. You can reactivate at any time." />}
       {dialog === 'reactivate' && <ActionDialog title={`Reactivate ${s.school_name}?`} confirmLabel="Reactivate" onClose={() => setDialog(null)} onConfirm={act('reactivate')} description="School users regain access immediately." />}
