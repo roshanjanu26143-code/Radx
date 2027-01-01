@@ -120,7 +120,7 @@ declare
     'subscription_payment_attempts','subscription_refunds','platform_discounts'
   ];
 begin
-  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then
+  if coalesce(nullif(current_setting('request.jwt.claim.role',true),''), (nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'role'), '') <> 'service_role' then
     raise exception 'service_role_required' using errcode='42501';
   end if;
   select * into r from public.school_lifecycle_requests where id=p_request_id for update;
