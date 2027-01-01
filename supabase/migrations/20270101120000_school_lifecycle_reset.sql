@@ -133,11 +133,13 @@ begin
     raise exception 'School tenant/Admin identity changed; reset was stopped for safety';
   end if;
 
-  select coalesce(array_agg(distinct user_id), '{}'::uuid[])
+  -- Read the immutable request snapshot so retries still know which staff
+  -- Auth users remain to be removed after the operational role rows are gone.
+  select coalesce(array_agg(distinct value::uuid), '{}'::uuid[])
     into v_users
-    from public.school_user_roles
-   where school_id = v_school_id
-     and user_id <> v_admin_id;
+    from jsonb_array_elements_text(coalesce(r.school_snapshot->'role_user_ids','[]'::jsonb)) as ids(value)
+   where value <> ''
+     and value::uuid <> v_admin_id;
 
   create temporary table if not exists _school_reset_targets (
     table_name text primary key
@@ -227,15 +229,21 @@ begin
 
   -- Keep the Admin login. Return only staff accounts no longer linked to
   -- another school, a platform Admin, or a company workspace.
-  insert into public.platform_audit_logs(
-    admin_id, admin_email, action, target_type, target_id, school_id,
-    new_value, reason, outcome
-  ) values (
-    r.requested_by, r.requested_by_email, 'school.reset_by_school',
-    'school', v_school_id, v_school_id,
-    jsonb_build_object('request_id', p_request_id, 'school_id_preserved', true, 'admin_login_preserved', true),
-    r.reason, 'success'
-  );
+  if not exists (
+    select 1 from public.platform_audit_logs
+     where action = 'school.reset_by_school'
+       and new_value->>'request_id' = p_request_id::text
+  ) then
+    insert into public.platform_audit_logs(
+      admin_id, admin_email, action, target_type, target_id, school_id,
+      new_value, reason, outcome
+    ) values (
+      r.requested_by, r.requested_by_email, 'school.reset_by_school',
+      'school', v_school_id, v_school_id,
+      jsonb_build_object('request_id', p_request_id, 'school_id_preserved', true, 'admin_login_preserved', true),
+      r.reason, 'success'
+    );
+  end if;
 
   return jsonb_build_object(
     'ok', true,
