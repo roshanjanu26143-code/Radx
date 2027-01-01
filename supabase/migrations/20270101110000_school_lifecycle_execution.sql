@@ -116,7 +116,7 @@ declare
   v_tables text[] := array[
     'custom_school_entitlements','plan_change_history','school_subscription_addons',
     'school_subscriptions','storage_bills','subscription_billing_profiles',
-    'subscription_events','subscription_invoices','subscription_negotiated_prices',
+    'subscription_events','subscription_invoices','subscription_negotiated_prices','storage_adjustments','storage_month_charges',
     'subscription_payment_attempts','subscription_refunds','platform_discounts'
   ];
 begin
@@ -152,6 +152,10 @@ begin
     end loop;
 
     delete from public.subscription_refunds where school_id=v_school_id;
+    delete from public.storage_month_charges where school_id=v_school_id;
+    delete from public.storage_adjustments where school_id=v_school_id;
+    update public.platform_payments p set storage_bill_id=null
+      where p.storage_bill_id in (select id from public.storage_bills where school_id=v_school_id);
     delete from public.storage_bills where school_id=v_school_id;
     update public.subscription_invoices set original_invoice_id=null where school_id=v_school_id;
     delete from public.subscription_invoices where school_id=v_school_id;
